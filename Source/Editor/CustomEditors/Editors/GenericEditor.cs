@@ -611,7 +611,8 @@ namespace FlaxEditor.CustomEditors.Editors
                 list = list1.Labels[labelIndex].FirstChildControlContainer ?? list1.Properties;
                 firstChildControlIndex = list1.Labels[labelIndex].FirstChildControlIndex;
             }
-            else if (control?.Control != null)
+            // TODO: why it disables last script arrange bar?
+            else if (control?.Control != null && control?.Control is not FlaxEditor.CustomEditors.Dedicated.ScriptArrangeBar)
             {
                 control.Control.Enabled = false;
             }
