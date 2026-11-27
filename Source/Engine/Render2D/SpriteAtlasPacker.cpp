@@ -101,23 +101,30 @@ bool SpriteAtlasPacker::Pack()
     {
         AssetReference<TextureBase> Texture;
         Int2 Size;
+        int32 Index;
         AtlasNode* Node;
 
         bool operator<(const Slot& other) const
         {
-            return Size.MulValues() > other.Size.MulValues();
+            int32 thisArea = Size.MulValues();
+            int32 otherArea = other.Size.MulValues();
+            if (thisArea == otherArea)
+                return Index < other.Index;
+            return thisArea > otherArea;
         }
     };
     Array<Slot> slots;
     slots.EnsureCapacity(Textures.Count());
     int32 totalArea = 0;
-    for (auto& e : Textures)
+    for (int32 i = 0; i < Textures.Count(); i++)
     {
+        auto& e = Textures.Get()[i];
         if (auto* asset = Content::Load<TextureBase>(e.Texture))
         {
             auto& slot = slots.AddOne();
             slot.Texture = asset;
             slot.Size = asset->Size();
+            slot.Index = i;
             if (e.CustomSize.MulValues() > 0)
                 slot.Size = e.CustomSize;
             totalArea += (slot.Size + padding).MulValues();
@@ -193,17 +200,25 @@ RETRY:
         }
     }
 
-    // Update sprites
-    Sprites.Resize(slots.Count());
-    for (int32 i = 0; i < slots.Count(); i++)
+    // Update sprites (maintan order from inputs Textures list for stability of adding new larger sprites that were packed first)
+    Sprites.Clear();
+    Sprites.EnsureCapacity(slots.Count());
+    for (int32 textureIndex = 0; textureIndex < Textures.Count(); textureIndex++)
     {
-        auto& sprite = Sprites[i];
-        const auto& slot = slots[i];
-        sprite.Name = StringUtils::GetFileNameWithoutExtension(slot.Texture->GetPath());
-        sprite.Area.Location.X = (float)slot.Node->X / size.X;
-        sprite.Area.Location.Y = (float)slot.Node->Y / size.Y;
-        sprite.Area.Size.X = (float)slot.Node->Width / size.X;
-        sprite.Area.Size.Y = (float)slot.Node->Height / size.Y;
+        for (int32 i = 0; i < slots.Count() && textureIndex < Textures.Count(); i++)
+        {
+            const auto& slot = slots[i];
+            if (slot.Index == textureIndex)
+            {
+                auto& sprite = Sprites.AddOne();
+                sprite.Name = StringUtils::GetFileNameWithoutExtension(slot.Texture->GetPath());
+                sprite.Area.Location.X = (float)slot.Node->X / size.X;
+                sprite.Area.Location.Y = (float)slot.Node->Y / size.Y;
+                sprite.Area.Size.X = (float)slot.Node->Width / size.X;
+                sprite.Area.Size.Y = (float)slot.Node->Height / size.Y;
+                break;
+            }
+        }
     }
 
 #if USE_EDITOR
@@ -227,7 +242,6 @@ RETRY:
     // Copy textures into the atlas
     for (int32 i = 0; i < slots.Count(); i++)
     {
-        const auto& sprite = Sprites[i];
         const auto& slot = slots[i];
         TextureSampler sampler;
         if (sampler.Init(slot.Texture))
