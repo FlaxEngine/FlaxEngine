@@ -58,6 +58,7 @@ namespace FlaxEditor.Windows
                 Text = $"Version: {Globals.EngineVersion}{versionInfo}\n{assemblyCopyright.Copyright.Replace(". ", ".\n")}",
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
+                ClipText = false,
                 Parent = this
             };
             var buttonText = "Copy version info";
@@ -83,6 +84,7 @@ namespace FlaxEditor.Windows
             {
                 HorizontalAlignment = TextAlignment.Far,
                 Text = "Made with <3 in Poland",
+                ClipText = false,
                 Parent = this
             };
         }
@@ -115,6 +117,7 @@ namespace FlaxEditor.Windows
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
                 Wrapping = TextWrapping.WrapWords,
+                ClipText = false,
                 Parent = this
             };
             return authorsLabel;

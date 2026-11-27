@@ -242,6 +242,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 {
                     Font = new FontReference(style.FontLarge),
                     Text = "Anchor Presets",
+                    ClipText = false,
                     Parent = this
                 };
 
@@ -250,6 +251,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 {
                     Font = new FontReference(style.FontSmall),
                     Text = "Shift: also set bounds\nControl: also set pivot",
+                    ClipText = false,
                     Parent = this
                 };
 
