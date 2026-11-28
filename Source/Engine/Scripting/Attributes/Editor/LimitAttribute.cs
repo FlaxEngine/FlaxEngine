@@ -5,7 +5,7 @@ using System;
 namespace FlaxEngine
 {
     /// <summary>
-    /// Used to make a float or int variable in a script be restricted to a specific range.
+    /// Restrict a float or int field's value to a specific range.
     /// </summary>
     /// <seealso cref="System.Attribute" />
     [Serializable]
