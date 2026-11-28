@@ -395,6 +395,13 @@ namespace FlaxEditor.Options
         public TabCloseButtonVisibility ShowTabCloseButton { get; set; } = TabCloseButtonVisibility.SelectedTab;
 
         /// <summary>
+        /// Gets or sets the size (in px) used for the <see cref="FlaxEditor.GUI.Splitter" />s separating panels in <see cref="FlaxEngine.GUI.SplitPanel" />.
+        /// </summary>
+        [DefaultValue(5), Limit(1, 10)]
+        [EditorDisplay("Tabs & Windows"), EditorOrder(152), Tooltip("The size (in px) used for the splitter bars that separate panels.")]
+        public int TabSplitterSize { get; set; } = 5;
+
+        /// <summary>
         /// Gets or sets the timestamps prefix mode for output log messages.
         /// </summary>
         [DefaultValue(TimestampsFormats.None)]

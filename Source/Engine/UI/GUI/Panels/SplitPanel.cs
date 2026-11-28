@@ -1,5 +1,9 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+using FlaxEditor;
+using FlaxEditor.Options;
+using System;
+
 namespace FlaxEngine.GUI
 {
     /// <summary>
@@ -9,22 +13,15 @@ namespace FlaxEngine.GUI
     [HideInEditor]
     public class SplitPanel : ContainerControl
     {
-        /// <summary>
-        /// The splitter size (in pixels).
-        /// </summary>
-        public const int SplitterSize = 4;
-
-        /// <summary>
-        /// The splitter half size (in pixels).
-        /// </summary>
-        private const int SplitterSizeHalf = SplitterSize / 2;
-
         private Orientation _orientation;
         private float _splitterValue;
+        private int _splitterSize;
         private Rectangle _splitterRect;
         private Margin _splitterMargin;
         private bool _splitterClicked, _mouseOverSplitter;
         private bool _cursorChanged;
+
+        private int splitterSizeHalf => _splitterSize / 2;
 
         /// <summary>
         /// The first panel (left or upper based on Orientation).
@@ -111,7 +108,15 @@ namespace FlaxEngine.GUI
             Panel1.Parent = this;
             Panel2.Parent = this;
 
+            Editor.Instance.Options.OptionsChanged += OnEditorOptionsChanged;
+            OnEditorOptionsChanged(Editor.Instance.Options.Options);
+        }
+
+        private void OnEditorOptionsChanged(EditorOptions options)
+        {
+            _splitterSize = options.Interface.TabSplitterSize;
             UpdateSplitRect();
+            PerformLayout();
         }
 
         private void UpdateSplitRect()
@@ -119,12 +124,12 @@ namespace FlaxEngine.GUI
             if (_orientation == Orientation.Horizontal)
             {
                 var split = Mathf.RoundToInt(_splitterValue * Width);
-                _splitterRect = new Rectangle(Mathf.Clamp(split - SplitterSizeHalf, 0.0f, Width), 0, SplitterSize, Height);
+                _splitterRect = new Rectangle(Mathf.Clamp(split - splitterSizeHalf, 0.0f, Width), 0, _splitterSize, Height);
             }
             else
             {
                 var split = Mathf.RoundToInt(_splitterValue * Height);
-                _splitterRect = new Rectangle(0, Mathf.Clamp(split - SplitterSizeHalf, 0.0f, Height), Width, SplitterSize);
+                _splitterRect = new Rectangle(0, Mathf.Clamp(split - splitterSizeHalf, 0.0f, Height), Width, _splitterSize);
             }
             SplitterMargin.ShrinkRectangle(ref _splitterRect);
         }
@@ -261,15 +266,23 @@ namespace FlaxEngine.GUI
             if (_orientation == Orientation.Horizontal)
             {
                 var split = Mathf.RoundToInt(_splitterValue * Width);
-                Panel1.Bounds = new Rectangle(0, 0, split - SplitterSizeHalf, Height);
-                Panel2.Bounds = new Rectangle(split + SplitterSizeHalf, 0, Width - split - SplitterSizeHalf, Height);
+                Panel1.Bounds = new Rectangle(0, 0, split - splitterSizeHalf, Height);
+                Panel2.Bounds = new Rectangle(split + splitterSizeHalf, 0, Width - split - splitterSizeHalf, Height);
             }
             else
             {
                 var split = Mathf.RoundToInt(_splitterValue * Height);
-                Panel1.Bounds = new Rectangle(0, 0, Width, split - SplitterSizeHalf);
-                Panel2.Bounds = new Rectangle(0, split + SplitterSizeHalf, Width, Height - split - SplitterSizeHalf);
+                Panel1.Bounds = new Rectangle(0, 0, Width, split - splitterSizeHalf);
+                Panel2.Bounds = new Rectangle(0, split + splitterSizeHalf, Width, Height - split - splitterSizeHalf);
             }
+        }
+
+        /// <inheritdoc/>
+        public override void OnDestroy()
+        {
+            Editor.Instance.Options.OptionsChanged -= OnEditorOptionsChanged;
+
+            base.OnDestroy();
         }
     }
 }
