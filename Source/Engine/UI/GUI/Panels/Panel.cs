@@ -450,6 +450,19 @@ namespace FlaxEngine.GUI
                 HScrollBar.Draw();
                 Render2D.PopTransform();
             }
+
+            // Draw shadow to show that the panel has been scrolled
+            if (VScrollBar != null && VScrollBar.Value > 0f)
+            {
+                var shadowRect = new Rectangle(Float2.Zero, new Float2(Width, 2.85f));
+                Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(0.15f));
+            }
+
+            if (HScrollBar != null && HScrollBar.Value > 0f)
+            {
+                var shadowRect = new Rectangle(Float2.Zero, new Float2(2.85f, Height));
+                Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(0.15f));
+            }
         }
 
         /// <inheritdoc />
