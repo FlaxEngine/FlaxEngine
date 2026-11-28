@@ -239,6 +239,12 @@ namespace FlaxEngine.GUI
         }
 
         /// <summary>
+        /// Gets or sets a value indicating whether to show a slight shadow at the panel border if the panel has been scrolled.
+        /// </summary>
+        [EditorDisplay("Scrollbar Style"), EditorOrder(1503), Tooltip("Whether to show a slight shadow at the panel border if the panel has been scrolled.")]
+        public bool ScrollHintShadow = true;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="Panel"/> class.
         /// </summary>
         public Panel()
@@ -451,17 +457,23 @@ namespace FlaxEngine.GUI
                 Render2D.PopTransform();
             }
 
-            // Draw shadow to show that the panel has been scrolled
-            if (VScrollBar != null && VScrollBar.Value > 0f)
+            if (ScrollHintShadow)
             {
-                var shadowRect = new Rectangle(Float2.Zero, new Float2(Width, 2.85f));
-                Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(0.15f));
-            }
+                // Draw shadow to show that the panel has been scrolled
+                const float shadowOpacity = 0.275f;
+                const float shadowSize = 2.85f;
 
-            if (HScrollBar != null && HScrollBar.Value > 0f)
-            {
-                var shadowRect = new Rectangle(Float2.Zero, new Float2(2.85f, Height));
-                Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(0.15f));
+                if (VScrollBar != null && VScrollBar.Value > 0f)
+                {
+                    var shadowRect = new Rectangle(Float2.Zero, new Float2(Width, shadowSize));
+                    Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(shadowOpacity));
+                }
+
+                if (HScrollBar != null && HScrollBar.Value > 0f)
+                {
+                    var shadowRect = new Rectangle(Float2.Zero, new Float2(shadowSize, Height));
+                    Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(shadowOpacity));
+                }
             }
         }
 
