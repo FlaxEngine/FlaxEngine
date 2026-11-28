@@ -161,7 +161,7 @@ namespace FlaxEditor.Windows
             foreach (var child in root.TreeNode.Children)
             {
                 if (child is TreeNode node)
-                    node.ExpandAll(true);
+                    node.Expand(true);
             }
 
             _tree.UnlockChildrenRecursive();
