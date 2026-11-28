@@ -777,6 +777,47 @@ bool WindowsPlatform::Init()
         ::FreeLibrary(ntdll);
     }
 
+    // Pin Main Thread to P-Core on hybrid architecture
+    ULONG dataSize = 0;
+    HANDLE process = GetCurrentProcess();
+    GetSystemCpuSetInformation(nullptr, 0, &dataSize, process, 0);
+    if (dataSize)
+    {
+        Array<byte, InlinedAllocation<1024>> data;
+        data.Resize(dataSize);
+        if (GetSystemCpuSetInformation((PSYSTEM_CPU_SET_INFORMATION)data.Get(), dataSize, &dataSize, process, 0))
+        {
+            // Find the maximum efficiency class of CPU sets and pin the main thread to it (to avoid running on E-Cores)
+            byte maxEfficiencyClass = 0;
+            byte* ptr = data.Get();
+            byte* end = ptr + dataSize;
+            while (ptr < end)
+            {
+                auto* info = (SYSTEM_CPU_SET_INFORMATION*)ptr;
+                if (info->Type == CpuSetInformation)
+                    maxEfficiencyClass = (std::max)(maxEfficiencyClass, info->CpuSet.EfficiencyClass);
+                ptr += info->Size;
+            }
+
+            // Build a list of CPU Set IDs that have the maximum efficiency class
+            Array<ULONG, InlinedAllocation<PLATFORM_THREADS_LIMIT>> cpuSetIds;
+            ptr = data.Get();
+            while (ptr < end)
+            {
+                auto* info = (SYSTEM_CPU_SET_INFORMATION*)ptr;
+                if (info->Type == CpuSetInformation && info->CpuSet.EfficiencyClass == maxEfficiencyClass)
+                    cpuSetIds.Add(info->CpuSet.Id);
+                ptr += info->Size;
+            }
+
+            // Apply soft-affinity for the main thread
+            if (cpuSetIds.HasItems())
+            {
+                SetThreadSelectedCpuSets(GetCurrentThread(), cpuSetIds.Get(), (ULONG)cpuSetIds.Count());
+            }
+        }
+    }
+
     DWORD tmp;
     Char buffer[256];
     ULONG bufferSize = ARRAY_COUNT(buffer), languagesCount = 0;
