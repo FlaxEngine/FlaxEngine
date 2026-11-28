@@ -13,6 +13,7 @@ public class WindowDecorations : ContainerControl
 {
     private Image _icon;
     private Label _title;
+    private Rectangle _dragArea;
     private Button _closeButton;
     private Button _minimizeButton;
     private Button _maximizeButton;
@@ -23,6 +24,11 @@ public class WindowDecorations : ContainerControl
     /// The title label in the title bar.
     /// </summary>
     public Label Title => _title;
+
+    /// <summary>
+    /// The area that allows the user to move the window.
+    /// </summary>
+    public Rectangle DragArea => _dragArea;
 
     /// <summary>
     /// The icon used in the title bar.
@@ -213,7 +219,7 @@ public class WindowDecorations : ContainerControl
 
         pos /= dpiScale; // The position should not be DPI adjusted in control space
         var controlUnderMouse = GetChildAt(pos, control => control != _title);
-        if (_title.Bounds.Contains(pos) && controlUnderMouse == null)
+        if (_dragArea.Contains(pos) && controlUnderMouse == null)
             return WindowHitCodes.Caption;
 
         return WindowHitCodes.Client;
@@ -290,12 +296,19 @@ public class WindowDecorations : ContainerControl
             rightMostButtonX = _minimizeButton.X;
         }
 
-        // Title
+        // Window title
         if (_title != null)
         {
             _title.Text = _window.Title;
-            _title.Bounds = new Rectangle(x, 0, rightMostButtonX - x, Height);
+
+            // Keep title centered horizontally but ensure it does not intersect with icon or menu
+            float titleWidth = _title.Font.GetFont().MeasureText(_title.Text).X;
+            float titleX = Mathf.Max(Width * 0.5f - titleWidth * 0.5f, x + Utilities.Constants.UIMargin * 4f);
+            _title.Bounds = new Rectangle(titleX, 0, titleWidth, Height);
         }
+
+        // Drag area
+        _dragArea = new Rectangle(x, 0, rightMostButtonX - x, Height);
     }
 
     /// <inheritdoc />
