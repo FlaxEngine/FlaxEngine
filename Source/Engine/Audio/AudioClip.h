@@ -62,6 +62,7 @@ private:
     int32 _totalChunksSize;
     StreamingTask* _streamingTask;
     float _buffersStartTimes[ASSET_FILE_DATA_CHUNKS + 1];
+    BytesContainer _virtualData;
 
 public:
     /// <summary>
@@ -103,7 +104,7 @@ public:
     }
 
     /// <summary>
-    /// Returns true if the sound source is three dimensional (volume and pitch varies based on listener distance and velocity).
+    /// Returns true if the sound source is three-dimensional (volume and pitch varies based on listener distance and velocity).
     /// </summary>
     API_PROPERTY() FORCE_INLINE bool Is3D() const
     {
@@ -116,14 +117,6 @@ public:
     API_PROPERTY() FORCE_INLINE bool IsStreamable() const
     {
         return AudioHeader.Streamable;
-    }
-
-    /// <summary>
-    /// Returns true if the sound data is during streaming by an async task.
-    /// </summary>
-    API_PROPERTY() FORCE_INLINE bool IsStreamingTaskActive() const
-    {
-        return _streamingTask != nullptr;
     }
 
     /// <summary>
@@ -151,6 +144,14 @@ public:
     int32 GetFirstBufferIndex(float time, float& offset) const;
 
 public:
+    /// <summary>
+    /// Initializes the audio clip with the given audio data (PCM format). The data is copied to the asset storage. The asset must be virtual (not loaded from disk).
+    /// </summary>
+    /// <param name="dataInfo">The audio data format info (bit depth, samples count, etc.).</param>
+    /// <param name="data">The audio data (PCM format).</param>
+    /// <param name="cacheData">True if copy input data inside asset, otherwise it will be passed to the audio backend on the fly (faster).</param>
+    API_FUNCTION() bool Init(const AudioDataInfo& dataInfo, Span<byte> data, bool cacheData = false);
+
     /// <summary>
     /// Extracts the source audio data from the asset storage. Loads the whole asset. The result data is in an asset format.
     /// </summary>
@@ -197,4 +198,5 @@ protected:
 private:
     // Writes audio samples into Audio Backend buffer and handles automatic decompression or format conversion for runtime playback.
     bool WriteBuffer(int32 chunkIndex);
+    bool WriteBuffer(int32 chunkIndex, Span<byte> chunkData);
 };

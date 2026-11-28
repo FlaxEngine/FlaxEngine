@@ -16,7 +16,7 @@
 #include "Engine/Tools/AudioTool/AudioTool.h"
 #include "Engine/Threading/Threading.h"
 
-REGISTER_BINARY_ASSET_WITH_UPGRADER(AudioClip, "FlaxEngine.AudioClip", AudioClipUpgrader, false);
+REGISTER_BINARY_ASSET_WITH_UPGRADER(AudioClip, "FlaxEngine.AudioClip", AudioClipUpgrader, true);
 
 AudioClip::StreamingTask::StreamingTask(AudioClip* asset)
     : _asset(asset)
@@ -159,9 +159,42 @@ int32 AudioClip::GetFirstBufferIndex(float time, float& offset) const
     return 0;
 }
 
+bool AudioClip::Init(const AudioDataInfo& dataInfo, Span<byte> data, bool cacheData)
+{
+    CHECK_RETURN(IsVirtual(), true);
+    PROFILE_CPU();
+    PROFILE_MEM(Audio);
+
+    // Init header
+    Platform::MemoryClear(&AudioHeader, sizeof(AudioHeader));
+    AudioHeader.Format = AudioFormat::Raw;
+    AudioHeader.Info = dataInfo;
+    AudioHeader.ImportedSize = AudioHeader.OriginalSize = data.Length();
+    AudioHeader.SamplesPerChunk[0] = dataInfo.NumSamples;
+    if (cacheData)
+        _virtualData.Copy(data);
+    else
+        _virtualData.Release();
+
+    // Update audio buffer
+    _totalChunks = 1;
+    _totalChunksSize = AudioHeader.ImportedSize;
+    _buffersStartTimes[0] = 0.0f;
+    if (Buffers.IsEmpty())
+        Buffers.Add(0);
+    return WriteBuffer(0, data);
+}
+
 bool AudioClip::ExtractData(Array<byte>& resultData, AudioDataInfo& resultDataInfo)
 {
-    ASSERT(!IsVirtual());
+    if (IsVirtual())
+    {
+        // Copy the virtual data container
+        ScopeLock lock(Locker);
+        resultDataInfo = AudioHeader.Info;
+        resultData.Set(_virtualData.Get(), _virtualData.Length());
+        return resultDataInfo.BitDepth != 0;
+    }
     if (WaitForLoaded())
         return true;
     ScopeLock lock(Locker);
@@ -322,7 +355,8 @@ void AudioClip::CancelStreamingTasks()
 
 bool AudioClip::init(AssetInitData& initData)
 {
-    // Validate
+    if (_isVirtual)
+        return false;
     if (initData.CustomData.Length() != sizeof(AudioHeader))
     {
         LOG(Warning, "Missing audio data.");
@@ -424,31 +458,51 @@ void AudioClip::unload(bool isReloading)
         }
     }
     Buffers.Clear();
+    _virtualData.Release();
     _totalChunks = 0;
     Platform::MemoryClear(&AudioHeader, sizeof(AudioHeader));
 }
 
 bool AudioClip::WriteBuffer(int32 chunkIndex)
 {
+    // Get raw audio data
+    Span<byte> chunkData;
+    if (IsVirtual())
+    {
+        chunkData = _virtualData;
+        if (_virtualData.Length() == 0)
+        {
+            LOG(Warning, "Missing audio data.");
+            return true;
+        }
+    }
+    else
+    {
+        const auto chunk = GetChunk(chunkIndex);
+        if (chunk == nullptr || chunk->IsMissing())
+        {
+            LOG(Warning, "Missing audio data.");
+            return true;
+        }
+        chunkData = Span<byte>(chunk->Get(), chunk->Size());
+    }
+    return WriteBuffer(chunkIndex, chunkData);
+}
+
+bool AudioClip::WriteBuffer(int32 chunkIndex, Span<byte> chunkData)
+{
     // Ensure audio backend exists
     if (AudioBackend::Instance == nullptr)
         return true;
     PROFILE_CPU();
     PROFILE_MEM(Audio);
-
-    const auto chunk = GetChunk(chunkIndex);
-    if (chunk == nullptr || chunk->IsMissing())
-    {
-        LOG(Warning, "Missing audio data.");
-        return true;
-    }
     Span<byte> data;
     Array<byte> tmp1, tmp2;
     AudioDataInfo info = AudioHeader.Info;
     const uint32 bytesPerSample = info.BitDepth / 8;
-    ZoneValue(chunk->Size() / 1024); // Audio data size (in kB)
+    ZoneValue(chunkData.Length() / 1024); // Audio data size (in kB)
 
-    // Get raw data or decompress it
+    // Decompress audio data if needed
     switch (Format())
     {
     case AudioFormat::Vorbis:
@@ -456,7 +510,7 @@ bool AudioClip::WriteBuffer(int32 chunkIndex)
 #if COMPILE_WITH_OGG_VORBIS
         PROFILE_CPU_NAMED("OggVorbisDecode");
         OggVorbisDecoder decoder;
-        MemoryReadStream stream(chunk->Get(), chunk->Size());
+        MemoryReadStream stream(chunkData);
         AudioDataInfo tmpInfo;
         if (decoder.Convert(&stream, tmpInfo, tmp1))
         {
@@ -472,7 +526,7 @@ bool AudioClip::WriteBuffer(int32 chunkIndex)
     }
     break;
     case AudioFormat::Raw:
-        data = Span<byte>(chunk->Get(), chunk->Size());
+        data = chunkData;
         break;
     default:
         return true;
