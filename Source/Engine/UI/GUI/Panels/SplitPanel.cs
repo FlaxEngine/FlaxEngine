@@ -2,7 +2,6 @@
 
 using FlaxEditor;
 using FlaxEditor.Options;
-using System;
 
 namespace FlaxEngine.GUI
 {
