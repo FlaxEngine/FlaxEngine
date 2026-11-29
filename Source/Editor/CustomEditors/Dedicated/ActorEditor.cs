@@ -121,7 +121,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                         };
                         viewChanges.Clicked += () => ViewChanges(viewChanges, new Float2(viewChanges.Width + Utilities.Constants.UIMargin, 20.0f));
 
-                        propertiesWindow.ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin + prefabButtonsHeight);
+                        propertiesWindow.ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight + prefabButtonsHeight);
                         _prefabButtonsGridPanel.Parent = propertiesWindow.HeaderPanel;
                         _prefabButtonsGridPanel.AnchorPreset = AnchorPresets.HorizontalStretchBottom;
                         _prefabButtonsGridPanel.Bounds = new Rectangle(0.0f, CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin, propertiesWindow.HeaderPanel.Width, prefabButtonsHeight);
@@ -225,7 +225,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 {
                     _prefabButtonsGridPanel.DisposeChildren();
                     _prefabButtonsGridPanel.Parent = null;
-                    propertiesWindow.ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight);
+                    propertiesWindow.ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin);
                 }
                 _prefabButtonsGridPanel = null;
             }

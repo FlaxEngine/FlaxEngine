@@ -83,19 +83,22 @@ namespace FlaxEditor.Windows
 
             HeaderPanel = new ContainerControl
             {
-                BackgroundColor = Color.Orange,
+                BackgroundColor = Style.Current.Background,
                 IsScrollable = false,
-                Parent = this,
             };
 
             // Properties searching query input box
             CustomEditorsUtil.BuildSearchBar(HeaderPanel, out _searchBox, out _scrollingPanel);
+            _searchBox.Parent = HeaderPanel;
             _searchBox.AnchorPreset = AnchorPresets.HorizontalStretchTop;
             _searchBox.TextChanged += ApplySearchFilter;
 
             _scrollingPanel.Parent = this;
             _scrollingPanel.ClipChildren = true;
             _scrollingPanel.AnchorPreset = AnchorPresets.StretchAll;
+
+            // Set parent last so the header panel gets drawn first
+            HeaderPanel.Parent = this;
 
             ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin);
 
@@ -110,15 +113,15 @@ namespace FlaxEditor.Windows
         }
 
         /// <summary>
-        /// Resizes the header panel and adjusts main scroll panel position
+        /// Resizes the header panel and adjusts main scroll panel position.
         /// </summary>
-        /// <param name="height"></param>
+        /// <param name="height">The new height of the header panel.</param>
         public void ResizeHeaderPanel(float height)
         {
             HeaderPanel.AnchorPreset = AnchorPresets.HorizontalStretchTop;
             float margin = Utilities.Constants.UIMargin;
             HeaderPanel.Offsets = new Margin(margin, margin, margin, height);
-            _scrollingPanel.Offsets = new Margin(0.0f, 0.0f, height + Utilities.Constants.UIMargin, 0.0f);
+            _scrollingPanel.Offsets = new Margin(0.0f, 0.0f, HeaderPanel.Bottom - margin, 0.0f);
         }
 
         /// <inheritdoc />
@@ -142,7 +145,7 @@ namespace FlaxEditor.Windows
             if (Editor.SceneEditing.SelectionCount > 1)
                 return;
 
-            // Clear first 10 scroll values to keep the memory down. Dont need to cache very single value in a scene. We could expose this as a editor setting in the future.
+            // Clear first 10 scroll values to keep the memory down. Don't need to cache very single value in a scene. We could expose this as a editor setting in the future.
             if (_actorScrollValues.Count >= 20)
             {
                 int i = 0;

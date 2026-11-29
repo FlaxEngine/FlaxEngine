@@ -18,6 +18,9 @@ namespace FlaxEditor.CustomEditors
 {
     internal static partial class CustomEditorsUtil
     {
+        /// <summary>
+        /// Standard height of search bars with margin.
+        /// </summary>
         internal static float SearchBarHeight => TextBoxBase.DefaultHeight + Utilities.Constants.UIMargin * 2f;
 
         internal static readonly Dictionary<Type, string> InBuildTypeNames = new Dictionary<Type, string>()
