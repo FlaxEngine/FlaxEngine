@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Xml;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.GUI.Input;
@@ -51,11 +52,6 @@ namespace FlaxEditor.Windows
         public ContainerControl HeaderPanel;
 
         /// <summary>
-        /// The default height of the header panel.
-        /// </summary>
-        public const float DefaultHeaderPanelHeight = 24f + Utilities.Constants.UIMargin * 2;
-
-        /// <summary>
         /// Indication of if the properties window is locked on specific objects.
         /// </summary>
         public bool LockSelection
@@ -85,32 +81,23 @@ namespace FlaxEditor.Windows
             Icon = editor.Icons.Build64;
             AutoFocus = true;
 
-            // Properties searching query input box
-            CustomEditorsUtil.BuildSearchBar(this, out _searchBox, out _scrollingPanel);
-
             HeaderPanel = new ContainerControl
             {
-                AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                BackgroundColor = Style.Current.Background,
+                BackgroundColor = Color.Orange,
                 IsScrollable = false,
-                Offsets = new Margin(0, 0, 0, DefaultHeaderPanelHeight),
                 Parent = this,
             };
 
-            _searchBox = new SearchBox
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchBottom,
-                Parent = HeaderPanel,
-                Bounds = new Rectangle(Utilities.Constants.UIMargin, 4, HeaderPanel.Width - 8, 18),
-            };
+            // Properties searching query input box
+            CustomEditorsUtil.BuildSearchBar(HeaderPanel, out _searchBox, out _scrollingPanel);
+            _searchBox.AnchorPreset = AnchorPresets.HorizontalStretchTop;
             _searchBox.TextChanged += ApplySearchFilter;
 
-            _scrollingPanel = new Panel(ScrollBars.Vertical)
-            {
-                AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, HeaderPanel.Bottom, 0),
-                Parent = this,
-            };
+            _scrollingPanel.Parent = this;
+            _scrollingPanel.ClipChildren = true;
+            _scrollingPanel.AnchorPreset = AnchorPresets.StretchAll;
+
+            ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin);
 
             Presenter = new CustomEditorPresenter(editor.Undo, null, this);
             Presenter.Panel.Parent = _scrollingPanel;
@@ -128,8 +115,10 @@ namespace FlaxEditor.Windows
         /// <param name="height"></param>
         public void ResizeHeaderPanel(float height)
         {
-            HeaderPanel.Height = height;
-            _scrollingPanel.Offsets = new Margin(0, 0, HeaderPanel.Bottom, 0);
+            HeaderPanel.AnchorPreset = AnchorPresets.HorizontalStretchTop;
+            float margin = Utilities.Constants.UIMargin;
+            HeaderPanel.Offsets = new Margin(margin, margin, margin, height);
+            _scrollingPanel.Offsets = new Margin(0.0f, 0.0f, height + Utilities.Constants.UIMargin, 0.0f);
         }
 
         /// <inheritdoc />

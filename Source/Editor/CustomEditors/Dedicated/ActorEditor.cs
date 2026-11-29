@@ -76,9 +76,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                         PropertiesWindow propertiesWindow = Editor.Instance.Windows.PropertiesWin;
                         _prefabButtonsGridPanel = new UniformGridPanel
                         {
-                            Height = prefabButtonsHeight,
                             SlotsVertically = 1,
-                            AnchorPreset = AnchorPresets.HorizontalStretchTop,
                             SlotPadding = Margin.Zero,
                         };
 
@@ -86,9 +84,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                         {
                             var targetPrefab = nestedPrefab ?? prefab;
 
-                            var headerPanel = propertiesWindow.HeaderPanel;
-                            _prefabButtonsGridPanel.Parent = headerPanel;
-                            _prefabButtonsGridPanel.SlotsHorizontally = 3;
+                           _prefabButtonsGridPanel.SlotsHorizontally = 3;
 
                             var selectPrefab = new Button
                             {
@@ -125,9 +121,11 @@ namespace FlaxEditor.CustomEditors.Dedicated
                         };
                         viewChanges.Clicked += () => ViewChanges(viewChanges, new Float2(viewChanges.Width + Utilities.Constants.UIMargin, 20.0f));
 
-                        propertiesWindow.ResizeHeaderPanel(PropertiesWindow.DefaultHeaderPanelHeight + prefabButtonsHeight);
-                        _prefabButtonsGridPanel.Bounds = new Rectangle(Utilities.Constants.UIMargin, Utilities.Constants.UIMargin, propertiesWindow.HeaderPanel.Width - 8, 20.0f);
-                        
+                        propertiesWindow.ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin + prefabButtonsHeight);
+                        _prefabButtonsGridPanel.Parent = propertiesWindow.HeaderPanel;
+                        _prefabButtonsGridPanel.AnchorPreset = AnchorPresets.HorizontalStretchBottom;
+                        _prefabButtonsGridPanel.Bounds = new Rectangle(0.0f, CustomEditorsUtil.SearchBarHeight - Utilities.Constants.UIMargin, propertiesWindow.HeaderPanel.Width, prefabButtonsHeight);
+
                         // Track which window owns these prefab buttons for conditional cleanup later
                         _prefabButtonsWindow = propertiesWindow;
 
@@ -227,12 +225,11 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 {
                     _prefabButtonsGridPanel.DisposeChildren();
                     _prefabButtonsGridPanel.Parent = null;
-                    propertiesWindow.ResizeHeaderPanel(PropertiesWindow.DefaultHeaderPanelHeight);
+                    propertiesWindow.ResizeHeaderPanel(CustomEditorsUtil.SearchBarHeight);
                 }
                 _prefabButtonsGridPanel = null;
             }
             _prefabButtonsWindow = null;
-
 
             if (_linkedPrefabId != Guid.Empty)
             {
