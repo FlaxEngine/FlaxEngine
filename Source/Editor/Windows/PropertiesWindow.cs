@@ -5,8 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Xml;
 using FlaxEditor.CustomEditors;
-using FlaxEditor.CustomEditors.Elements;
-using FlaxEditor.CustomEditors.GUI;
 using FlaxEditor.GUI.Input;
 using FlaxEditor.SceneGraph;
 using FlaxEditor.Viewport;
@@ -86,6 +84,9 @@ namespace FlaxEditor.Windows
             Title = "Properties";
             Icon = editor.Icons.Build64;
             AutoFocus = true;
+
+            // Properties searching query input box
+            CustomEditorsUtil.BuildSearchBar(this, out _searchBox, out _scrollingPanel);
 
             HeaderPanel = new ContainerControl
             {

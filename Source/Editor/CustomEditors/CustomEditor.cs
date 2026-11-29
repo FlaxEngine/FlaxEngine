@@ -429,9 +429,9 @@ namespace FlaxEditor.CustomEditors
             {
                 var color = Color.Transparent;
                 if (Values.HasReferenceValue && CanRevertReferenceValue)
-                    color = FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValuePrefab);
                 else if (Values.HasDefaultValue && CanRevertDefaultValue)
-                    color = Color.Yellow * 0.8f;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValue);
                 LinkedLabel.HighlightStripColor = color;
 
                 // Grey out deprecated members
@@ -860,7 +860,7 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         /// <param name="value">The value.</param>
         /// <param name="token">The source editor token used by the value setter to support batching Undo actions (eg. for sliders or color pickers).</param>
-        protected void SetValue(object value, object token = null)
+        public void SetValue(object value, object token = null)
         {
             if (_isSetBlocked)
                 return;

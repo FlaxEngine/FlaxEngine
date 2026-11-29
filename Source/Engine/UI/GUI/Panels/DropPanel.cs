@@ -8,7 +8,7 @@ namespace FlaxEngine.GUI
     /// Drop Panel arranges control vertically and provides feature to collapse contents.
     /// </summary>
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
-    [ActorToolbox("GUI")]
+    [ActorToolbox("UI")]
     public class DropPanel : ContainerControl
     {
         /// <summary>
@@ -252,6 +252,12 @@ namespace FlaxEngine.GUI
         public float CloseAnimationTime { get; set; } = 0.2f;
 
         /// <summary>
+        /// Gets or sets the custom header icon drawn next to the title text.
+        /// </summary>
+        [EditorDisplay("Icon Style"), EditorOrder(2029)]
+        public IBrush Icon { get; set; }
+
+        /// <summary>
         /// Gets or sets the image used to render drop panel drop arrow icon when panel is opened.
         /// </summary>
         [EditorDisplay("Icon Style"), EditorOrder(2030), Tooltip("The image used to render drop panel drop arrow icon when panel is opened."), ExpandGroups]
@@ -414,7 +420,7 @@ namespace FlaxEngine.GUI
                 Render2D.FillRectangle(new Rectangle(0, 0, Width, HeaderHeight), color);
             }
 
-            // Drop down icon
+            // Icons
             float textLeft = 0;
             if (EnableDropDownIcon)
             {
@@ -425,6 +431,12 @@ namespace FlaxEngine.GUI
                     ArrowImageClosed?.Draw(dropDownRect, arrowColor);
                 else
                     ArrowImageOpened?.Draw(dropDownRect, arrowColor);
+            }
+            if (Icon != null)
+            {
+                var iconRect = new Rectangle(textLeft + 2, (HeaderHeight - 12) / 2, 12, 12);
+                textLeft += DropDownIconSize;
+                Icon.Draw(iconRect, enabled ? Color.White : new Color(0.6f));
             }
 
             // Header text
@@ -444,7 +456,7 @@ namespace FlaxEngine.GUI
                 var font = HeaderTextFont.GetFont();
                 if (font != null)
                 {
-                    var highlightColor = Style.Current.ProgressNormal * 0.6f;
+                    var highlightColor = Style.Current.SearchHighlight;
                     var textSize = font.MeasureText(HeaderText);
                     var textY = (HeaderHeight - textSize.Y) * 0.5f;
                     var start = font.GetCharPosition(HeaderText, _highlightIndex);
@@ -457,8 +469,8 @@ namespace FlaxEngine.GUI
 
             if (!_isClosed && EnableContainmentLines)
             {
-                Color lineColor = Style.Current.ForegroundGrey - new Color(0, 0, 0, 100);
-                float lineThickness = 0.05f;
+                Color lineColor = HeaderColor;
+                float lineThickness = 0.1f;
                 Render2D.DrawLine(new Float2(1, HeaderHeight), new Float2(1, Height), lineColor, lineThickness);
                 Render2D.DrawLine(new Float2(1, Height), new Float2(Width, Height), lineColor, lineThickness);
                 Render2D.DrawLine(new Float2(Width, HeaderHeight), new Float2(Width, Height), lineColor, lineThickness);
@@ -567,7 +579,24 @@ namespace FlaxEngine.GUI
             {
                 _mouseButtonLeftDown = false;
                 if (_mouseOverHeader && CanOpenClose)
+                {
+                    bool wasClosed = IsClosed;
+                    
                     Toggle();
+
+                    // Open/ close all drop panels inside a vertical panel at once
+                    if (Input.GetKey(KeyboardKeys.Alt) && Parent is VerticalPanel panel)
+                    {
+                        foreach (Control child in panel.Children)
+                        {
+                            if (child is DropPanel dropPanel)
+                            {
+                                if (dropPanel.CanOpenClose && dropPanel.IsClosed == wasClosed)
+                                    dropPanel.Toggle();
+                            }
+                        }
+                    }
+                }
                 return true;
             }
             if (button == MouseButton.Right && _mouseButtonRightDown)

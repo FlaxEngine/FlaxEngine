@@ -8,6 +8,7 @@
 #include "Engine/Graphics/PixelFormatExtensions.h"
 #include "Engine/Graphics/GPUDevice.h"
 #include "Engine/Graphics/Async/GPUTask.h"
+#include "Engine/Profiler/ProfilerMemory.h"
 
 REGISTER_BINARY_ASSET(FontTextureAtlas, "FlaxEngine.FontTextureAtlas", true);
 
@@ -37,7 +38,7 @@ void FontTextureAtlas::Init(uint32 width, uint32 height)
     _width = width;
     _height = height;
     const uint32 padding = GetPaddingAmount() * 2; // Double the padding so each slot has own border around it
-    _atlas.Init(_width, _height, padding);
+    _atlas.Init(_width, _height, padding, padding);
     _isDirty = false;
 
     // Reserve upload data memory
@@ -64,6 +65,7 @@ FontTextureAtlasSlot* FontTextureAtlas::AddEntry(uint32 width, uint32 height, co
     }
     if (!slot)
     {
+        PROFILE_MEM(UIFonts);
         slot = _atlas.Insert(width, height);
     }
 
@@ -225,6 +227,7 @@ void FontTextureAtlas::EnsureTextureCreated() const
     if (_texture->IsAllocated() == false && GPUDevice::Instance->GetRendererType() != RendererType::Null)
     {
         // Initialize atlas texture
+        PROFILE_MEM(UIFonts);
         if (_texture->Init(GPUTextureDescription::New2D(_width, _height, 1, _format, GPUTextureFlags::ShaderResource)))
         {
             LOG(Warning, "Cannot initialize font atlas texture.");
