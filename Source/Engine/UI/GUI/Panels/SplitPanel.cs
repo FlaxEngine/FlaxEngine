@@ -1,7 +1,9 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using FlaxEditor;
+#if FLAX_EDITOR
 using FlaxEditor.Options;
+#endif
 
 namespace FlaxEngine.GUI
 {
@@ -106,17 +108,24 @@ namespace FlaxEngine.GUI
 
             Panel1.Parent = this;
             Panel2.Parent = this;
-
+#if FLAX_EDITOR
             Editor.Instance.Options.OptionsChanged += OnEditorOptionsChanged;
             OnEditorOptionsChanged(Editor.Instance.Options.Options);
+#else
+            _splitterSize = 5;
+            UpdateSplitRect();
+            PerformLayout();
+#endif
         }
 
+#if FLAX_EDITOR
         private void OnEditorOptionsChanged(EditorOptions options)
         {
             _splitterSize = options.Interface.TabSplitterSize;
             UpdateSplitRect();
             PerformLayout();
         }
+#endif
 
         private void UpdateSplitRect()
         {
@@ -279,7 +288,9 @@ namespace FlaxEngine.GUI
         /// <inheritdoc/>
         public override void OnDestroy()
         {
+#if FLAX_EDITOR
             Editor.Instance.Options.OptionsChanged -= OnEditorOptionsChanged;
+#endif
 
             base.OnDestroy();
         }
