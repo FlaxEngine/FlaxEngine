@@ -193,7 +193,7 @@ bool AudioClip::ExtractData(Array<byte>& resultData, AudioDataInfo& resultDataIn
         ScopeLock lock(Locker);
         resultDataInfo = AudioHeader.Info;
         resultData.Set(_virtualData.Get(), _virtualData.Length());
-        return resultDataInfo.BitDepth != 0;
+        return resultDataInfo.BitDepth == 0;
     }
     if (WaitForLoaded())
         return true;
