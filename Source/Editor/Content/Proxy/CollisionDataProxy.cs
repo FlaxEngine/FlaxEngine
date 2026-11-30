@@ -41,6 +41,8 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Physics/Collision Data")]
     class CollisionDataProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Collision Data";
 
@@ -53,7 +55,12 @@ namespace FlaxEditor.Content
         /// <inheritdoc />
         public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
         {
-            return new CollisionDataItem(path, ref id, typeName, AssetType);
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.Physics_MeshCollider };
+            return new CollisionDataItem(path, ref id, typeName, typeof(CollisionData))
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
         }
 
         /// <inheritdoc />

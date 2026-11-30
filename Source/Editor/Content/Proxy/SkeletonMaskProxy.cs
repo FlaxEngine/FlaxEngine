@@ -14,8 +14,21 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Animation/Skeleton Mask")]
     public class SkeletonMaskProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Skeleton Mask";
+
+        /// <inheritdoc />
+        public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
+        {
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.Files_Mask };
+            return new BinaryAssetItem(path, ref id, typeName, typeof(SkeletonMask))
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
+        }
 
         /// <inheritdoc />
         public override EditorWindow Open(Editor editor, ContentItem item)

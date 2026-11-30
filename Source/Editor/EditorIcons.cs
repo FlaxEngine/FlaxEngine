@@ -203,6 +203,10 @@ namespace FlaxEditor
         public SpriteHandle Files_CodePackage;
         public SpriteHandle Files_Folder;
         public SpriteHandle Files_Module;
+        public SpriteHandle Files_Animation;
+        public SpriteHandle Files_AnimGraph;
+        public SpriteHandle Files_Mask;
+        public SpriteHandle File_Function;
 
         // To add new icon:
         // 1) Import texture to 'Content\Editor\Icons' folder

@@ -295,7 +295,7 @@ namespace FlaxEditor.Content
         /// <summary>
         /// Gets a value indicating whether this item has default thumbnail.
         /// </summary>
-        public bool HasDefaultThumbnail => DefaultThumbnail.IsValid;
+        public bool HasDefaultThumbnail => DefaultThumbnail.IsValid || _thumbnailBrush != null;
 
         /// <summary>
         /// Gets or sets the item thumbnail. Warning, thumbnail may not be available if item has no references (<see cref="ReferencesCount"/>).
