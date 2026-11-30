@@ -30,6 +30,6 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "Shader Source Code";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document;
     }
 }

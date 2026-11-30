@@ -798,7 +798,7 @@ namespace FlaxEditor.Surface.Archetypes
                     Parent = this,
                     Margin = new Margin(1),
                     Visible = Surface.CanEdit,
-                    Brush = new SpriteBrush(Editor.Instance.Icons.DragBar12),
+                    Brush = new SpriteBrush(Editor.Instance.Icons.Generic_DragBar),
                     Tag = this,
                     Drag = img => { img.DoDragDrop(_dragDecorator.ToDragData(ID)); }
                 };

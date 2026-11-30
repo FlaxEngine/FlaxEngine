@@ -41,7 +41,7 @@ namespace FlaxEditor.CustomEditors.Editors
         {
             var addOrEditOption = (ContextMenuButton)comboBox.Popup.Items.FirstOrDefault(x => x is ContextMenuButton b && b.Text == AddOrEditOption);
             if (addOrEditOption != null)
-                addOrEditOption.Icon = Editor.Instance.Icons.Settings12;
+                addOrEditOption.Icon = Editor.Instance.Icons.General_Settings;
         }
 
         private void UpdateLayerItems(int selectedIndex)

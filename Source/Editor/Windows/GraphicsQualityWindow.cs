@@ -144,6 +144,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.Vertical)
         {
             Title = "Graphics Quality";
+            Icon = editor.Icons.General_Settings;
 
             var presenter = new CustomEditorPresenter(null);
             presenter.Panel.Offsets = Margin.Zero;

@@ -98,10 +98,10 @@ namespace FlaxEditor.Windows.Assets
             _undo.ActionDone += OnUndoRedo;
 
             // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Save64, Save).LinkTooltip("Save", ref inputOptions.Save);
+            _saveButton = _toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
-            _undoButton = _toolstrip.AddButton(Editor.Icons.Undo64, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
-            _redoButton = _toolstrip.AddButton(Editor.Icons.Redo64, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
+            _undoButton = _toolstrip.AddButton(Editor.Icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
+            _redoButton = _toolstrip.AddButton(Editor.Icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
 
             // Header panel for search
             CustomEditorsUtil.BuildSearchBar(this, out _searchBox, out _scrollingPanel, _toolstrip.Bottom);
@@ -207,7 +207,7 @@ namespace FlaxEditor.Windows.Assets
                 }
             }
 
-            _optionsButton = new ToolStripButton(_toolstrip.ItemsHeight, ref Editor.Icons.Settings12)
+            _optionsButton = new ToolStripButton(_toolstrip.ItemsHeight, ref Editor.Icons.General_Settings)
             {
                 AnchorPreset = AnchorPresets.TopRight,
                 Tag = buttonTag,

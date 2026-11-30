@@ -1197,45 +1197,47 @@ namespace FlaxEditor.Modules
             Proxy.Add(new SpawnableJsonAssetProxy<PhysicalMaterial>());
 
             // Settings
-            Proxy.Add(new SettingsProxy(typeof(GameSettings), Editor.Instance.Icons.GameSettings128));
-            Proxy.Add(new SettingsProxy(typeof(TimeSettings), Editor.Instance.Icons.TimeSettings128));
-            Proxy.Add(new SettingsProxy(typeof(LayersAndTagsSettings), Editor.Instance.Icons.LayersTagsSettings128));
-            Proxy.Add(new SettingsProxy(typeof(PhysicsSettings), Editor.Instance.Icons.PhysicsSettings128));
-            Proxy.Add(new SettingsProxy(typeof(GraphicsSettings), Editor.Instance.Icons.GraphicsSettings128));
-            Proxy.Add(new SettingsProxy(typeof(NetworkSettings), Editor.Instance.Icons.Document128));
-            Proxy.Add(new SettingsProxy(typeof(NavigationSettings), Editor.Instance.Icons.NavigationSettings128));
-            Proxy.Add(new SettingsProxy(typeof(LocalizationSettings), Editor.Instance.Icons.LocalizationSettings128));
-            Proxy.Add(new SettingsProxy(typeof(AudioSettings), Editor.Instance.Icons.AudioSettings128));
-            Proxy.Add(new SettingsProxy(typeof(BuildSettings), Editor.Instance.Icons.BuildSettings128));
-            Proxy.Add(new SettingsProxy(typeof(InputSettings), Editor.Instance.Icons.InputSettings128));
-            Proxy.Add(new SettingsProxy(typeof(StreamingSettings), Editor.Instance.Icons.BuildSettings128));
-            Proxy.Add(new SettingsProxy(typeof(WindowsPlatformSettings), Editor.Instance.Icons.WindowsSettings128));
-            Proxy.Add(new SettingsProxy(typeof(UWPPlatformSettings), Editor.Instance.Icons.UWPSettings128));
-            Proxy.Add(new SettingsProxy(typeof(LinuxPlatformSettings), Editor.Instance.Icons.LinuxSettings128));
-            Proxy.Add(new SettingsProxy(typeof(AndroidPlatformSettings), Editor.Instance.Icons.AndroidSettings128));
-            Proxy.Add(new SettingsProxy(typeof(MacPlatformSettings), Editor.Instance.Icons.AppleSettings128));
-            Proxy.Add(new SettingsProxy(typeof(iOSPlatformSettings), Editor.Instance.Icons.AppleSettings128));
-            Proxy.Add(new SettingsProxy(typeof(WebPlatformSettings), Editor.Instance.Icons.WebSettings128));
+            var icons = Editor.Icons;
+            var defaultTint = Utilities.Constants.ColorNavigation;
+            Proxy.Add(new SettingsProxy(typeof(GameSettings), icons.General_Settings));
+            Proxy.Add(new SettingsProxy(typeof(TimeSettings), icons.Generic_Clock_Time, defaultTint));
+            Proxy.Add(new SettingsProxy(typeof(LayersAndTagsSettings), icons.Action_Duplicate, defaultTint));
+            Proxy.Add(new SettingsProxy(typeof(PhysicsSettings), icons.Physics_Collider));
+            Proxy.Add(new SettingsProxy(typeof(GraphicsSettings), icons.Lighting_DirectionalLight));
+            Proxy.Add(new SettingsProxy(typeof(NetworkSettings), icons.Sky_Sky));
+            Proxy.Add(new SettingsProxy(typeof(NavigationSettings), icons.Navigation_NavMeshAgent));
+            Proxy.Add(new SettingsProxy(typeof(LocalizationSettings), icons.UI_Label));
+            Proxy.Add(new SettingsProxy(typeof(AudioSettings), icons.Audio_AudioSource));
+            Proxy.Add(new SettingsProxy(typeof(BuildSettings), icons.Generic_HammerBox, defaultTint));
+            Proxy.Add(new SettingsProxy(typeof(InputSettings), icons.UI_Button));
+            Proxy.Add(new SettingsProxy(typeof(StreamingSettings), icons.Actor_ActorVolume, defaultTint));
+            Proxy.Add(new SettingsProxy(typeof(WindowsPlatformSettings), icons.Platform_Win));
+            Proxy.Add(new SettingsProxy(typeof(UWPPlatformSettings), icons.Platform_Win));
+            Proxy.Add(new SettingsProxy(typeof(LinuxPlatformSettings), icons.Platform_Linux));
+            Proxy.Add(new SettingsProxy(typeof(AndroidPlatformSettings), icons.Platform_Android));
+            Proxy.Add(new SettingsProxy(typeof(MacPlatformSettings), icons.Platform_Mac));
+            Proxy.Add(new SettingsProxy(typeof(iOSPlatformSettings), icons.Platform_AppleIos));
+            Proxy.Add(new SettingsProxy(typeof(WebPlatformSettings), icons.Platform_Web));
 
             var typePS4PlatformSettings = TypeUtils.GetManagedType(GameSettings.PS4PlatformSettingsTypename);
             if (typePS4PlatformSettings != null)
-                Proxy.Add(new SettingsProxy(typePS4PlatformSettings, Editor.Instance.Icons.PlaystationSettings128));
+                Proxy.Add(new SettingsProxy(typePS4PlatformSettings, icons.Platform_PS4));
 
             var typeXboxOnePlatformSettings = TypeUtils.GetManagedType(GameSettings.XboxOnePlatformSettingsTypename);
             if (typeXboxOnePlatformSettings != null)
-                Proxy.Add(new SettingsProxy(typeXboxOnePlatformSettings, Editor.Instance.Icons.XBOXSettings128));
+                Proxy.Add(new SettingsProxy(typeXboxOnePlatformSettings, icons.Platform_XboxOne));
 
             var typeXboxScarlettPlatformSettings = TypeUtils.GetManagedType(GameSettings.XboxScarlettPlatformSettingsTypename);
             if (typeXboxScarlettPlatformSettings != null)
-                Proxy.Add(new SettingsProxy(typeXboxScarlettPlatformSettings, Editor.Instance.Icons.XBOXSettings128));
+                Proxy.Add(new SettingsProxy(typeXboxScarlettPlatformSettings, icons.Platform_XboxX));
 
             var typeSwitchPlatformSettings = TypeUtils.GetManagedType(GameSettings.SwitchPlatformSettingsTypename);
             if (typeSwitchPlatformSettings != null)
-                Proxy.Add(new SettingsProxy(typeSwitchPlatformSettings, Editor.Instance.Icons.SwitchSettings128));
+                Proxy.Add(new SettingsProxy(typeSwitchPlatformSettings, icons.Platform_Switch));
 
             var typePS5PlatformSettings = TypeUtils.GetManagedType(GameSettings.PS5PlatformSettingsTypename);
             if (typePS5PlatformSettings != null)
-                Proxy.Add(new SettingsProxy(typePS5PlatformSettings, Editor.Instance.Icons.PlaystationSettings128));
+                Proxy.Add(new SettingsProxy(typePS5PlatformSettings, icons.Platform_PS5));
 
             // Last add generic json (won't override other json proxies)
             Proxy.Add(new GenericJsonAssetProxy());

@@ -1,14 +1,16 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using FlaxEditor.Content.Settings;
 using FlaxEditor.Modules;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Json;
+using FlaxEngine.Utilities;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.CompilerServices;
 
 namespace FlaxEditor.Options
 {
@@ -289,7 +291,6 @@ namespace FlaxEditor.Options
         /// <returns>The style object.</returns>
         public Style CreateDefaultStyle()
         {
-            var options = Options;
             var primaryColor = Color.FromRGB(0x007ACC);
             var backgroundMain = Color.FromRGB(0x28282B);
             var backgroundLight = Color.FromRGB(0x3A3A3D);
@@ -320,38 +321,14 @@ namespace FlaxEditor.Options
                 ProgressWarning = Color.FromRGB(Utilities.Constants.ColorModifiedValue),
                 Selection = Color.Orange * 0.4f,
                 SelectionBorder = Color.Orange,
-
                 Statusbar = new Style.StatusbarStyle
                 {
                     PlayMode = Color.FromBgra(0xFF2F9135),
                     Failed = Color.FromBgra(0xFF9C2424),
                     Loading = Color.FromBgra(0xFF2D2D30),
                 },
-
-                // Fonts
-                FontTitle = options.Interface.TitleFont.GetFont(),
-                FontLarge = options.Interface.LargeFont.GetFont(),
-                FontMedium = options.Interface.MediumFont.GetFont(),
-                FontSmall = options.Interface.SmallFont.GetFont(),
-
-                // Icons
-                ArrowDown = Editor.Icons.ArrowDown12,
-                ArrowRight = Editor.Icons.ArrowRight12,
-                Search = Editor.Icons.Search12,
-                Settings = Editor.Icons.Settings12,
-                Cross = Editor.Icons.Cross12,
-                CheckBoxIntermediate = Editor.Icons.CheckBoxIntermediate12,
-                CheckBoxTick = Editor.Icons.CheckBoxTick12,
-                StatusBarSizeGrip = Editor.Icons.WindowDrag12,
-                Translate = Editor.Icons.Translate32,
-                Rotate = Editor.Icons.Rotate32,
-                Scale = Editor.Icons.Scale32,
-                Scalar = Editor.Icons.Scalar32,
-
-                SharedTooltip = new Tooltip(),
             };
-            style.SearchHighlight = style.ProgressNormal * 0.6f;
-            style.SharedTooltip.HorizontalTextAlignment = Editor.Instance.Options.Options.Interface.TooltipTextAlignment;
+            InitStyle(style);
             return style;
         }
 
@@ -361,7 +338,6 @@ namespace FlaxEditor.Options
         /// <returns>The style object.</returns>
         public Style CreateLightStyle()
         {
-            var options = Options;
             var style = new Style
             {
                 Background = new Color(0.92f, 0.92f, 0.92f, 1f),
@@ -385,33 +361,39 @@ namespace FlaxEditor.Options
                 ProgressWarning = Color.Yellow,
                 Selection = Color.Orange * 0.4f,
                 SelectionBorder = Color.Orange,
-
-                // Fonts
-                FontTitle = options.Interface.TitleFont.GetFont(),
-                FontLarge = options.Interface.LargeFont.GetFont(),
-                FontMedium = options.Interface.MediumFont.GetFont(),
-                FontSmall = options.Interface.SmallFont.GetFont(),
-
-                // Icons
-                ArrowDown = Editor.Icons.ArrowDown12,
-                ArrowRight = Editor.Icons.ArrowRight12,
-                Search = Editor.Icons.Search12,
-                Settings = Editor.Icons.Settings12,
-                Cross = Editor.Icons.Cross12,
-                CheckBoxIntermediate = Editor.Icons.CheckBoxIntermediate12,
-                CheckBoxTick = Editor.Icons.CheckBoxTick12,
-                StatusBarSizeGrip = Editor.Icons.WindowDrag12,
-                Translate = Editor.Icons.Translate32,
-                Rotate = Editor.Icons.Rotate32,
-                Scale = Editor.Icons.Scale32,
-                Scalar = Editor.Icons.Scalar32,
-
-                SharedTooltip = new Tooltip(),
             };
-            style.SearchHighlight = style.ProgressNormal * 0.6f;
             style.BackgroundTone = style.Background * 0.9f;
-            style.SharedTooltip.HorizontalTextAlignment = Editor.Instance.Options.Options.Interface.TooltipTextAlignment;
+            InitStyle(style);
             return style;
+        }
+
+        private void InitStyle(Style style)
+        {
+            // Fonts
+            var options = Options;
+            style.FontTitle = options.Interface.TitleFont.GetFont();
+            style.FontLarge = options.Interface.LargeFont.GetFont();
+            style.FontMedium = options.Interface.MediumFont.GetFont();
+            style.FontSmall = options.Interface.SmallFont.GetFont();
+
+            // Icons
+            var icons = Editor.Icons;
+            style.ArrowDown = icons.General_ChevronDown;
+            style.ArrowRight = icons.General_ChevronRight;
+            style.Search = icons.Generic_Search;
+            style.Settings = icons.General_Settings;
+            style.Cross = icons.Generic_Cross;
+            style.CheckBoxIntermediate = icons.Generic_Remove;
+            style.CheckBoxTick = icons.General_Tick;
+            style.StatusBarSizeGrip = icons.General_WindowDrag;
+            style.Translate = icons.Transform_Translate;
+            style.Rotate = icons.Transform_Rotate;
+            style.Scale = icons.Transform_Scale;
+            style.Scalar = icons.Transform_ScaleSingle;
+
+            style.SearchHighlight = style.ProgressNormal * 0.6f;
+            style.SharedTooltip = new Tooltip();
+            style.SharedTooltip.HorizontalTextAlignment = Editor.Instance.Options.Options.Interface.TooltipTextAlignment;
         }
 
         /// <inheritdoc />

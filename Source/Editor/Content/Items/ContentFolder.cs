@@ -133,7 +133,7 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "Folder";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Folder128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Files_Folder;
 
         /// <inheritdoc />
         internal override void UpdatePath(string value)
@@ -247,6 +247,18 @@ namespace FlaxEditor.Content
                 Render2D.FillRectangle(bounds, style.Selection);
                 Render2D.DrawRectangle(bounds, style.SelectionBorder);
             }
+        }
+
+        /// <inheritdoc />
+        public override void DrawThumbnail(ref Rectangle rectangle, bool shadow)
+        {
+            var tint = Color.FromRGB(0xE6D470); // TODO: custom folder colors
+            var brush = ThumbnailBrush;
+            var thumbnail = Thumbnail;
+            if (brush != null)
+                brush.Draw(rectangle, tint);
+            else if (thumbnail.IsValid)
+                Render2D.DrawSprite(thumbnail, rectangle, tint);
         }
 
         private bool ValidateDragItem(ContentItem item)

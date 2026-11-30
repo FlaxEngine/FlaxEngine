@@ -157,7 +157,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Content";
-            Icon = editor.Icons.Folder32;
+            Icon = editor.Icons.General_Content;
             var style = Style.Current;
 
             FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
@@ -166,16 +166,17 @@ namespace FlaxEditor.Windows
             options.OptionsChanged += OnOptionsChanged;
 
             // Toolstrip
+            var icons = Editor.Icons;
             _toolStrip = new ToolStrip(34.0f)
             {
                 Parent = this,
             };
-            _importButton = (ToolStripButton)_toolStrip.AddButton(Editor.Icons.Import64, () => Editor.ContentImporting.ShowImportFileDialog(CurrentViewFolder)).LinkTooltip("Import content.");
-            _createNewButton = (ToolStripButton)_toolStrip.AddButton(Editor.Icons.Add64, OnCreateNewItemButtonClicked).LinkTooltip("Create a new asset. Shift + left click to create a new folder.");
+            _importButton = (ToolStripButton)_toolStrip.AddButton(icons.Generic_Import, () => Editor.ContentImporting.ShowImportFileDialog(CurrentViewFolder)).LinkTooltip("Import content.");
+            _createNewButton = (ToolStripButton)_toolStrip.AddButton(icons.Generic_Add, OnCreateNewItemButtonClicked).LinkTooltip("Create a new asset. Shift + left click to create a new folder.");
             _toolStrip.AddSeparator();
-            _navigateBackwardButton = (ToolStripButton)_toolStrip.AddButton(Editor.Icons.Left64, NavigateBackward).LinkTooltip("Navigate backward.");
-            _navigateForwardButton = (ToolStripButton)_toolStrip.AddButton(Editor.Icons.Right64, NavigateForward).LinkTooltip("Navigate forward.");
-            _navigateUpButton = (ToolStripButton)_toolStrip.AddButton(Editor.Icons.Up64, NavigateUp).LinkTooltip("Navigate up.");
+            _navigateBackwardButton = (ToolStripButton)_toolStrip.AddButton(icons.Generic_Backward, NavigateBackward).LinkTooltip("Navigate backward.");
+            _navigateForwardButton = (ToolStripButton)_toolStrip.AddButton(icons.Generic_Forward, NavigateForward).LinkTooltip("Navigate forward.");
+            _navigateUpButton = (ToolStripButton)_toolStrip.AddButton(icons.Generic_Up, NavigateUp).LinkTooltip("Navigate up.");
             _toolStrip.AddSeparator();
 
             // Split panel

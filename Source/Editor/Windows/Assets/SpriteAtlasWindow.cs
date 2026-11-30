@@ -724,13 +724,13 @@ namespace FlaxEditor.Windows.Assets
 
             // Toolstrip
             var inputOptions = editor.Options.Options.Input;
-            _undoButton = _toolstrip.AddButton(editor.Icons.Undo64, _undo.PerformUndo).LinkTooltip("Undo..", ref inputOptions.Undo);
-            _redoButton = _toolstrip.AddButton(editor.Icons.Redo64, _undo.PerformRedo).LinkTooltip("Redo.", ref inputOptions.Redo);
+            _undoButton = _toolstrip.AddButton(editor.Icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo..", ref inputOptions.Undo);
+            _redoButton = _toolstrip.AddButton(editor.Icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo.", ref inputOptions.Redo);
             if (canEditSprites)
             {
                 _toolstrip.AddSeparator();
-                _toolstrip.AddButton(editor.Icons.ShipIt64, ExportSprites).LinkTooltip("Export all sprites into separate textures.");
-                _toolstrip.AddButton(editor.Icons.AddFile64, AddSprite).LinkTooltip("Add a new sprite.");
+                _toolstrip.AddButton(editor.Icons.Generic_Package_Export, ExportSprites).LinkTooltip("Export all sprites into separate textures (opens dialog to select destination folder).");
+                _toolstrip.AddButton(editor.Icons.Action_Duplicate, AddSprite).LinkTooltip("Add a new sprite.");
             }
 
             // Inputs

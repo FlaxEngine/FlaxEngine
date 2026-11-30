@@ -398,7 +398,7 @@ namespace FlaxEditor.Windows.Assets
                     if (sourceAsset != null)
                     {
                         menu.AddButton("Clear", OnClearSetup);
-                        menu.AddButton("Remove", OnRemoveSetup).Icon = Editor.Instance.Icons.Cross12;
+                        menu.AddButton("Remove", OnRemoveSetup).Icon = Editor.Instance.Icons.Generic_Cross;
                         menu.AddButton("Copy", OnCopySetup);
                     }
                     menu.AddButton("Paste", OnPasteSetup);
@@ -581,11 +581,11 @@ namespace FlaxEditor.Windows.Assets
         {
             // Toolstrip
             _toolstrip.AddSeparator();
-            _showCurrentLODButton = (ToolStripButton)_toolstrip.AddButton(editor.Icons.Info64, () => _preview.ShowCurrentLOD = !_preview.ShowCurrentLOD).LinkTooltip("Show LOD statistics");
-            _showNodesButton = (ToolStripButton)_toolstrip.AddButton(editor.Icons.Bone64, () => _preview.ShowNodes = !_preview.ShowNodes).LinkTooltip("Show animated model nodes debug view");
-            _toolstrip.AddButton(editor.Icons.CenterView64, () => _preview.ResetCamera()).LinkTooltip("Show whole model");
+            _showCurrentLODButton = (ToolStripButton)_toolstrip.AddButton(editor.Icons.General_Info, () => _preview.ShowCurrentLOD = !_preview.ShowCurrentLOD).LinkTooltip("Show LOD statistics");
+            _showNodesButton = (ToolStripButton)_toolstrip.AddButton(editor.Icons.Visject_Bone, () => _preview.ShowNodes = !_preview.ShowNodes).LinkTooltip("Show animated model nodes debug view");
+            _toolstrip.AddButton(editor.Icons.Generic_CenterView, () => _preview.ResetCamera()).LinkTooltip("Show whole model");
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/animation/skinned-model/index.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/animation/skinned-model/index.html")).LinkTooltip("See documentation to learn more");
 
             // Model preview
             _preview = new Preview(this)

@@ -130,7 +130,9 @@ namespace FlaxEditor.GUI
             else if (Validator.SelectedItem != null)
             {
                 // Draw item preview
-                Validator.SelectedItem.DrawThumbnail(ref iconRect);
+                var item = Validator.SelectedItem;
+                item.DrawThumbnail(ref iconRect);
+                Render2D.FillRectangle(new Rectangle(0, iconRect.Height - 2, iconRect.Width, 2), item._accentColor);
 
                 // Draw buttons
                 if (CanEdit)
@@ -149,7 +151,7 @@ namespace FlaxEditor.GUI
                 {
                     Render2D.DrawText(
                                       style.FontSmall,
-                                      Validator.SelectedItem.ShortName,
+                                      item.ShortName,
                                       new Rectangle(button1Rect.Right + 2, 0, sizeForTextLeft, ButtonsSize),
                                       style.Foreground,
                                       TextAlignment.Near,

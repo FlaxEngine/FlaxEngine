@@ -236,7 +236,7 @@ namespace FlaxEditor.GUI.Dialogs
             _cEyedropper = new Button(_cSelector.BottomLeft.X, _cSelector.BottomLeft.Y - 25.0f, 25.0f, 25.0f)
             {
                 TooltipText = "Eyedropper tool to pick a color directly from the screen.",
-                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Search32),
+                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Generic_Search),
                 BackgroundColor = style.Foreground,
                 BackgroundColorHighlighted = style.Foreground.RGBMultiplied(0.9f),
                 BorderColor = Color.Transparent,
@@ -249,7 +249,7 @@ namespace FlaxEditor.GUI.Dialogs
             _cLinearSRGB = new Button(_cSelector.X, _cHex.Bottom + PickerMargin)
             {
                 TooltipText = "Toggles between color preview in Linear and sRGB.",
-                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.SplineAligned64),
+                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Spline_Aligned),
                 BackgroundColor = _cEyedropper.BackgroundColor,
                 BackgroundColorHighlighted = _cEyedropper.BackgroundColorHighlighted,
                 BorderColor = _linear ? Color.Transparent : style.Foreground,
