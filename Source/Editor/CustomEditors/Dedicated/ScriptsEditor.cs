@@ -552,8 +552,15 @@ namespace FlaxEditor.CustomEditors.Dedicated
         {
             base.Draw();
 
-            var color = Style.Current.BackgroundSelected * (IsDragOver ? 0.9f : 0.1f);
-            Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), color);
+            var style = Style.Current;
+            var area = new Rectangle(Float2.Zero, Size);
+            if (IsDragOver)
+            {
+                Render2D.FillRectangle(area, style.Selection);
+                Render2D.DrawRectangle(area, style.SelectionBorder);
+            }
+            else
+                Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), style.BackgroundSelected * 0.1f);
         }
 
         /// <inheritdoc />

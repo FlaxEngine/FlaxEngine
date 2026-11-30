@@ -102,10 +102,11 @@ namespace FlaxEditor.CustomEditors.Editors
                 var style = FlaxEngine.GUI.Style.Current;
                 var mousePosition = PointFromScreen(Input.MouseScreenPosition);
                 var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-                Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? style.SelectionBorder : dragBarColor);
                 if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                 {
                     Render2D.FillRectangle(arrangeTargetRect, style.Selection);
+                    Render2D.DrawRectangle(arrangeTargetRect, style.SelectionBorder);
                 }
             }
 
@@ -360,10 +361,11 @@ namespace FlaxEditor.CustomEditors.Editors
                     var style = FlaxEngine.GUI.Style.Current;
                     var mousePosition = PointFromScreen(Input.MouseScreenPosition);
                     var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-                    Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                    Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? style.SelectionBorder : dragBarColor);
                     if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                     {
                         Render2D.FillRectangle(arrangeTargetRect, style.Selection);
+                        Render2D.DrawRectangle(arrangeTargetRect, style.SelectionBorder);
                     }
                 }
             }
