@@ -116,6 +116,8 @@ bool SpriteAtlasPacker::Pack()
     Array<Slot> slots;
     slots.EnsureCapacity(Textures.Count());
     int32 totalArea = 0;
+    for (auto& e : Textures)
+        Content::LoadAsync<TextureBase>(e.Texture); // Start loading all textures (in async)
     for (int32 i = 0; i < Textures.Count(); i++)
     {
         auto& e = Textures.Get()[i];
