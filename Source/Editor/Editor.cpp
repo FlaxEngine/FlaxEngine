@@ -94,7 +94,7 @@ public:
             return false;
 
         // Preload icons atlas
-        Content::LoadAsyncInternal(TEXT("Editor/IconsAtlas"));
+        Content::LoadAsyncInternal(TEXT("Editor/Icons/EditorIcons"));
 
         // Show splash screen
         PROFILE_CPU_NAMED("Splash");

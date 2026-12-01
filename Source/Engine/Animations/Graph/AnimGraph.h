@@ -14,7 +14,7 @@
 #define ANIM_GRAPH_IS_VALID_PTR(value) (value.Type.Type == VariantType::Pointer && value.AsPointer != nullptr)
 #define ANIM_GRAPH_MULTI_BLEND_INDEX byte
 #define ANIM_GRAPH_MULTI_BLEND_INVALID 0xff
-#define ANIM_GRAPH_MAX_CALL_STACK 100
+#define ANIM_GRAPH_MAX_CALL_STACK 60
 #define ANIM_GRAPH_MAX_EVENTS 64
 
 class AnimGraph;

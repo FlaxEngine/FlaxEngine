@@ -25,7 +25,7 @@ namespace FlaxEditor.Content
         /// <param name="typeName">The asset type name identifier.</param>
         /// <param name="type">The asset type.</param>
         /// <param name="searchFilter">The asset type search filter type.</param>
-        public BinaryAssetItem(string path, ref Guid id, string typeName, Type type, ContentItemSearchFilter searchFilter)
+        public BinaryAssetItem(string path, ref Guid id, string typeName, Type type, ContentItemSearchFilter searchFilter = ContentItemSearchFilter.Other)
         : base(path, typeName, ref id)
         {
             Type = type;

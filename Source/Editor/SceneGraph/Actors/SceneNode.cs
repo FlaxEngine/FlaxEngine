@@ -76,7 +76,7 @@ namespace FlaxEditor.SceneGraph.Actors
             if (!string.IsNullOrEmpty(path) && File.Exists(path))
             {
                 var b = contextMenu.AddButton("Show in content window", OnSelect);
-                b.Icon = Editor.Instance.Icons.Search12;
+                b.Icon = Editor.Instance.Icons.Generic_Search;
                 b.TooltipText = "Finds and selects the scene asset int Content window.";
             }
             contextMenu.AddButton("Save scene", OnSave).LinkTooltip("Saves this scene.").Enabled = IsEdited && !Editor.IsPlayMode;

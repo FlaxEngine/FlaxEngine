@@ -409,7 +409,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Game";
-            Icon = editor.Icons.Play64;
+            Icon = editor.Icons.Generic_Play;
             AutoFocus = true;
 
             var task = MainRenderTask.Instance;

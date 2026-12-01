@@ -1729,7 +1729,9 @@ ScriptingObject* VisualScriptingBinaryModule::VisualScriptObjectSpawn(const Scri
 
     // Get Visual Script asset
     ASSERT(&VisualScriptingModule == params.Type.Module);
+    VisualScriptingBinaryModule::Locker.Lock();
     VisualScript* visualScript = VisualScriptingModule.Scripts[params.Type.TypeIndex];
+    VisualScriptingBinaryModule::Locker.Unlock();
 
     // Initialize instance data
     PROFILE_MEM(ScriptingVisual);

@@ -551,6 +551,7 @@ namespace FlaxEditor.Viewport
 
             AnchorPreset = AnchorPresets.StretchAll;
             Offsets = Margin.Zero;
+            var icons = _editor.Icons;
 
             // Setup options
             {
@@ -600,7 +601,7 @@ namespace FlaxEditor.Viewport
 
                 // Camera Settings Menu
                 var cameraCM = new ContextMenu();
-                _cameraButton = new ViewportWidgetButton("", _editor.Icons.Camera64, cameraCM)
+                _cameraButton = new ViewportWidgetButton("", icons.Rendering_Camera, cameraCM)
                 {
                     Tag = this,
                     TooltipText = "Camera Settings.",
@@ -882,10 +883,10 @@ namespace FlaxEditor.Viewport
                         {
                         }
                     });
-                    viewLayers.AddButton("Reset layers", () => Task.ViewLayersMask = LayersMask.Default).Icon = Editor.Instance.Icons.Rotate32;
+                    viewLayers.AddButton("Reset layers", () => Task.ViewLayersMask = LayersMask.Default).Icon = icons.Transform_Rotate;
                     viewLayers.AddSeparator();
-                    viewLayers.AddButton("Enable all", () => Task.ViewLayersMask = new LayersMask(-1)).Icon = Editor.Instance.Icons.CheckBoxTick12;
-                    viewLayers.AddButton("Disable all", () => Task.ViewLayersMask = new LayersMask(0)).Icon = Editor.Instance.Icons.Cross12;
+                    viewLayers.AddButton("Enable all", () => Task.ViewLayersMask = new LayersMask(-1)).Icon = icons.General_Tick;
+                    viewLayers.AddButton("Disable all", () => Task.ViewLayersMask = new LayersMask(0)).Icon = icons.Generic_Cross;
                     viewLayers.AddSeparator();
                     var layers = LayersAndTagsSettings.GetCurrentLayers();
                     if (layers != null && layers.Length > 0)
@@ -925,10 +926,10 @@ namespace FlaxEditor.Viewport
                         {
                         }
                     });
-                    viewFlags.AddButton("Reset flags", () => Task.ViewFlags = ViewFlags.DefaultEditor).Icon = Editor.Instance.Icons.Rotate32;
+                    viewFlags.AddButton("Reset flags", () => Task.ViewFlags = ViewFlags.DefaultEditor).Icon = icons.Transform_Rotate;
                     viewFlags.AddSeparator();
-                    viewFlags.AddButton("Enable all", () => Task.ViewFlags = ViewFlags.All).Icon = Editor.Instance.Icons.CheckBoxTick12;
-                    viewFlags.AddButton("Disable all", () => Task.ViewFlags = ViewFlags.None).Icon = Editor.Instance.Icons.Cross12;
+                    viewFlags.AddButton("Enable all", () => Task.ViewFlags = ViewFlags.All).Icon = icons.General_Tick;
+                    viewFlags.AddButton("Disable all", () => Task.ViewFlags = ViewFlags.None).Icon = icons.Generic_Cross;
                     viewFlags.AddSeparator();
                     for (int i = 0; i < ViewFlagsValues.Length; i++)
                     {
@@ -1027,14 +1028,14 @@ namespace FlaxEditor.Viewport
 
                 // Icons Scale
                 {
-                    var icons = ViewWidgetButtonMenu.AddButton("Icons");
-                    icons.CloseMenuOnClick = false;
-                    var iconsValue = new FloatValueBox(ViewportIconsRenderer.Scale, xLocationForExtras, 2, 70.0f, 0.01f, 100.0f, 0.001f)
+                    var iconsScale = ViewWidgetButtonMenu.AddButton("Icons Scale");
+                    iconsScale.CloseMenuOnClick = false;
+                    var iconsScaleValue = new FloatValueBox(ViewportIconsRenderer.Scale, xLocationForExtras, 2, 70.0f, 0.01f, 100.0f, 0.001f)
                     {
-                        Parent = icons
+                        Parent = iconsScale
                     };
-                    iconsValue.ValueChanged += () => ViewportIconsRenderer.Scale = iconsValue.Value;
-                    ViewWidgetButtonMenu.VisibleChanged += control => iconsValue.Value = ViewportIconsRenderer.Scale;
+                    iconsScaleValue.ValueChanged += () => ViewportIconsRenderer.Scale = iconsScaleValue.Value;
+                    ViewWidgetButtonMenu.VisibleChanged += control => iconsScaleValue.Value = ViewportIconsRenderer.Scale;
                 }
 
                 #endregion View mode widget

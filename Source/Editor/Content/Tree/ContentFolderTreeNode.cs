@@ -90,7 +90,7 @@ public class ContentFolderTreeNode : TreeNode
     /// <param name="type">The folder type.</param>
     /// <param name="path">The folder path.</param>
     protected ContentFolderTreeNode(ContentFolderTreeNode parent, ContentFolderType type, string path)
-    : base(false, Editor.Instance.Icons.FolderClosed32, Editor.Instance.Icons.FolderOpen32)
+    : base(false)
     {
         _folder = new ContentFolder(type, path, this);
         Text = _folder.ShortName;
@@ -246,12 +246,14 @@ public class ContentFolderTreeNode : TreeNode
                 Render2D.FillRectangle(_highlights[i], color);
         }
 
-        var contentWindow = Editor.Instance.Windows.ContentWin;
+        var editor = Editor.Instance;
+        var icons = editor.Icons;
+        var contentWindow = editor.Windows.ContentWin;
         var scale = contentWindow != null && contentWindow.IsTreeOnlyMode ? contentWindow.View.ViewScale : 1.0f;
-        var icon = IsExpanded ? Editor.Instance.Icons.FolderOpen32 : Editor.Instance.Icons.FolderClosed32;
+        var icon = IsExpanded ? icons.General_ContentOpenFull : icons.Files_Folder;
         var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
         var iconRect = new Rectangle(TextRect.Left - iconSize - 2.0f, (HeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
-        Render2D.DrawSprite(icon, iconRect);
+        Render2D.DrawSprite(icon, iconRect, _folder.IconColor);
     }
 
     /// <inheritdoc />

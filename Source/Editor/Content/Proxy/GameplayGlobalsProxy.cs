@@ -14,8 +14,21 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Gameplay Globals")]
     public class GameplayGlobalsProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Gameplay Globals";
+
+        /// <inheritdoc />
+        public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
+        {
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.Volume_PostFX };
+            return new BinaryAssetItem(path, ref id, typeName, typeof(GameplayGlobals))
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
+        }
 
         /// <inheritdoc />
         public override EditorWindow Open(Editor editor, ContentItem item)

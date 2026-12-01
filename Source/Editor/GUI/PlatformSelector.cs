@@ -83,24 +83,24 @@ namespace FlaxEditor.GUI
             var platforms = new[]
             {
 #if PLATFORM_WINDOWS
-                new PlatformData(PlatformType.Windows, icons.WindowsIcon128, "Windows"),
+                new PlatformData(PlatformType.Windows, icons.Platform_Win, "Windows"),
 #endif
 #if PLATFORM_LINUX
-                new PlatformData(PlatformType.Linux, icons.LinuxIcon128, "Linux"),
+                new PlatformData(PlatformType.Linux, icons.Platform_Linux, "Linux"),
 #endif
 #if PLATFORM_MAC
-                new PlatformData(PlatformType.Mac, icons.MacOSIcon128, "macOS"),
-                new PlatformData(PlatformType.iOS, icons.IOSIcon128, "iOS"),
+                new PlatformData(PlatformType.Mac, icons.Platform_Mac, "macOS"),
+                new PlatformData(PlatformType.iOS, icons.Platform_AppleIos, "iOS"),
 #endif
-                new PlatformData(PlatformType.Android, icons.AndroidIcon128, "Android"),
-                new PlatformData(PlatformType.Web, icons.Web128, "Web"),
+                new PlatformData(PlatformType.Android, icons.Platform_Android, "Android"),
+                new PlatformData(PlatformType.Web, icons.Platform_Web, "Web"),
 #if PLATFORM_WINDOWS
-                new PlatformData(PlatformType.XboxScarlett, icons.XBoxScarletIcon128, "Xbox Scarlett"),
-                new PlatformData(PlatformType.XboxOne, icons.XBoxOne128, "Xbox One"),
-                new PlatformData(PlatformType.PS5, icons.PS5Icon128, "PlayStation 5"),
-                new PlatformData(PlatformType.PS4, icons.PS4Icon128, "PlayStation 4"),
-                new PlatformData(PlatformType.Switch, icons.SwitchIcon128, "Switch"),
-                new PlatformData(PlatformType.Switch2, icons.SwitchIcon128, "Switch 2"),
+                new PlatformData(PlatformType.XboxScarlett, icons.Platform_XboxX, "Xbox Scarlett"),
+                new PlatformData(PlatformType.XboxOne, icons.Platform_XboxOne, "Xbox One"),
+                new PlatformData(PlatformType.PS5, icons.Platform_PS5, "PlayStation 5"),
+                new PlatformData(PlatformType.PS4, icons.Platform_PS4, "PlayStation 4"),
+                new PlatformData(PlatformType.Switch, icons.Platform_Switch, "Switch"),
+                new PlatformData(PlatformType.Switch2, icons.Platform_Switch, "Switch 2"),
 #endif
             };
 

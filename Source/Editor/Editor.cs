@@ -274,7 +274,6 @@ namespace FlaxEditor
 
             Profiler.BeginEvent("Icons");
             Icons = new EditorIcons();
-            Icons.LoadIcons();
             Profiler.EndEvent();
 
             // Create common editor modules

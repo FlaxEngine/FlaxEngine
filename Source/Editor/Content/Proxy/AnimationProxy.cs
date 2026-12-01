@@ -1,12 +1,9 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
-using System.IO;
-using FlaxEditor.Content.Thumbnails;
 using FlaxEditor.Windows;
 using FlaxEditor.Windows.Assets;
 using FlaxEngine;
-using FlaxEngine.GUI;
 
 namespace FlaxEditor.Content
 {
@@ -17,8 +14,21 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Animation/Animation")]
     public class AnimationProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Animation";
+
+        /// <inheritdoc />
+        public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
+        {
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.Files_Animation };
+            return new BinaryAssetItem(path, ref id, typeName, typeof(Animation), ContentItemSearchFilter.Animation)
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
+        }
 
         /// <inheritdoc />
         public override bool CanReimport(ContentItem item)
@@ -49,18 +59,6 @@ namespace FlaxEditor.Content
         {
             if (Editor.CreateAsset("Animation", outputPath))
                 throw new Exception("Failed to create new asset.");
-        }
-
-        /// <inheritdoc />
-        public override void OnThumbnailDrawBegin(ThumbnailRequest request, ContainerControl guiRoot, GPUContext context)
-        {
-            guiRoot.AddChild(new Label
-            {
-                Text = Path.GetFileNameWithoutExtension(request.Asset.Path),
-                Offsets = Margin.Zero,
-                AnchorPreset = AnchorPresets.StretchAll,
-                Wrapping = TextWrapping.WrapWords
-            });
         }
     }
 }

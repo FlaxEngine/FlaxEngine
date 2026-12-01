@@ -129,7 +129,7 @@ namespace FlaxEditor.Windows
                 {
                     var node = Node.GetNode(button.ParentContextMenu.Tag);
                     ((VisualScriptWindow)node?.Surface.Owner)?.ShowNode(node);
-                }).Icon = Editor.Instance.Icons.Search12;
+                }).Icon = Editor.Instance.Icons.Generic_Search;
                 OnTreeNodeRightClick(menu);
                 menu.Show(treeNode, location);
             }
@@ -179,7 +179,7 @@ namespace FlaxEditor.Windows
                             text = $"{Path.GetFileNameWithoutExtension(stackFrame.Script.Path)} in node {node.Title}";
                         else
                             text = $"{Path.GetFileNameWithoutExtension(stackFrame.Script.Path)} in nodeId {stackFrame.NodeId}";
-                        var icon = Editor.Instance.Icons.ArrowRight12;
+                        var icon = Editor.Instance.Icons.General_ChevronRight;
                         new Node(stackFrame.Script, stackFrame.NodeId, icon, icon)
                         {
                             Text = text,
@@ -289,7 +289,7 @@ namespace FlaxEditor.Windows
                     node.Breakpoint.Set = !node.Breakpoint.Set;
                     node.Breakpoint.Enabled = true;
                     node.Surface.OnNodeBreakpointEdited(node);
-                }).Icon = Editor.Instance.Icons.Cross12;
+                }).Icon = Editor.Instance.Icons.Generic_Cross;
                 menu.AddButton("Toggle breakpoint", button =>
                 {
                     var node = (SurfaceNode)button.ParentContextMenu.Tag;
@@ -403,6 +403,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Visual Script Debugger";
+            Icon = editor.Icons.Playback_Record;
 
             var inputOptions = editor.Options.Options.Input;
 
@@ -410,13 +411,13 @@ namespace FlaxEditor.Windows
             {
                 Parent = this
             };
-            toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/visual/index.html")).LinkTooltip("See documentation to learn more");
+            toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/visual/index.html")).LinkTooltip("See documentation to learn more");
             _debugToolstripControls = new[]
             {
                 toolstrip.AddSeparator(),
-                toolstrip.AddButton(editor.Icons.Play64, OnDebuggerContinue).LinkTooltip("Continue", ref inputOptions.DebuggerContinue),
-                toolstrip.AddButton(editor.Icons.Search64, OnDebuggerNavigateToCurrentNode).LinkTooltip("Navigate to the current stack trace node"),
-                toolstrip.AddButton(editor.Icons.Stop64, OnDebuggerStop).LinkTooltip("Stop debugging"),
+                toolstrip.AddButton(editor.Icons.Generic_Play, OnDebuggerContinue).LinkTooltip("Continue", ref inputOptions.DebuggerContinue),
+                toolstrip.AddButton(editor.Icons.Generic_Search, OnDebuggerNavigateToCurrentNode).LinkTooltip("Navigate to the current stack trace node"),
+                toolstrip.AddButton(editor.Icons.Generic_Stop, OnDebuggerStop).LinkTooltip("Stop debugging"),
             };
             foreach (var control in _debugToolstripControls)
                 control.Visible = Editor.Simulation.IsDuringBreakpointHang;

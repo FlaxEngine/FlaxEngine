@@ -364,62 +364,14 @@ namespace FlaxEditor.GUI.Timeline.Tracks
             Curve.UnlockChildrenRecursive();
 
             // Navigation buttons
-            const float keySize = 18;
-            const float addSize = 20;
-            var icons = Editor.Instance.Icons;
-            var rightKey = new Image
-            {
-                TooltipText = "Sets the time to the next key",
-                AutoFocus = true,
-                AnchorPreset = AnchorPresets.MiddleRight,
-                IsScrollable = false,
-                Color = Style.Current.ForegroundGrey,
-                Margin = new Margin(1),
-                Brush = new SpriteBrush(icons.Right32),
-                Offsets = new Margin(-keySize - 2 + _muteCheckbox.Offsets.Left, keySize, keySize * -0.5f, keySize),
-                Parent = this,
-            };
+            var uiLeft = _muteCheckbox.Offsets.Left;
+            MemberTrack.AddKeyframeNavigateButtons(this, ref uiLeft, out var rightKey, out var addKey, out var leftKey);
             rightKey.Clicked += OnRightKeyClicked;
-            var addKey = new Image
-            {
-                TooltipText = "Adds a new key at the current time",
-                AutoFocus = true,
-                AnchorPreset = AnchorPresets.MiddleRight,
-                IsScrollable = false,
-                Color = Style.Current.ForegroundGrey,
-                Margin = new Margin(3),
-                Brush = new SpriteBrush(icons.Add32),
-                Offsets = new Margin(-addSize - 2 + rightKey.Offsets.Left, addSize, addSize * -0.5f, addSize),
-                Parent = this,
-            };
             addKey.Clicked += OnAddKeyClicked;
-            var leftKey = new Image
-            {
-                TooltipText = "Sets the time to the previous key",
-                AutoFocus = true,
-                AnchorPreset = AnchorPresets.MiddleRight,
-                IsScrollable = false,
-                Color = Style.Current.ForegroundGrey,
-                Margin = new Margin(1),
-                Brush = new SpriteBrush(icons.Left32),
-                Offsets = new Margin(-keySize - 2 + addKey.Offsets.Left, keySize, keySize * -0.5f, keySize),
-                Parent = this,
-            };
             leftKey.Clicked += OnLeftKeyClicked;
 
             // Value preview
-            var previewWidth = 50.0f;
-            _previewValue = new Label
-            {
-                AutoFocus = true,
-                AnchorPreset = AnchorPresets.MiddleRight,
-                IsScrollable = false,
-                HorizontalAlignment = TextAlignment.Near,
-                TextColor = Style.Current.ForegroundGrey,
-                Margin = new Margin(1),
-                Offsets = new Margin(-previewWidth - 2 + leftKey.Offsets.Left, previewWidth, TextBox.DefaultHeight * -0.5f, TextBox.DefaultHeight),
-                Parent = this,
-            };
+            MemberTrack.AddValuePreview(this, ref uiLeft, out _previewValue);
         }
 
         private void OnRightKeyClicked(Image image, MouseButton button)

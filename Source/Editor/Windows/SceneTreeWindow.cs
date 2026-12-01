@@ -49,7 +49,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Scene";
-            Icon = editor.Icons.Globe32;
+            Icon = editor.Icons.Generic_Globe;
 
             // Scene searching query input box and tree panel
             SceneEditingTools.BuildTreePanel(this, out _searchBox, out _sceneTreePanel);
