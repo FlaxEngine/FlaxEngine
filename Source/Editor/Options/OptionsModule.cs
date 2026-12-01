@@ -5,12 +5,10 @@ using FlaxEditor.Modules;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Json;
-using FlaxEngine.Utilities;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.CompilerServices;
 
 namespace FlaxEditor.Options
 {
@@ -246,6 +244,7 @@ namespace FlaxEditor.Options
                     style.Selection = Color.Orange * 0.4f;
                     style.SelectionBorder = Color.Orange;
                 }
+                // [Deprecated on 20.12.2026, expires on 20.12.2028]
                 if (style.SearchHighlight == Color.Transparent)
                     style.SearchHighlight = style.ProgressNormal * 0.6f;
                 if (style.ProgressWarning == Color.Transparent)
