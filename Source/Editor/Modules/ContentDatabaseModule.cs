@@ -1029,11 +1029,12 @@ namespace FlaxEditor.Modules
 
                     // Create file item
                     ContentItem item;
-                    if (path.EndsWith(".cs"))
+                    var comp = StringComparison.OrdinalIgnoreCase;
+                    if (path.EndsWith(".cs", comp))
                         item = new CSharpScriptItem(path);
-                    else if (path.EndsWith(".cpp") || path.EndsWith(".h") || path.EndsWith(".c") || path.EndsWith(".hpp"))
+                    else if (path.EndsWith(".cpp", comp) || path.EndsWith(".h", comp) || path.EndsWith(".c", comp) || path.EndsWith(".hpp", comp))
                         item = new CppScriptItem(path);
-                    else if (path.EndsWith(".shader") || path.EndsWith(".hlsl"))
+                    else if (path.EndsWith(".shader", comp) || path.EndsWith(".hlsl", comp))
                         item = new ShaderSourceItem(path);
                     else
                         item = new FileItem(path);
@@ -1046,7 +1047,7 @@ namespace FlaxEditor.Modules
                     {
                         ItemAdded?.Invoke(item);
                         WorkspaceModified?.Invoke();
-                        if (!path.EndsWith(".Gen.cs"))
+                        if (!path.EndsWith(".Gen.cs", comp))
                         {
                             if (item is ScriptItem)
                                 ScriptsBuilder.MarkWorkspaceDirty();

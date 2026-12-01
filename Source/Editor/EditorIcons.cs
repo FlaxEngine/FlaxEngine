@@ -183,8 +183,6 @@ namespace FlaxEditor
         public SpriteHandle Visject_BoneSolid;
         public SpriteHandle Visject_Bone;
         public SpriteHandle Generic_Code;
-        public SpriteHandle Files_FolderClosed;
-        public SpriteHandle Files_FolderOpen;
         public SpriteHandle General_ChevronRight;
         public SpriteHandle General_ChevronDown;
         public SpriteHandle Visject_Arrow;
