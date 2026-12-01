@@ -55,5 +55,5 @@ DECLARE_SCRIPTING_TYPE_MINIMAL(AudioDataInfo);
     /// <summary>
     /// Gets the length of the audio data (in seconds).
     /// </summary>
-    float GetLength() const;
+    float FLAXENGINE_API GetLength() const;
 };

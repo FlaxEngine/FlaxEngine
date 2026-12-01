@@ -129,4 +129,21 @@ public:
     /// </summary>
     /// <param name="value">The value.</param>
     API_PROPERTY() static void SetEnableHRTF(bool value);
+
+public:
+    /// <summary>
+    /// Event called when input audio data is read from the microphone. To control recording use OpenInput/CloseInput methods. Provided arguments are: audio data format and raw samples bytes.
+    /// </summary>
+    API_EVENT() static Delegate<AudioDataInfo, Span<byte>> InputRead;
+
+    /// <summary>
+    /// Opens the input device for capturing audio from the microphone.
+    /// </summary>
+    /// <returns>True if failed to open input device or if input device is not supported (incl. not available).</returns>
+    API_FUNCTION() static bool OpenInput();
+
+    /// <summary>
+    /// Closes the input device to end capturing audio from the microphone.
+    /// </summary>
+    API_FUNCTION() static void CloseInput();
 };

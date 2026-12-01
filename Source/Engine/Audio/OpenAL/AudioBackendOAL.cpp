@@ -79,8 +79,9 @@ namespace ALC
     };
 
     ALCdevice* Device = nullptr;
+    ALCdevice* InputDevice = nullptr;
     ALCcontext* Context = nullptr;
-    AudioBackend::FeatureFlags Features = AudioBackend::FeatureFlags::None;
+    AudioBackend::FeatureFlags Features = AudioBackend::FeatureFlags::Input;
     bool Inited = false;
     CriticalSection Locker;
     Dictionary<uint32, SourceData> SourcesData;
@@ -683,6 +684,70 @@ void AudioBackendOAL::Buffer_Write(uint32 bufferID, byte* samples, const AudioDa
     }
 }
 
+// Input device settings
+#define ALC_CAPTURE_SAMPLE_RATE 44100
+#define ALC_CAPTURE_FORMAT AL_FORMAT_MONO16
+#define ALC_CAPTURE_FORMAT_DEPTH 16
+#define ALC_CAPTURE_FORMAT_CHANNELS 1
+
+bool AudioBackendOAL::Input_Open()
+{
+    if (ALC::InputDevice)
+        return false;
+    PROFILE_CPU();
+    const ALCsizei samplesCapacity = ALC_CAPTURE_SAMPLE_RATE; // ~1 second buffer
+    ALC::InputDevice = alcCaptureOpenDevice(nullptr, ALC_CAPTURE_SAMPLE_RATE, ALC_CAPTURE_FORMAT, samplesCapacity);
+    ALC_CHECK_ERROR(alcCaptureOpenDevice);
+    if (!ALC::InputDevice)
+    {
+        LOG(Warning, "Cannot open capture device");
+        return true;
+    }
+    alcCaptureStart(ALC::InputDevice);
+    ALC_CHECK_ERROR(alcCaptureStart);
+    return false;
+}
+
+bool AudioBackendOAL::Input_Read(AudioDataInfo& format, byte* samples)
+{
+    if (!ALC::InputDevice)
+        return true;
+    PROFILE_CPU();
+
+    if (samples)
+    {
+        // Read actual samples
+        CHECK_RETURN(format.SampleRate == ALC_CAPTURE_SAMPLE_RATE, true);
+        CHECK_RETURN(format.NumChannels == ALC_CAPTURE_FORMAT_CHANNELS, true);
+        CHECK_RETURN(format.BitDepth == ALC_CAPTURE_FORMAT_DEPTH, true);
+        alcCaptureSamples(ALC::InputDevice, samples, format.NumSamples);
+        ALC_CHECK_ERROR(alcCaptureSamples);
+    }
+    else
+    {
+        // Query sample count and fill audio description
+        ALCint available = 0;
+        alcGetIntegerv(ALC::InputDevice, ALC_CAPTURE_SAMPLES, 1, &available);
+        ALC_CHECK_ERROR(alcGetIntegerv);
+        format.NumSamples = available;
+        format.SampleRate = ALC_CAPTURE_SAMPLE_RATE;
+        format.NumChannels = ALC_CAPTURE_FORMAT_CHANNELS;
+        format.BitDepth = ALC_CAPTURE_FORMAT_DEPTH;
+    }
+
+    return false;
+}
+
+void AudioBackendOAL::Input_Close()
+{
+    if (!ALC::InputDevice)
+        return;
+    PROFILE_CPU();
+    alcCaptureStop(ALC::InputDevice);
+    alcCaptureCloseDevice(ALC::InputDevice);
+    ALC::InputDevice = nullptr;
+}
+
 const Char* AudioBackendOAL::Base_Name()
 {
     return TEXT("OpenAL");
@@ -697,6 +762,7 @@ void AudioBackendOAL::Base_OnActiveDeviceChanged()
 {
     PROFILE_CPU();
     PROFILE_MEM(Audio);
+
     // Fast-path on startup
     if (!ALC::Inited && ALC::Device)
     {
@@ -1148,6 +1214,7 @@ void AudioBackendOAL::Base_Update()
 
 void AudioBackendOAL::Base_Dispose()
 {
+    Input_Close();
     if (ALC::Device != nullptr)
     {
         alcCloseDevice(ALC::Device);

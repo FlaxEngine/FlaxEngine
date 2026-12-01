@@ -22,6 +22,8 @@ public:
         SpatialMultiChannel = 1,
         // Supports HRTF audio.
         HRTF = 2,
+        // Supports input device (microphone) recording.
+        Input = 4,
     };
 
     static AudioBackend* Instance;
@@ -58,6 +60,11 @@ private:
     virtual uint32 Buffer_Create() = 0;
     virtual void Buffer_Delete(uint32 bufferID) = 0;
     virtual void Buffer_Write(uint32 bufferID, byte* samples, const AudioDataInfo& info) = 0;
+
+    // Input
+    virtual bool Input_Open() { return true; }
+    virtual bool Input_Read(AudioDataInfo& format, byte* samples) { return true; }
+    virtual void Input_Close() { }
 
     // Base
     virtual const Char* Base_Name() = 0;
@@ -217,6 +224,25 @@ public:
         FORCE_INLINE static void Write(uint32 bufferID, byte* samples, const AudioDataInfo& info)
         {
             Instance->Buffer_Write(bufferID, samples, info);
+        }
+    };
+
+    class Input
+    {
+    public:
+        FORCE_INLINE static bool Open()
+        {
+            return Instance->Input_Open();
+        }
+
+        FORCE_INLINE static bool Read(AudioDataInfo& format, byte* samples = nullptr)
+        {
+            return Instance->Input_Read(format, samples);
+        }
+
+        FORCE_INLINE static void Close()
+        {
+            return Instance->Input_Close();
         }
     };
 

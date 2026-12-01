@@ -43,6 +43,7 @@ Action Audio::DevicesChanged;
 Action Audio::ActiveDeviceChanged;
 Action Audio::DeviceAdded;
 Action Audio::DeviceRemoved;
+Delegate<AudioDataInfo, Span<byte>> Audio::InputRead;
 AudioBackend* AudioBackend::Instance = nullptr;
 
 namespace
@@ -52,8 +53,10 @@ namespace
     int32 ActiveDeviceIndex = -1;
     bool MuteOnFocusLoss = true;
     bool EnableHRTF = true;
+    bool InputOpen = false;
     StringAnsi ExplicitDeviceName;
     StringAnsi SystemDefaultDeviceName;
+    BytesContainer InputBuffer;
 }
 
 class AudioService : public EngineService
@@ -206,6 +209,23 @@ void Audio::SetEnableHRTF(bool value)
     AudioBackend::Listener::ReinitializeAll();
 }
 
+bool Audio::OpenInput()
+{
+    if (InputOpen)
+        return false;
+    InputOpen = !AudioBackend::Input::Open();
+    return !InputOpen;
+}
+
+void Audio::CloseInput()
+{
+    if (!InputOpen)
+        return;
+    InputOpen = false;
+    InputBuffer.Release();
+    AudioBackend::Input::Close();
+}
+
 bool AudioService::Init()
 {
     PROFILE_CPU_NAMED("Audio.Init");
@@ -291,6 +311,24 @@ void AudioService::Update()
     }
 
     AudioBackend::Update();
+
+    // Read input samples
+    if (InputOpen)
+    {
+        PROFILE_CPU_NAMED("Input");
+        AudioDataInfo format;
+        if (!AudioBackend::Input::Read(format) && format.NumSamples)
+        {
+            constexpr float maxReadSizeInSeconds = 1.0f;
+            format.NumSamples = Math::Min(format.NumSamples, (uint32)(maxReadSizeInSeconds * format.SampleRate));
+            const uint32 bufferCapacity = format.NumSamples * format.BitDepth / 8;
+            InputBuffer.Allocate(bufferCapacity);
+            if (!AudioBackend::Input::Read(format, InputBuffer.Get()))
+            {
+                Audio::InputRead(format, InputBuffer);
+            }
+        }
+    }
 }
 
 void AudioService::Dispose()

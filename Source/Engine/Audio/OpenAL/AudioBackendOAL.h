@@ -39,6 +39,9 @@ public:
     uint32 Buffer_Create() override;
     void Buffer_Delete(uint32 bufferID) override;
     void Buffer_Write(uint32 bufferID, byte* samples, const AudioDataInfo& info) override;
+    bool Input_Open() override;
+    bool Input_Read(AudioDataInfo& format, byte* samples) override;
+    void Input_Close() override;
     const Char* Base_Name() override;
     FeatureFlags Base_Features() override;
     void Base_OnActiveDeviceChanged() override;
