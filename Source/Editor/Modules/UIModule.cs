@@ -1019,6 +1019,7 @@ namespace FlaxEditor.Modules
             };
             _progressLabel = new Label
             {
+                ClipText = false,
                 HorizontalAlignment = TextAlignment.Far,
                 AnchorPreset = AnchorPresets.HorizontalStretchMiddle,
                 Parent = progressPanel,
