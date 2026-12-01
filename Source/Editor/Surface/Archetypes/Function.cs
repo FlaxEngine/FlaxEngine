@@ -2182,8 +2182,8 @@ namespace FlaxEditor.Surface.Archetypes
                     _combobox.SelectedIndexChanged += OnSelectedChanged;
                     _helperButton = new Image
                     {
-                        Location = _combobox.UpperRight + new Float2(4, 3),
-                        Size = new Float2(12.0f),
+                        Location = _combobox.UpperRight + new Float2(2, 2),
+                        Size = new Float2(_combobox.Height - 4),
                         Parent = this,
                     };
                     _helperButton.Clicked += OnHelperButtonClicked;
@@ -2218,13 +2218,13 @@ namespace FlaxEditor.Surface.Archetypes
                 _combobox.SelectedIndex = toSelect;
                 if (toSelect != -1)
                 {
-                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Search12);
+                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Generic_Search);
                     _helperButton.Color = Color.White;
                     _helperButton.TooltipText = "Navigate to the handler function";
                 }
                 else if (_isBind)
                 {
-                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Add64);
+                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Generic_Add);
                     _helperButton.Color = Color.Red;
                     _helperButton.TooltipText = "Add new handler function and bind it to this event";
                     _helperButton.Enabled = _signature != null;

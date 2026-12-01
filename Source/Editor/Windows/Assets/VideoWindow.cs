@@ -35,6 +35,7 @@ namespace FlaxEditor.Windows.Assets
             var style = Style.Current;
             var icons = Editor.Icons;
             var playbackButtonsSize = 24.0f;
+            var skipFrameSize = playbackButtonsSize - 4;
             var playbackButtonsMouseOverColor = Color.FromBgra(0xFFBBBBBB);
             _frame = new Image
             {
@@ -60,10 +61,10 @@ namespace FlaxEditor.Windows.Assets
                 Offsets = Margin.Zero,
                 Parent = playbackButtonsArea,
             };
-            _seekBegin = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
+            _seekBegin = new Image(playbackButtonsPanel.Width, 2, skipFrameSize, skipFrameSize)
             {
                 TooltipText = "Rewind to timeline start (Home)",
-                Brush = new SpriteBrush(icons.Skip64),
+                Brush = new SpriteBrush(icons.Generic_SkipFrame),
                 MouseOverColor = playbackButtonsMouseOverColor,
                 Rotation = 180.0f,
                 Parent = playbackButtonsPanel
@@ -73,7 +74,7 @@ namespace FlaxEditor.Windows.Assets
             _seekLeft = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
             {
                 TooltipText = "Move one frame back (Left Arrow)",
-                Brush = new SpriteBrush(icons.Left32),
+                Brush = new SpriteBrush(icons.Playback_StepBackward),
                 MouseOverColor = playbackButtonsMouseOverColor,
                 Parent = playbackButtonsPanel
             };
@@ -82,7 +83,7 @@ namespace FlaxEditor.Windows.Assets
             _stop = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
             {
                 TooltipText = "Stop playback",
-                Brush = new SpriteBrush(icons.Stop64),
+                Brush = new SpriteBrush(icons.Playback_Stop),
                 MouseOverColor = playbackButtonsMouseOverColor,
                 Parent = playbackButtonsPanel
             };
@@ -91,7 +92,7 @@ namespace FlaxEditor.Windows.Assets
             _playPause = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
             {
                 TooltipText = "Play/pause playback (Space)",
-                Brush = new SpriteBrush(icons.Play64),
+                Brush = new SpriteBrush(icons.Playback_Play),
                 MouseOverColor = playbackButtonsMouseOverColor,
                 Parent = playbackButtonsPanel
             };
@@ -100,16 +101,16 @@ namespace FlaxEditor.Windows.Assets
             _seekRight = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
             {
                 TooltipText = "Move one frame forward (Right Arrow)",
-                Brush = new SpriteBrush(icons.Right32),
+                Brush = new SpriteBrush(icons.Playback_StepForward),
                 MouseOverColor = playbackButtonsMouseOverColor,
                 Parent = playbackButtonsPanel
             };
             _seekRight.Clicked += (image, button) => SeekRight();
             playbackButtonsPanel.Width += playbackButtonsSize;
-            _seekEnd = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
+            _seekEnd = new Image(playbackButtonsPanel.Width, 2, skipFrameSize, skipFrameSize)
             {
                 TooltipText = "Rewind to timeline end (End)",
-                Brush = new SpriteBrush(icons.Skip64),
+                Brush = new SpriteBrush(icons.Generic_SkipFrame),
                 MouseOverColor = playbackButtonsMouseOverColor,
                 Parent = playbackButtonsPanel
             };
@@ -191,7 +192,7 @@ namespace FlaxEditor.Windows.Assets
             var icons = Editor.Icons;
             _stop.Enabled = state != VideoPlayer.States.Stopped;
             _seekLeft.Enabled = _seekRight.Enabled = state != VideoPlayer.States.Playing;
-            ((SpriteBrush)_playPause.Brush).Sprite = state == VideoPlayer.States.Playing ? icons.Pause64 : icons.Play64;
+            ((SpriteBrush)_playPause.Brush).Sprite = state == VideoPlayer.States.Playing ? icons.Playback_Pause : icons.Playback_Play;
         }
 
         /// <inheritdoc />

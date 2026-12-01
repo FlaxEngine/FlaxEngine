@@ -72,7 +72,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Properties";
-            Icon = editor.Icons.Build64;
+            Icon = editor.Icons.Generic_Build;
             AutoFocus = true;
 
             // Properties searching query input box

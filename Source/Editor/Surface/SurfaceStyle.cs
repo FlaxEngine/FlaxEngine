@@ -235,11 +235,12 @@ namespace FlaxEditor.Surface
 
             // Draw icon
             bool hasConnections = box.HasAnyConnection;
+            bool isVoidType = box.CurrentType.Type == typeof(void);
             float alpha = box.IsDisabled ? 0.6f : 1.0f;
             Color color = box.CurrentTypeColor * alpha;
             var style = box.Surface.Style;
             SpriteHandle icon;
-            if (box.CurrentType.Type == typeof(void))
+            if (isVoidType)
                 icon = hasConnections ? style.Icons.ArrowClose : style.Icons.ArrowOpen;
             else
                 icon = hasConnections ? style.Icons.BoxClose : style.Icons.BoxOpen;
@@ -257,7 +258,7 @@ namespace FlaxEditor.Surface
             Render2D.DrawSprite(icon, rect, color);
 
             // Draw connected hint with color from connected output box
-            if (hasConnections && box.Connections[0] is OutputBox connectedOutputBox)
+            if (hasConnections && box.Connections[0] is OutputBox connectedOutputBox && !isVoidType)
             {
                 bool connectedSameColor = connectedOutputBox.CurrentTypeColor == box.CurrentTypeColor;
                 Color innerColor = connectedSameColor ? color.RGBMultiplied(0.4f) : connectedOutputBox.CurrentTypeColor;
@@ -316,10 +317,10 @@ namespace FlaxEditor.Surface
                 },
                 Icons =
                 {
-                    BoxOpen = editor.Icons.VisjectBoxOpen32,
-                    BoxClose = editor.Icons.VisjectBoxClosed32,
-                    ArrowOpen = editor.Icons.VisjectArrowOpen32,
-                    ArrowClose = editor.Icons.VisjectArrowClosed32,
+                    BoxOpen = editor.Icons.Visject_Dot,
+                    BoxClose = editor.Icons.Visject_DotSolid,
+                    ArrowOpen = editor.Icons.Visject_Arrow,
+                    ArrowClose = editor.Icons.Visject_ArrowSolid,
                 },
                 Background = editor.UI.VisjectSurfaceBackground,
                 BackgroundColor = new Color(31, 31, 31),
@@ -342,7 +343,7 @@ namespace FlaxEditor.Surface
                 var dir = sub / length;
                 var arrowRect = new Rectangle(0, 0, 16.0f, 16.0f);
                 float rotation = Mathf.Atan2(dir.Y, dir.X);
-                var sprite = Editor.Instance.Icons.VisjectArrowClosed32;
+                var sprite = Editor.Instance.Icons.Visject_ArrowSolid;
                 var arrowTransform =
                     Matrix3x3.Translation2D(-6.5f, -8) *
                     Matrix3x3.RotationZ(rotation) * 

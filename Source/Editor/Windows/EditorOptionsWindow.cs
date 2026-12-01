@@ -36,7 +36,8 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Editor Options";
-            
+            Icon = editor.Icons.General_Settings;
+
             // Undo
             _undo = new Undo();
             _undo.UndoDone += OnUndoRedo;
@@ -47,11 +48,11 @@ namespace FlaxEditor.Windows
             {
                 Parent = this
             };
-            _saveButton = (ToolStripButton)toolstrip.AddButton(editor.Icons.Save64, SaveData).LinkTooltip("Save.");
+            _saveButton = (ToolStripButton)toolstrip.AddButton(editor.Icons.Generic_Save, SaveData).LinkTooltip("Save.");
             _saveButton.Enabled = false;
 
             // Header panel for search
-            CustomEditorsUtil.BuildSearchBar(this, out _searchBox);
+            CustomEditorsUtil.BuildSearchBar(this, out _searchBox, toolstrip.Bottom);
             _searchBox.TextChanged += ApplySearchFilter;
 
             _tabs = new Tabs

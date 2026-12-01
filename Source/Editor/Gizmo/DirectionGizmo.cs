@@ -111,7 +111,7 @@ internal class DirectionGizmo : ContainerControl
         _spritePositions.EnsureCapacity(6);
 
         var editor = Editor.Instance;
-        _posHandle = editor.Icons.VisjectBoxClosed32;
+        _posHandle = editor.Icons.Visject_DotSolid;
 
         _fontReference = new FontReference(Style.Current.FontSmall);
 

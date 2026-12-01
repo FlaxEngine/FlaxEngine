@@ -62,23 +62,27 @@ namespace FlaxEditor.Windows.Search
             var logoSize = 15.0f;
             var icon = new Image
             {
-                Size = new Float2(logoSize),
-                Location = new Float2(7, (height - logoSize) / 2)
+                Bounds = new Rectangle(7, (height - logoSize) / 2, logoSize, logoSize),
+                Parent = this,
             };
+            if (item is EditorWindow editorWindow && editorWindow.Icon.IsValid)
+                icon.Brush = new SpriteBrush(editorWindow.Icon);
             _icon = icon;
 
             var nameLabel = AddChild<Label>();
             nameLabel.Height = 25;
-            nameLabel.Location = new Float2(icon.X + icon.Width + 5, (height - nameLabel.Height) / 2);
+            nameLabel.ClipText = false;
+            nameLabel.Location = new Float2(icon.Right + 5, (height - nameLabel.Height) / 2);
             nameLabel.Text = Name;
             nameLabel.HorizontalAlignment = TextAlignment.Near;
 
             var typeLabel = AddChild<Label>();
             typeLabel.Height = 25;
-            typeLabel.Location = new Float2((height - nameLabel.Height) / 2, X + width - typeLabel.Width - 17);
+            typeLabel.ClipText = false;
+            typeLabel.Location = new Float2(X + width - typeLabel.Width - 17, (height - nameLabel.Height) / 2);
             typeLabel.HorizontalAlignment = TextAlignment.Far;
             typeLabel.Text = Type;
-            typeLabel.TextColor = Style.Current.ForegroundGrey;
+            typeLabel.TextColor = Style.Current.ForegroundGrey.AlphaMultiplied(0.8f);
         }
 
         /// <inheritdoc />
@@ -275,8 +279,8 @@ namespace FlaxEditor.Windows.Search
             _asset.DrawThumbnail(ref iconRect);
 
             // Draw color strip
-            var rect = iconRect with { Width = 2, Height = Height, Location = new Float2(2, 0) };
-            Render2D.FillRectangle(rect, _accentColor);
+            var accentRect = new Rectangle(2, 0, 2, Height);
+            Render2D.FillRectangle(accentRect, _accentColor);
         }
 
         /// <inheritdoc />

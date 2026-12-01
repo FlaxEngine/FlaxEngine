@@ -35,7 +35,7 @@ namespace FlaxEditor.CustomEditors.GUI
                 Parent = this
             };
             CheckBox.StateChanged += OnCheckChanged;
-            Margin = new Margin(CheckBox.Right + 4, 0, 0, 0);
+            Margin = new Margin(CheckBox.Right + 6, 0, 0, 0);
         }
 
         private void OnCheckChanged(CheckBox box)

@@ -144,7 +144,10 @@ namespace FlaxEditor.GUI.ContextMenu
             if (!string.IsNullOrEmpty(ShortKeys))
             {
                 // Draw short keys
-                Render2D.DrawText(style.FontMedium, ShortKeys, new Rectangle(textRect.X + ExtraAdjustmentAmount, textRect.Y, textRect.Width, textRect.Height), textColor, TextAlignment.Far, TextAlignment.Center);
+                var shortKeysColor = style.ForegroundDisabled;
+                if (!Enabled)
+                    shortKeysColor *= 0.8f;
+                Render2D.DrawText(style.FontMedium, ShortKeys, new Rectangle(textRect.X + ExtraAdjustmentAmount, textRect.Y, textRect.Width, textRect.Height), shortKeysColor, TextAlignment.Far, TextAlignment.Center);
             }
 
             // Draw icon

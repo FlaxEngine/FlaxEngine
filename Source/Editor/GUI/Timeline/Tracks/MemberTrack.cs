@@ -121,67 +121,76 @@ namespace FlaxEditor.GUI.Timeline.Tracks
             if (useNavigationButtons)
             {
                 // Navigation buttons
-                const float keySize = 18;
-                const float addSize = 20;
-                var icons = Editor.Instance.Icons;
-                _rightKey = new Image
-                {
-                    TooltipText = "Sets the time to the next key",
-                    AutoFocus = true,
-                    AnchorPreset = AnchorPresets.MiddleRight,
-                    IsScrollable = false,
-                    Color = Style.Current.ForegroundGrey,
-                    Margin = new Margin(1),
-                    Brush = new SpriteBrush(icons.Right32),
-                    Offsets = new Margin(-keySize - 2 + uiLeft, keySize, keySize * -0.5f, keySize),
-                    Parent = this,
-                };
-                _addKey = new Image
-                {
-                    TooltipText = "Adds a new key at the current time",
-                    AutoFocus = true,
-                    AnchorPreset = AnchorPresets.MiddleRight,
-                    IsScrollable = false,
-                    Color = Style.Current.ForegroundGrey,
-                    Margin = new Margin(3),
-                    Brush = new SpriteBrush(icons.Add32),
-                    Offsets = new Margin(-addSize - 2 + _rightKey.Offsets.Left, addSize, addSize * -0.5f, addSize),
-                    Parent = this,
-                };
-                _leftKey = new Image
-                {
-                    TooltipText = "Sets the time to the previous key",
-                    AutoFocus = true,
-                    AnchorPreset = AnchorPresets.MiddleRight,
-                    IsScrollable = false,
-                    Color = Style.Current.ForegroundGrey,
-                    Margin = new Margin(1),
-                    Brush = new SpriteBrush(icons.Left32),
-                    Offsets = new Margin(-keySize - 2 + _addKey.Offsets.Left, keySize, keySize * -0.5f, keySize),
-                    Parent = this,
-                };
-                uiLeft = _leftKey.Offsets.Left;
+                AddKeyframeNavigateButtons(this, ref uiLeft, out _rightKey, out _addKey, out _leftKey);
             }
 
             if (useValuePreview)
             {
                 // Value preview
-                var previewWidth = 160.0f;
                 _previewValueLeft = uiLeft;
-                _previewValue = new Label
-                {
-                    AutoFocus = true,
-                    AnchorPreset = AnchorPresets.MiddleRight,
-                    Offsets = new Margin(-previewWidth - 2 + uiLeft, previewWidth, TextBox.DefaultHeight * -0.5f, TextBox.DefaultHeight),
-                    IsScrollable = false,
-                    AutoFitTextRange = new Float2(0.01f, 1.0f),
-                    AutoFitText = true,
-                    TextColor = Style.Current.ForegroundGrey,
-                    Margin = new Margin(1),
-                    HorizontalAlignment = TextAlignment.Far,
-                    Parent = this
-                };
+                MemberTrack.AddValuePreview(this, ref uiLeft, out _previewValue, 160.0f);
             }
+        }
+
+        internal static void AddKeyframeNavigateButtons(ContainerControl track, ref float uiLeft, out Image rightKey, out Image addKey, out Image leftKey)
+        {
+            const float keySize = 16;
+            const float addSize = 20;
+            const float itemsMargin = 1;
+            var icons = Editor.Instance.Icons;
+            rightKey = new Image
+            {
+                TooltipText = "Sets the time to the next key",
+                AutoFocus = true,
+                AnchorPreset = AnchorPresets.MiddleRight,
+                IsScrollable = false,
+                Color = Style.Current.ForegroundGrey,
+                Brush = new SpriteBrush(icons.Playback_NextKey),
+                Offsets = new Margin(-keySize - itemsMargin + uiLeft, keySize, keySize * -0.5f, keySize),
+                Parent = track,
+            };
+            addKey = new Image
+            {
+                TooltipText = "Adds a new key at the current time",
+                AutoFocus = true,
+                AnchorPreset = AnchorPresets.MiddleRight,
+                IsScrollable = false,
+                Color = Style.Current.ForegroundGrey,
+                Margin = new Margin(3),
+                Brush = new SpriteBrush(icons.Playback_KeyframeAdd),
+                Offsets = new Margin(-addSize - itemsMargin + rightKey.Offsets.Left, addSize, addSize * -0.5f, addSize),
+                Parent = track,
+            };
+            leftKey = new Image
+            {
+                TooltipText = "Sets the time to the previous key",
+                AutoFocus = true,
+                AnchorPreset = AnchorPresets.MiddleRight,
+                IsScrollable = false,
+                Color = Style.Current.ForegroundGrey,
+                Brush = new SpriteBrush(icons.Playback_PreviousKey),
+                Offsets = new Margin(-keySize - itemsMargin + addKey.Offsets.Left, keySize, keySize * -0.5f, keySize),
+                Parent = track,
+            };
+            uiLeft = leftKey.Offsets.Left;
+        }
+
+        internal static void AddValuePreview(ContainerControl track, ref float uiLeft, out Label preview, float width = 50.0f)
+        {
+            preview = new Label
+            {
+                AutoFocus = true,
+                AnchorPreset = AnchorPresets.MiddleRight,
+                IsScrollable = false,
+                AutoFitTextRange = new Float2(0.01f, 1.0f),
+                AutoFitText = true,
+                HorizontalAlignment = TextAlignment.Far,
+                TextColor = Style.Current.ForegroundGrey,
+                Margin = new Margin(1),
+                Offsets = new Margin(-width - 2 + uiLeft, width, TextBox.DefaultHeight * -0.5f, TextBox.DefaultHeight),
+                Parent = track,
+            };
+            uiLeft = preview.Offsets.Left;
         }
 
         /// <summary>

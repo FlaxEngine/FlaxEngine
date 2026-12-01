@@ -798,7 +798,7 @@ namespace FlaxEditor.Surface.Archetypes
                     Parent = this,
                     Margin = new Margin(1),
                     Visible = Surface.CanEdit,
-                    Brush = new SpriteBrush(Editor.Instance.Icons.DragBar12),
+                    Brush = new SpriteBrush(Editor.Instance.Icons.Generic_DragBar),
                     Tag = this,
                     Drag = img => { img.DoDragDrop(_dragDecorator.ToDragData(ID)); }
                 };
@@ -840,8 +840,10 @@ namespace FlaxEditor.Surface.Archetypes
                 // Drag hint
                 if (IsDragOver && _dragDecorator.HasValidDrag)
                 {
-                    var rect = new Rectangle(0, _dragLocation < Height * 0.5f ? 0 : Height - 6, Width, 6);
-                    Render2D.FillRectangle(rect, style.BackgroundSelected);
+                    var size = Size;
+                    var rect = new Rectangle(0, _dragLocation < size.Y * 0.5f ? 0 : size.Y - 6, size.X, 6);
+                    Render2D.FillRectangle(rect, style.Selection);
+                    Render2D.DrawRectangle(rect, style.SelectionBorder);
                 }
             }
 

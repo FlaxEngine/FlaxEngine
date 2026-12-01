@@ -55,7 +55,7 @@ namespace FlaxEditor.Viewport.Previews
             // Play/Pause widget
             {
                 var playPauseWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Pause64)
+                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Generic_Pause)
                 {
                     TooltipText = "Animation playback play (F5) or pause (F6)",
                     Parent = playPauseWidget,
@@ -84,7 +84,7 @@ namespace FlaxEditor.Viewport.Previews
 
         private void OnPlayAnimationChanged()
         {
-            _playPauseButton.Icon = PlayAnimation ? Editor.Instance.Icons.Pause64 : Editor.Instance.Icons.Play64;
+            _playPauseButton.Icon = PlayAnimation ? Editor.Instance.Icons.Generic_Pause : Editor.Instance.Icons.Generic_Play;
         }
 
         /// <inheritdoc />

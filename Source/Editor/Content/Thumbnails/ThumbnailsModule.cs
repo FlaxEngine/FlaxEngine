@@ -11,6 +11,85 @@ using Object = FlaxEngine.Object;
 namespace FlaxEditor.Content.Thumbnails
 {
     /// <summary>
+    /// Custom brush for drawing document with a custom tint and icon overlay.
+    /// </summary>
+    public sealed class DocumentIconBrush : IBrush
+    {
+        private SpriteHandle _document = Editor.Instance.Icons.Document;
+
+        /// <summary>
+        /// Foreground icon.
+        /// </summary>
+        public SpriteHandle Icon;
+
+        /// <summary>
+        /// Foreground icon tint color.
+        /// </summary>
+        public Color IconTint = Color.White;
+
+        /// <summary>
+        /// Background document icon tint color.
+        /// </summary>
+        public Color DocumentTint = Color.White;
+
+        /// <inheritdoc />
+        public Float2 Size => _document.Size;
+
+        /// <inheritdoc />
+        public int CompareTo(object obj)
+        {
+            return 0; // Not implemented
+        }
+
+        /// <inheritdoc />
+        public void Draw(Rectangle rect, Color color)
+        {
+            Render2D.DrawSprite(_document, rect, DocumentTint * color);
+            var iconRect = rect.MakeScaled(0.17f);
+            iconRect.Y += iconRect.Height * 0.05f;
+            Render2D.DrawSprite(Icon, iconRect, IconTint * color);
+        }
+    }
+
+    /// <summary>
+    /// Custom brush for drawing background with a custom tint and icon overlay.
+    /// </summary>
+    public sealed class BackgroundIconBrush : IBrush
+    {
+        /// <summary>
+        /// Icon.
+        /// </summary>
+        public SpriteHandle Icon;
+
+        /// <summary>
+        /// Icon tint color.
+        /// </summary>
+        public Color IconTint = Color.White;
+
+        /// <summary>
+        /// Background tint color.
+        /// </summary>
+        public Color BackgroundTint = Style.Current.DarkBackground;
+
+        /// <inheritdoc />
+        public Float2 Size => new Float2(128);
+
+        /// <inheritdoc />
+        public int CompareTo(object obj)
+        {
+            return 0; // Not implemented
+        }
+
+        /// <inheritdoc />
+        public void Draw(Rectangle rect, Color color)
+        {
+            Render2D.FillRectangle(rect, BackgroundTint * color);
+            var iconRect = rect.MakeScaled(0.4f);
+            Render2D.DrawSprite(Icon, iconRect, IconTint * color);
+        }
+    }
+
+    /// <summary>
     /// Manages asset thumbnails rendering and presentation.
     /// </summary>
     /// <seealso cref="FlaxEditor.Modules.EditorModule" />
@@ -48,11 +127,10 @@ namespace FlaxEditor.Content.Thumbnails
             if (_task == null)
                 return;
 
-            // Check if use default icon
-            var defaultThumbnail = item.DefaultThumbnail;
-            if (defaultThumbnail.IsValid)
+            // Check if use default icon (or uses brush)
+            if (item.HasDefaultThumbnail)
             {
-                item.Thumbnail = defaultThumbnail;
+                item.Thumbnail = item.DefaultThumbnail;
                 return;
             }
 

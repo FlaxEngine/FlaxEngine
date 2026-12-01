@@ -16,6 +16,9 @@
 #include "Engine/Scripting/Enums.h"
 #include "Engine/Platform/File.h"
 #include "Engine/Platform/MessageBox.h"
+#if USE_EDITOR
+#include "Engine/Threading/JobSystem.h"
+#endif
 
 #define STBI_ASSERT(x) ASSERT(x)
 #define STBI_MALLOC(sz) Allocator::Allocate(sz)
@@ -822,9 +825,19 @@ bool TextureTool::ConvertStb(TextureData& dst, const TextureData& src, const Pix
         case PixelFormat::BC4_UNorm:
             bytesPerBlock = 8;
             break;
-        default:
+        case PixelFormat::BC3_UNorm:
+        case PixelFormat::BC3_UNorm_sRGB:
+        case PixelFormat::BC5_UNorm:
+        case PixelFormat::BC6H_Typeless:
+        case PixelFormat::BC6H_Uf16:
+        case PixelFormat::BC6H_Sf16:
+        case PixelFormat::BC7_UNorm:
+        case PixelFormat::BC7_UNorm_sRGB:
             bytesPerBlock = 16;
             break;
+        default:
+            LOG(Warning, "Cannot compress image. Unsupported format {0}", ScriptingEnum::ToString(dstFormat));
+            return true;
         }
         bool isDstSRGB = PixelFormatExtensions::IsSRGB(dstFormat);
         bool isSrcOpaque = !PixelFormatExtensions::HasAlpha(src.Format);
@@ -862,67 +875,65 @@ bool TextureTool::ConvertStb(TextureData& dst, const TextureData& src, const Pix
                 dstMip.Data.Allocate(dstMip.DepthPitch);
 
                 // Compress texture
-                Color32 srcBlock[16];
-                Color srcBlockHDR[16];
-                for (int32 yBlock = 0; yBlock < blocksHeight; yBlock++)
-                {
-                    for (int32 xBlock = 0; xBlock < blocksWidth; xBlock++)
-                    {
-                        // Sample source texture 4x4 block
-                        for (int32 y = 0; y < 4; y++)
-                        {
-                            for (int32 x = 0; x < 4; x++)
-                            {
-                                Color color = sampler->SamplePoint(srcMip.Data.Get(), Math::Min<int32>(xBlock * 4 + x, mipWidth - 1), Math::Min<int32>(yBlock * 4 + y, mipHeight - 1), srcMip.RowPitch);
-                                if (isDstSRGB)
-                                    color = Color::LinearToSrgb(color);
-                                if (isSrcOpaque)
-                                    color.A = 1.0f;
-                                srcBlockHDR[y * 4 + x] = color;
-                                srcBlock[y * 4 + x] = Color32(color);
-                            }
-                        }
+                Function<void(int32)> job = [&](int32 job) {
+                    Color32 srcBlock[16];
+                    Color srcBlockHDR[16];
+                    int32 yBlock = job / blocksWidth;
+                    int32 xBlock = job % blocksWidth;
 
-                        // Compress block
-                        byte* dstBlock = dstMip.Data.Get() + (yBlock * blocksWidth + xBlock) * bytesPerBlock;
-                        switch (dstFormat)
+                    // Sample source texture 4x4 block
+                    auto srcMipData = srcMip.Data.Get();
+                    for (int32 y = 0; y < 4; y++)
+                    {
+                        for (int32 x = 0; x < 4; x++)
                         {
-                        case PixelFormat::BC1_UNorm:
-                        case PixelFormat::BC1_UNorm_sRGB:
-                            stb_compress_dxt_block(dstBlock, (byte*)&srcBlock, 0, STB_DXT_HIGHQUAL);
-                            break;
-                        case PixelFormat::BC3_UNorm:
-                        case PixelFormat::BC3_UNorm_sRGB:
-                            stb_compress_dxt_block(dstBlock, (byte*)&srcBlock, 1, STB_DXT_HIGHQUAL);
-                            break;
-                        case PixelFormat::BC4_UNorm:
-                            for (int32 i = 1; i < 16; i++)
-                                ((byte*)&srcBlock)[i] = srcBlock[i].R;
-                            stb_compress_bc4_block(dstBlock, (byte*)&srcBlock);
-                            break;
-                        case PixelFormat::BC5_UNorm:
-                            for (int32 i = 0; i < 16; i++)
-                                ((uint16*)&srcBlock)[i] = srcBlock[i].R << 8 | srcBlock[i].G;
-                            stb_compress_bc5_block(dstBlock, (byte*)&srcBlock);
-                            break;
-                        case PixelFormat::BC6H_Typeless:
-                        case PixelFormat::BC6H_Uf16:
-                            bc6h_enc::EncodeBC6HU(dstBlock, srcBlockHDR);
-                            break;
-                        case PixelFormat::BC6H_Sf16:
-                            bc6h_enc::EncodeBC6HS(dstBlock, srcBlockHDR);
-                            break;
-                        case PixelFormat::BC7_UNorm:
-                        case PixelFormat::BC7_UNorm_sRGB:
-                            // TODO: use a different library for HDR BC7 compression (this one is LDR-only)
-                            bc7enc16_compress_block(dstBlock, &srcBlock, &params);
-                            break;
-                        default:
-                            LOG(Warning, "Cannot compress image. Unsupported format {0}", ScriptingEnum::ToString(dstFormat));
-                            return true;
+                            Color color = sampler->SamplePoint(srcMipData, Math::Min<int32>(xBlock * 4 + x, mipWidth - 1), Math::Min<int32>(yBlock * 4 + y, mipHeight - 1), srcMip.RowPitch);
+                            if (isDstSRGB)
+                                color = Color::LinearToSrgb(color);
+                            if (isSrcOpaque)
+                                color.A = 1.0f;
+                            srcBlockHDR[y * 4 + x] = color;
+                            srcBlock[y * 4 + x] = Color32(color);
                         }
                     }
-                }
+
+                    // Compress block
+                    byte* dstBlock = dstMip.Data.Get() + (yBlock * blocksWidth + xBlock) * bytesPerBlock;
+                    switch (dstFormat)
+                    {
+                    case PixelFormat::BC1_UNorm:
+                    case PixelFormat::BC1_UNorm_sRGB:
+                        stb_compress_dxt_block(dstBlock, (byte*)&srcBlock, 0, STB_DXT_HIGHQUAL);
+                        break;
+                    case PixelFormat::BC3_UNorm:
+                    case PixelFormat::BC3_UNorm_sRGB:
+                        stb_compress_dxt_block(dstBlock, (byte*)&srcBlock, 1, STB_DXT_HIGHQUAL);
+                        break;
+                    case PixelFormat::BC4_UNorm:
+                        for (int32 i = 1; i < 16; i++)
+                            ((byte*)&srcBlock)[i] = srcBlock[i].R;
+                        stb_compress_bc4_block(dstBlock, (byte*)&srcBlock);
+                        break;
+                    case PixelFormat::BC5_UNorm:
+                        for (int32 i = 0; i < 16; i++)
+                            ((uint16*)&srcBlock)[i] = srcBlock[i].R << 8 | srcBlock[i].G;
+                        stb_compress_bc5_block(dstBlock, (byte*)&srcBlock);
+                        break;
+                    case PixelFormat::BC6H_Typeless:
+                    case PixelFormat::BC6H_Uf16:
+                        bc6h_enc::EncodeBC6HU(dstBlock, srcBlockHDR);
+                        break;
+                    case PixelFormat::BC6H_Sf16:
+                        bc6h_enc::EncodeBC6HS(dstBlock, srcBlockHDR);
+                        break;
+                    case PixelFormat::BC7_UNorm:
+                    case PixelFormat::BC7_UNorm_sRGB:
+                        // TODO: use a different library for HDR BC7 compression (this one is LDR-only)
+                        bc7enc16_compress_block(dstBlock, &srcBlock, &params);
+                        break;
+                    }
+                };
+                JobSystem::Execute(job, blocksHeight* blocksWidth);
             }
         }
     }

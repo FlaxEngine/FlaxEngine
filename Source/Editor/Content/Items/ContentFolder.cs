@@ -67,6 +67,11 @@ namespace FlaxEditor.Content
         public readonly List<ContentItem> Children = new List<ContentItem>();
 
         /// <summary>
+        /// Folder icon color.
+        /// </summary>
+        public Color IconColor;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ContentFolder"/> class.
         /// </summary>
         /// <param name="type">The folder type.</param>
@@ -78,6 +83,7 @@ namespace FlaxEditor.Content
             FolderType = type;
             Node = node;
             ShortName = System.IO.Path.GetFileName(path);
+            IconColor = Color.FromRGB(0xE6D470); // TODO: custom folder colors
         }
 
         /// <summary>
@@ -133,7 +139,7 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "Folder";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Folder128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Files_Folder;
 
         /// <inheritdoc />
         internal override void UpdatePath(string value)
@@ -247,6 +253,12 @@ namespace FlaxEditor.Content
                 Render2D.FillRectangle(bounds, style.Selection);
                 Render2D.DrawRectangle(bounds, style.SelectionBorder);
             }
+        }
+
+        /// <inheritdoc />
+        public override void DrawThumbnail(ref Rectangle rectangle, bool shadow)
+        {
+            Render2D.DrawSprite(Thumbnail, rectangle, IconColor);
         }
 
         private bool ValidateDragItem(ContentItem item)

@@ -44,7 +44,7 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "New";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document;
 
         /// <inheritdoc />
         protected override bool DrawShadow => true;

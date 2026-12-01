@@ -214,7 +214,7 @@ namespace FlaxEngine.Windows.Search
         : base(editor, true, ScrollBars.Vertical)
         {
             Title = "Content Search";
-            Icon = Editor.Icons.Search64;
+            Icon = Editor.Icons.Generic_Search;
 
             // Setup UI
             var topPanel = new ContainerControl

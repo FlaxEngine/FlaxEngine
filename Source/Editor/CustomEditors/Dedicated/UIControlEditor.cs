@@ -242,6 +242,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 {
                     Font = new FontReference(style.FontLarge),
                     Text = "Anchor Presets",
+                    ClipText = false,
                     Parent = this
                 };
 
@@ -250,6 +251,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 {
                     Font = new FontReference(style.FontSmall),
                     Text = "Shift: also set bounds\nControl: also set pivot",
+                    ClipText = false,
                     Parent = this
                 };
 
@@ -547,7 +549,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 TooltipText = "Toggles UI control resizing based on where the pivot is rather than just the top-left.",
                 Size = new Float2(18),
                 Parent = panel.ContainerControl,
-                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Scale32),
+                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Transform_Scale),
                 AnchorPreset = AnchorPresets.TopRight,
                 X = 77,
             };

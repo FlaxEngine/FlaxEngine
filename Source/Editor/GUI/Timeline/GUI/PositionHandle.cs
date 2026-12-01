@@ -28,7 +28,7 @@ namespace FlaxEditor.GUI.Timeline.GUI
         public override void Draw()
         {
             var style = Style.Current;
-            var icon = Editor.Instance.Icons.VisjectArrowClosed32;
+            var icon = Editor.Instance.Icons.Visject_ArrowSolid;
             var timeAxisOverlap = Timeline.HeaderTopAreaHeight * 0.5f;
             var timeAxisHeaderOffset = -_timeline.MediaBackground.ViewOffset.Y - timeAxisOverlap;
 
