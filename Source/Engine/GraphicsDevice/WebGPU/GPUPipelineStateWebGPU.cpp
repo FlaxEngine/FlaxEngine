@@ -735,7 +735,7 @@ bool GPUPipelineStateWebGPU::Init(const Description& desc)
         _depthStencilDesc.stencilFront.passOp = ToStencilOperation(desc.StencilPassOp);
         _depthStencilDesc.stencilBack = _depthStencilDesc.stencilFront;
         _depthStencilDesc.stencilReadMask = desc.StencilReadMask;
-        _depthStencilDesc.stencilWriteMask = desc.StencilWriteMask;
+        _depthStencilDesc.stencilWriteMask = desc.DepthWriteEnable ? desc.StencilWriteMask : 0;
     }
     PipelineDesc.multisample.alphaToCoverageEnabled = desc.BlendMode.AlphaToCoverageEnable;
     if (desc.PS)
