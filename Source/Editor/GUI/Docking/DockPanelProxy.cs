@@ -306,7 +306,7 @@ namespace FlaxEditor.GUI.Docking
                     {
                         Render2D.FillRectangle(tabRect, style.Background);
                         if (containsFocus)
-                            Render2D.FillRectangle(new Rectangle(tabRect.Location, tabRect.Width, 2), style.BackgroundSelected);
+                            Render2D.FillRectangle(new Rectangle(tabRect.Location, tabRect.Width, 3), style.BackgroundSelected);
                     }
                     else if (isMouseOver)
                     {
