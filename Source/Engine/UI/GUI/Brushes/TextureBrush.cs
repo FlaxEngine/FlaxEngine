@@ -11,16 +11,22 @@ namespace FlaxEngine.GUI
     public sealed class TextureBrush : IBrush, IEquatable<TextureBrush>
     {
         /// <summary>
-        /// The texture.
+        /// The texture asset.
         /// </summary>
-        [ExpandGroups, EditorOrder(0), Tooltip("The texture asset.")]
+        [ExpandGroups, EditorOrder(0)]
         public Texture Texture;
 
         /// <summary>
         /// The texture sampling filter mode.
         /// </summary>
-        [ExpandGroups, EditorOrder(1), Tooltip("The texture sampling filter mode.")]
+        [EditorOrder(1)]
         public BrushFilter Filter = BrushFilter.Linear;
+
+        /// <summary>
+        /// Texture tint color (multiplies/scales colors).
+        /// </summary>
+        [EditorOrder(5)]
+        public Color Tint = Color.White;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TextureBrush"/> class.
@@ -44,6 +50,7 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public void Draw(Rectangle rect, Color color)
         {
+            color *= Tint;
             if (Filter == BrushFilter.Point)
                 Render2D.DrawTexturePoint(Texture?.Texture, rect, color);
             else
@@ -82,34 +89,40 @@ namespace FlaxEngine.GUI
     public sealed class Texture9SlicingBrush : IBrush, IEquatable<Texture9SlicingBrush>
     {
         /// <summary>
-        /// The texture.
+        /// The texture asset.
         /// </summary>
-        [ExpandGroups, EditorOrder(0), Tooltip("The texture asset.")]
+        [ExpandGroups, EditorOrder(0)]
         public Texture Texture;
 
         /// <summary>
         /// The texture sampling filter mode.
         /// </summary>
-        [ExpandGroups, EditorOrder(1), Tooltip("The texture sampling filter mode.")]
+        [EditorOrder(1)]
         public BrushFilter Filter = BrushFilter.Linear;
+
+        /// <summary>
+        /// Texture tint color (multiplies/scales colors).
+        /// </summary>
+        [EditorOrder(5)]
+        public Color Tint = Color.White;
 
         /// <summary>
         /// The border size.
         /// </summary>
-        [ExpandGroups, EditorOrder(2), Limit(0), Tooltip("The border size.")]
+        [EditorOrder(10), Limit(0)]
         public float BorderSize = 10.0f;
 
         /// <summary>
         /// The texture borders (in texture space, range 0-1).
         /// </summary>
-        [ExpandGroups, EditorOrder(3), Limit(0, 1), Tooltip("The texture borders (in texture space, range 0-1).")]
+        [EditorOrder(20), Limit(0, 1)]
         public Margin Border = new Margin(0.1f);
 
 #if FLAX_EDITOR
         /// <summary>
         /// Displays borders (editor only).
         /// </summary>
-        [NoSerialize, EditorOrder(4), Tooltip("Displays borders (editor only).")]
+        [EditorOrder(30)]
         public bool ShowBorders;
 #endif
 
@@ -137,6 +150,7 @@ namespace FlaxEngine.GUI
         {
             if (Texture == null)
                 return;
+            color *= Tint;
             var border = Border;
             var borderUV = *(Float4*)&border;
             var borderSize = new Float4(BorderSize, BorderSize, BorderSize, BorderSize);
