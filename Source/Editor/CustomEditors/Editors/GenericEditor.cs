@@ -749,7 +749,7 @@ namespace FlaxEditor.CustomEditors.Editors
         protected virtual int GetLabelIndex(LayoutElementsContainer itemLayout, ItemInfo item)
         {
             int labelIndex = 0;
-            if ((item.IsReadOnly || item.VisibleIfs.Length > 0) &&
+            if ((item.IsReadOnly || item.VisibleIfs.Length > 0 || item.EditIfs.Length > 0) &&
                 itemLayout.Children.Count > 0 &&
                 itemLayout.Children[itemLayout.Children.Count - 1] is PropertiesListElement propertiesListElement)
             {
