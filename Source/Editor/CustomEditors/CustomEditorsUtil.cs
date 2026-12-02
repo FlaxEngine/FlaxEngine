@@ -18,6 +18,11 @@ namespace FlaxEditor.CustomEditors
 {
     internal static partial class CustomEditorsUtil
     {
+        /// <summary>
+        /// Standard height of search bars with margin.
+        /// </summary>
+        internal static float SearchBarHeight => TextBoxBase.DefaultHeight + Utilities.Constants.UIMargin * 2f;
+
         internal static readonly Dictionary<Type, string> InBuildTypeNames = new Dictionary<Type, string>()
         {
             { typeof(bool), "bool" },
@@ -43,7 +48,7 @@ namespace FlaxEditor.CustomEditors
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 BackgroundColor = Style.Current.Background,
                 IsScrollable = false,
-                Offsets = new Margin(0, 0, topOffset, TextBoxBase.DefaultHeight + margin * 2),
+                Offsets = new Margin(0, 0, topOffset, SearchBarHeight),
                 Parent = parent,
             };
             searchBox = new SearchBox
