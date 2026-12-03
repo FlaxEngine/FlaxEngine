@@ -25,7 +25,7 @@ namespace FlaxEditor.Windows.Assets
     {
         private readonly SplitPanel _split1;
         private readonly SplitPanel _split2;
-        private readonly SearchBox _searchBox;
+        private readonly SearchBox _treeSearchBox;
         private readonly Panel _treePanel;
         private readonly PrefabTree _tree;
         private readonly PrefabWindowViewport _viewport;
@@ -154,8 +154,8 @@ namespace FlaxEditor.Windows.Assets
             };
 
             // Prefab structure tree searching query input box
-            SceneEditingTools.BuildTreePanel(sceneTreePanel, out _searchBox, out _treePanel);
-            _searchBox.TextChanged += OnSearchBoxTextChanged;
+            SceneEditingTools.BuildTreePanel(sceneTreePanel, out _treeSearchBox, out _treePanel);
+            _treeSearchBox.TextChanged += OnSearchBoxTextChanged;
 
             // Prefab structure tree
             Graph = new LocalSceneGraph(new CustomRootNode(this));
@@ -178,33 +178,13 @@ namespace FlaxEditor.Windows.Assets
             _viewport.TransformGizmo.ModeChanged += UpdateToolstrip;
 
             // Prefab properties editor
-            var propHeaderPanel = new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                BackgroundColor = Style.Current.Background,
-                IsScrollable = false,
-                Offsets = new Margin(0, 0, 0, 18 + 6),
-                Parent = _split2.Panel2,
-            };
-            _propertiesSearchBox = new SearchBox
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchMiddle,
-                Parent = propHeaderPanel,
-                Bounds = new Rectangle(4, 4, propHeaderPanel.Width - 8, 18),
-            };
+            CustomEditorsUtil.BuildSearchBar(_split2.Panel2, out _propertiesSearchBox, out _propertiesScrollingPanel);
             _propertiesSearchBox.TextChanged += ApplyPropertiesSearchFilter;
-
-            _propertiesScrollingPanel = new Panel(ScrollBars.Vertical)
-            {
-                AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, propHeaderPanel.Bottom, 0),
-                Parent = _split2.Panel2,
-            };
-
             _propertiesEditor = new CustomEditorPresenter(_undo, null, this);
             _propertiesEditor.Panel.Parent = _propertiesScrollingPanel;
             _propertiesEditor.Modified += MarkAsEdited;
             _propertiesEditor.AfterLayout += OnPresenterAfterLayout;
+            CustomEditorsUtil.BuildGroupsBar(this, _propertiesSearchBox, _propertiesScrollingPanel, _propertiesEditor);
 
             // Toolstrip
             var icons = Editor.Icons;
@@ -277,7 +257,7 @@ namespace FlaxEditor.Windows.Assets
             _tree.LockChildrenRecursive();
 
             // Update tree
-            var query = _searchBox.Text;
+            var query = _treeSearchBox.Text;
             var root = Graph.Root;
             root.TreeNode.UpdateFilter(query);
             root.TreeNode.Expand(true);
@@ -296,7 +276,7 @@ namespace FlaxEditor.Windows.Assets
             if (button == MouseButton.Right && _treePanel.ContainsPoint(ref location))
             {
                 _tree.Deselect();
-                var locationCM = location + _searchBox.BottomLeft;
+                var locationCM = location + _treeSearchBox.BottomLeft;
                 ShowContextMenu(Parent, ref locationCM);
                 return true;
             }

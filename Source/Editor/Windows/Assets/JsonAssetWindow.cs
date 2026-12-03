@@ -112,6 +112,7 @@ namespace FlaxEditor.Windows.Assets
             _presenter.Panel.Parent = _scrollingPanel;
             _presenter.Modified += MarkAsEdited;
             _presenter.AfterLayout += OnPresenterAfterLayout;
+            CustomEditorsUtil.BuildGroupsBar(this, _searchBox, _scrollingPanel, _presenter);
 
             // Setup input actions
             InputActions.Add(options => options.Undo, _undo.PerformUndo);
@@ -223,6 +224,7 @@ namespace FlaxEditor.Windows.Assets
                 Text = $"{Asset.DataTypeName}",
                 TooltipText = "Asset data type (full name)",
                 Pivot = Float2.Zero,
+                TextColor = Style.Current.ForegroundDisabled,
                 AnchorPreset = AnchorPresets.TopRight,
                 AutoWidth = true,
                 Parent = this,
@@ -318,6 +320,7 @@ namespace FlaxEditor.Windows.Assets
         public override void OnLostFocus()
         {
             base.OnLostFocus();
+
             _optionsCM?.Dispose();
         }
 
@@ -325,6 +328,7 @@ namespace FlaxEditor.Windows.Assets
         public override void OnExit()
         {
             base.OnExit();
+
             _optionsCM?.Dispose();
         }
 
@@ -343,8 +347,6 @@ namespace FlaxEditor.Windows.Assets
         {
             if (IsDisposing)
                 return;
-            base.OnDestroy();
-
             if (_isRegisteredForScriptsReload)
             {
                 _isRegisteredForScriptsReload = false;
@@ -352,6 +354,8 @@ namespace FlaxEditor.Windows.Assets
             }
             _optionsCM?.Dispose();
             _typeText = null;
+
+            base.OnDestroy();
         }
 
         private void OnPresenterAfterLayout(LayoutElementsContainer layout)

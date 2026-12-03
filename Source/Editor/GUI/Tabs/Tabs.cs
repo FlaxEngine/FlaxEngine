@@ -21,6 +21,8 @@ namespace FlaxEditor.GUI.Tabs
         /// <seealso cref="FlaxEngine.GUI.Control" />
         public class TabHeader : Control
         {
+            private bool _mouseDown;
+
             /// <summary>
             /// The tabs control.
             /// </summary>
@@ -45,15 +47,32 @@ namespace FlaxEditor.GUI.Tabs
             }
 
             /// <inheritdoc />
-            public override bool OnMouseUp(Float2 location, MouseButton button)
+            public override bool OnMouseDown(Float2 location, MouseButton button)
             {
                 if (EnabledInHierarchy && Tab.Enabled)
+                    _mouseDown = true;
+                return base.OnMouseDown(location, button);
+            }
+
+            /// <inheritdoc />
+            public override bool OnMouseUp(Float2 location, MouseButton button)
+            {
+                if (EnabledInHierarchy && Tab.Enabled && _mouseDown)
                 {
                     Tabs.SelectedTab = Tab;
                     Tab.PerformLayout(true);
                     Tabs.Focus();
                 }
+                _mouseDown = false;
                 return true;
+            }
+
+            /// <inheritdoc />
+            public override void OnMouseLeave()
+            {
+                base.OnMouseLeave();
+
+                _mouseDown = false;
             }
 
             /// <inheritdoc />
@@ -68,7 +87,7 @@ namespace FlaxEditor.GUI.Tabs
 
                 // Draw bar
                 if (IsMouseOver)
-                    Render2D.FillRectangle(tabRect, style.BackgroundHighlighted);
+                    Render2D.FillRectangle(tabRect, _mouseDown ? style.BackgroundSelected : style.BackgroundHighlighted);
                 if (Tabs.SelectedTab == Tab)
                 {
                     var color = style.BackgroundSelected;

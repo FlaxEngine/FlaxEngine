@@ -75,15 +75,15 @@ namespace FlaxEditor.Windows
             Icon = editor.Icons.Generic_Build;
             AutoFocus = true;
 
-            // Properties searching query input box
+            // Setup properties panel UI
             CustomEditorsUtil.BuildSearchBar(this, out _searchBox, out _scrollingPanel);
             _searchBox.TextChanged += ApplySearchFilter;
-
             Presenter = new CustomEditorPresenter(editor.Undo, null, this);
             Presenter.Panel.Parent = _scrollingPanel;
             Presenter.GetUndoObjects += GetUndoObjects;
             Presenter.Features |= FeatureFlags.CacheExpandedGroups;
             Presenter.AfterLayout += OnPresenterAfterLayout;
+            CustomEditorsUtil.BuildGroupsBar(this, _searchBox, _scrollingPanel, Presenter);
 
             _scrollingPanel.VScrollBar.ValueChanged += OnScrollValueChanged;
             Editor.SceneEditing.SelectionChanged += OnSelectionChanged;

@@ -18,6 +18,145 @@ namespace FlaxEditor.CustomEditors
 {
     internal static partial class CustomEditorsUtil
     {
+        /// <summary>
+        /// Properties panel bar with list of group filter buttons to toggle sections visibility.
+        /// </summary>
+        private sealed class GroupsBar : TilesPanel
+        {
+            private sealed class ButtonBrush : IBrush
+            {
+                public bool IsSelected = false;
+
+                public Float2 Size => Float2.One;
+
+                public int CompareTo(object obj)
+                {
+                    return 0;
+                }
+
+                public void Draw(Rectangle rect, Color color)
+                {
+                    Render2D.FillRectangle(rect, color);
+                    if (IsSelected)
+                        Render2D.FillRectangle(new Rectangle(0, 0, rect.Width, 3), Style.Current.BackgroundSelected);
+                }
+            }
+
+            private CustomEditorPresenter _presenter;
+            private Panel _propertiesPanel;
+
+            public GroupsBar(CustomEditorPresenter presenter, Panel propertiesPanel)
+            {
+                UseTileSize = false;
+                AutoResize = true;
+                _presenter = presenter;
+                presenter.AfterLayout += OnAfterLayout;
+                presenter.FilterChanged += OnFilterChanged;
+                _propertiesPanel = propertiesPanel;
+            }
+
+            private void OnAfterLayout(LayoutElementsContainer layout)
+            {
+                // Update group filter buttons
+                var groupNames = _presenter.GetRootGroupNames();
+                if (groupNames.Length <= 1)
+                {
+                    // Hide groups panel when no need to show anything
+                    Visible = false;
+                    _presenter.ApplyGroupFilter(string.Empty);
+                    DisposeChildren();
+                    SetHeight(Top);
+                    return;
+                }
+
+                // Reset filter when selected group doesn't exist anymore
+                if (!string.IsNullOrEmpty(_presenter.GroupFilterText) && !groupNames.Contains(_presenter.GroupFilterText, StringComparer.OrdinalIgnoreCase))
+                {
+                    _presenter.ApplyGroupFilter(string.Empty);
+                }
+
+                // Create buttons
+                DisposeChildren();
+                Visible = true;
+                IsLayoutLocked = true;
+                AddButton("All", string.Empty);
+                foreach (var groupName in groupNames)
+                    AddButton(groupName, groupName);
+                OnFilterChanged();
+                IsLayoutLocked = false;
+
+                // Layout buttons and adjust top container size
+                PerformLayout();
+                SetHeight(Bottom);
+            }
+
+            private void OnFilterChanged()
+            {
+                // Update selected button
+                var groupFilterText = _presenter.GroupFilterText;
+                var style = Style.Current;
+                foreach (var c in Children)
+                {
+                    if (c is Button button && button.BackgroundBrush is ButtonBrush brush)
+                    {
+                        brush.IsSelected = string.Equals((string)button.Tag, groupFilterText, StringComparison.OrdinalIgnoreCase);
+                        button.TextColor = brush.IsSelected ? style.Foreground : style.ForegroundDisabled;
+                    }
+                }
+            }
+
+            private void SetHeight(float y)
+            {
+                Parent.Height = y;
+                var offsets = _propertiesPanel.Offsets;
+                offsets.Top = Parent.Y + y;
+                _propertiesPanel.Offsets = offsets;
+            }
+
+            private void AddButton(string text, string groupName)
+            {
+                var style = Style.Current;
+                var width = Mathf.Max(style.FontMedium.MeasureText(text).X + 18, 34);
+                var name = groupName ?? string.Empty;
+                var button = new Button
+                {
+                    Text = text,
+                    Tag = groupName,
+                    HasBorder = false,
+                    BackgroundColor = Color.Transparent,
+                    BackgroundBrush = new ButtonBrush(),
+                    Margin = new Margin(2),
+                    TooltipText = string.IsNullOrEmpty(groupName) ? "Show all property groups." : $"Show only {groupName} properties.",
+                    Size = new Float2(width, 20),
+                    Parent = this,
+                };
+                button.ButtonClicked += OnButtonClicked;
+            }
+
+            private void OnButtonClicked(Button button)
+            {
+                _presenter.ApplyGroupFilter((string)button.Tag);
+            }
+
+            protected override void OnSizeChanged()
+            {
+                base.OnSizeChanged();
+
+                if (_propertiesPanel != null && Visible)
+                {
+                    SetHeight(Bottom);
+                }
+            }
+
+            public override void OnDestroy()
+            {
+                _propertiesPanel = null;
+                _presenter = null;
+
+                base.OnDestroy();
+            }
+        }
+
         internal static readonly Dictionary<Type, string> InBuildTypeNames = new Dictionary<Type, string>()
         {
             { typeof(bool), "bool" },
@@ -48,7 +187,7 @@ namespace FlaxEditor.CustomEditors
             };
             searchBox = new SearchBox
             {
-                AnchorPreset = AnchorPresets.HorizontalStretchMiddle,
+                AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 Parent = headerPanel,
                 Bounds = new Rectangle(margin, margin, headerPanel.Width - margin * 2, TextBoxBase.DefaultHeight),
             };
@@ -62,6 +201,18 @@ namespace FlaxEditor.CustomEditors
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, searchBox.Parent.Bottom, 0),
                 Parent = parent,
+            };
+        }
+
+        internal static void BuildGroupsBar(ContainerControl parent, SearchBox searchBox, Panel propertiesPanel, CustomEditorPresenter presenter)
+        {
+            var margin = Utilities.Constants.UIMargin;
+            var tilesPanel = new GroupsBar(presenter, propertiesPanel)
+            {
+                AnchorPreset = AnchorPresets.HorizontalStretchTop,
+                Visible = false,
+                Parent = searchBox.Parent,
+                Bounds = new Rectangle(searchBox.X, searchBox.Bottom + margin, searchBox.Width, 0.0f),
             };
         }
 
