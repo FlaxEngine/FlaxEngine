@@ -23,32 +23,13 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         private sealed class GroupsBar : TilesPanel
         {
-            private sealed class ButtonBrush : IBrush
-            {
-                public bool IsSelected = false;
-
-                public Float2 Size => Float2.One;
-
-                public int CompareTo(object obj)
-                {
-                    return 0;
-                }
-
-                public void Draw(Rectangle rect, Color color)
-                {
-                    Render2D.FillRectangle(rect, color);
-                    if (IsSelected)
-                        Render2D.FillRectangle(new Rectangle(0, 0, rect.Width, 3), Style.Current.BackgroundSelected);
-                }
-            }
-
             private CustomEditorPresenter _presenter;
             private Panel _propertiesPanel;
 
             public GroupsBar(CustomEditorPresenter presenter, Panel propertiesPanel)
             {
                 UseTileSize = false;
-                AutoResize = true;
+                AutoSize = true;
                 _presenter = presenter;
                 presenter.AfterLayout += OnAfterLayout;
                 presenter.FilterChanged += OnFilterChanged;
@@ -97,11 +78,8 @@ namespace FlaxEditor.CustomEditors
                 var style = Style.Current;
                 foreach (var c in Children)
                 {
-                    if (c is Button button && button.BackgroundBrush is ButtonBrush brush)
-                    {
-                        brush.IsSelected = string.Equals((string)button.Tag, groupFilterText, StringComparison.OrdinalIgnoreCase);
-                        button.TextColor = brush.IsSelected ? style.Foreground : style.ForegroundDisabled;
-                    }
+                    if (c is RadioButton button)
+                        button.IsSelected = string.Equals((string)button.Tag, groupFilterText, StringComparison.OrdinalIgnoreCase);
                 }
             }
 
@@ -118,13 +96,10 @@ namespace FlaxEditor.CustomEditors
                 var style = Style.Current;
                 var width = Mathf.Max(style.FontMedium.MeasureText(text).X + 18, 34);
                 var name = groupName ?? string.Empty;
-                var button = new Button
+                var button = new RadioButton
                 {
                     Text = text,
                     Tag = groupName,
-                    HasBorder = false,
-                    BackgroundColor = Color.Transparent,
-                    BackgroundBrush = new ButtonBrush(),
                     Margin = new Margin(2),
                     TooltipText = string.IsNullOrEmpty(groupName) ? "Show all property groups." : $"Show only {groupName} properties.",
                     Size = new Float2(width, 20),

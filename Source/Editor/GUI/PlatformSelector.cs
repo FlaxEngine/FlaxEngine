@@ -97,7 +97,7 @@ namespace FlaxEditor.GUI
 
             const float IconSize = 64.0f;
             TileSize = new Float2(IconSize);
-            AutoResize = true;
+            AutoSize = true;
             Offsets = new Margin(0, 0, 0, IconSize);
 
             // Ignoring style on purpose (style would make sense if the icons were white, but they are colored)
