@@ -14,7 +14,7 @@ namespace FlaxEditor
     public class ViewportDebugDrawData
     {
         private readonly List<IntPtr> _actors;
-        private readonly List<HighlightData> _highlights;
+        private readonly List<DrawData> _draws;
         private MaterialBase _highlightMaterial;
         private readonly List<Float3> _highlightTriangles = new List<Float3>(64);
         private Float3[] _highlightTrianglesSet;
@@ -32,7 +32,7 @@ namespace FlaxEditor
         public ViewportDebugDrawData(int actorsCapacity = 0)
         {
             _actors = new List<IntPtr>(actorsCapacity);
-            _highlights = new List<HighlightData>(actorsCapacity);
+            _draws = new List<DrawData>(actorsCapacity);
             _highlightMaterial = EditorAssets.Cache.HighlightMaterialInstance;
             _highlightTrianglesModel = FlaxEngine.Content.CreateVirtualAsset<Model>();
         }
@@ -47,29 +47,46 @@ namespace FlaxEditor
         }
 
         /// <summary>
-        /// Highlights the model.
+        /// Highlights the model entry.
         /// </summary>
-        /// <param name="model">The model.</param>
-        public void HighlightModel(ModelInstanceActor model)
+        /// <param name="actor">The model instance actor.</param>
+        /// <param name="entryIndex">Index of the entry to highlight. Value -1 draws all slots.</param>
+        public void HighlightModel(ModelInstanceActor actor, int entryIndex = -1)
         {
-            if (!model)
+            if (actor == null)
                 return;
-            var entries = model.Entries;
-            for (var i = 0; i < entries.Length; i++)
-                HighlightModel(model, i);
+            actor.GetLocalToWorldMatrix(out Matrix world);
+            _draws.Add(new DrawData
+            {
+                Target = actor.GetModel(),
+                EntryIndex = entryIndex,
+                Material = _highlightMaterial,
+                WorldMatrix = world,
+                Bounds = actor.BoundingSphere,
+                SkinnedPose = actor is AnimatedModel animatedModel ? animatedModel.SkinnedMeshBones : new SkinnedMeshBones(),
+            });
         }
 
         /// <summary>
         /// Highlights the model entry.
         /// </summary>
-        /// <param name="model">The model.</param>
-        /// <param name="entryIndex">Index of the entry to highlight.</param>
-        public void HighlightModel(ModelInstanceActor model, int entryIndex)
+        /// <param name="model">The model to draw.</param>
+        /// <param name="material">The custom material to use for drawing.</param>
+        /// <param name="transform">The model transformation (world-space).</param>
+        /// <param name="entryIndex">Index of the entry to highlight. Value -1 draws all slots.</param>
+        public void DrawModel(ModelBase model, MaterialBase material, ref Transform transform, int entryIndex = -1)
         {
-            _highlights.Add(new HighlightData
+            if (model == null || !model.IsLoaded || material == null)
+                return;
+            transform.GetWorld(out Matrix world);
+            var box = model.GetLOD(0).GetBox(ref world);
+            _draws.Add(new DrawData
             {
                 Target = model,
-                EntryIndex = entryIndex
+                EntryIndex = entryIndex,
+                Material = material,
+                WorldMatrix = world,
+                Bounds = BoundingSphere.FromBox(box),
             });
         }
 
@@ -108,64 +125,62 @@ namespace FlaxEditor
         public virtual void OnDraw(ref RenderContext renderContext)
         {
             if (_highlightMaterial == null
-                || (_highlights.Count == 0 && _highlightTriangles.Count == 0)
+                || (_draws.Count == 0 && _highlightTriangles.Count == 0)
                 || renderContext.View.Pass == DrawPass.Depth
                )
                 return;
             Profiler.BeginEvent("ViewportDebugDrawData.OnDraw");
 
-            Matrix world;
-            for (var i = 0; i < _highlights.Count; i++)
+            for (var i = 0; i < _draws.Count; i++)
             {
-                HighlightData highlight = _highlights[i];
-                if (highlight.Target is StaticModel staticModel)
+                var draw = _draws[i];
+                if (draw.Target is Model model)
                 {
-                    var model = staticModel.Model;
-                    if (model == null)
-                        continue;
-                    staticModel.Transform.GetWorld(out world);
-                    var bounds = BoundingSphere.FromBox(staticModel.BoundingBox);
-
                     // Pick a proper LOD
-                    Float3 center = bounds.Center - renderContext.View.Origin;
-                    int lodIndex = RenderTools.ComputeModelLOD(model, ref center, (float)bounds.Radius, ref renderContext);
+                    Float3 center = (Float3)(draw.Bounds.Center - renderContext.View.Origin);
+                    int lodIndex = RenderTools.ComputeModelLOD(model, ref center, (float)draw.Bounds.Radius, ref renderContext);
                     var lods = model.LODs;
                     if (lods == null || lods.Length < lodIndex || lodIndex < 0)
-                        continue;
+                        return;
                     var lod = lods[lodIndex];
 
-                    // Draw meshes
-                    for (int meshIndex = 0; meshIndex < lod.Meshes.Length; meshIndex++)
+                    // Draw meshes (specific entry or all)
+                    if (draw.EntryIndex == -1)
                     {
-                        if (lod.Meshes[meshIndex].MaterialSlotIndex == highlight.EntryIndex)
+                        lod.Draw(ref renderContext, draw.Material, ref draw.WorldMatrix);
+                    }
+                    else
+                    {
+                        for (int meshIndex = 0; meshIndex < lod.Meshes.Length; meshIndex++)
                         {
-                            lod.Meshes[meshIndex].Draw(ref renderContext, _highlightMaterial, ref world);
+                            if (lod.Meshes[meshIndex].MaterialSlotIndex == draw.EntryIndex)
+                                lod.Meshes[meshIndex].Draw(ref renderContext, draw.Material, ref draw.WorldMatrix);
                         }
                     }
                 }
-                else if (highlight.Target is AnimatedModel animatedModel)
+                else if (draw.Target is SkinnedModel skinnedModel)
                 {
-                    var model = animatedModel.SkinnedModel;
-                    if (model == null)
-                        continue;
-                    animatedModel.Transform.GetWorld(out world);
-                    var bounds = BoundingSphere.FromBox(animatedModel.BoundingBox);
-                    var bones = animatedModel.SkinnedMeshBones;
-
                     // Pick a proper LOD
-                    Float3 center = bounds.Center - renderContext.View.Origin;
-                    int lodIndex = RenderTools.ComputeModelLOD(model, ref center, (float)bounds.Radius, ref renderContext);
-                    var lods = model.LODs;
+                    Float3 center = (Float3)(draw.Bounds.Center - renderContext.View.Origin);
+                    int lodIndex = RenderTools.ComputeModelLOD(skinnedModel, ref center, (float)draw.Bounds.Radius, ref renderContext);
+                    var lods = skinnedModel.LODs;
                     if (lods == null || lods.Length < lodIndex || lodIndex < 0)
                         continue;
                     var lod = lods[lodIndex];
 
-                    // Draw meshes
-                    for (int meshIndex = 0; meshIndex < lod.Meshes.Length; meshIndex++)
+                    // Draw meshes (specific entry or all)
+                    if (draw.EntryIndex == -1)
                     {
-                        if (lod.Meshes[meshIndex].MaterialSlotIndex == highlight.EntryIndex)
+                        lod.Draw(ref renderContext, draw.SkinnedPose, draw.Material, ref draw.WorldMatrix);
+                    }
+                    else
+                    {
+                        for (int meshIndex = 0; meshIndex < lod.Meshes.Length; meshIndex++)
                         {
-                            lod.Meshes[meshIndex].Draw(ref renderContext, bones, _highlightMaterial, ref world);
+                            if (lod.Meshes[meshIndex].MaterialSlotIndex == draw.EntryIndex)
+                            {
+                                lod.Meshes[meshIndex].Draw(ref renderContext, draw.SkinnedPose, draw.Material, ref draw.WorldMatrix);
+                            }
                         }
                     }
                 }
@@ -183,7 +198,7 @@ namespace FlaxEditor
                     mesh.UpdateMesh(_highlightTrianglesSet, _highlightIndicesSet);
                 }
 
-                world = Matrix.Identity;
+                var world = Matrix.Identity;
                 mesh.Draw(ref renderContext, _highlightMaterial, ref world);
             }
 
@@ -196,7 +211,7 @@ namespace FlaxEditor
         public virtual void Clear()
         {
             _actors.Clear();
-            _highlights.Clear();
+            _draws.Clear();
             _highlightTriangles.Clear();
         }
 
@@ -205,14 +220,19 @@ namespace FlaxEditor
         /// </summary>
         public virtual void Dispose()
         {
+            Clear();
             _highlightMaterial = null;
             FlaxEngine.Object.Destroy(ref _highlightTrianglesModel);
         }
 
-        private struct HighlightData
+        private struct DrawData
         {
             public object Target;
             public int EntryIndex;
+            public MaterialBase Material;
+            public Matrix WorldMatrix;
+            public BoundingSphere Bounds;
+            public SkinnedMeshBones SkinnedPose;
         }
     }
 }
