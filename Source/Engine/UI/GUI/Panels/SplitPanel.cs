@@ -1,8 +1,5 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using FlaxEditor;
-using FlaxEditor.Options;
-
 namespace FlaxEngine.GUI
 {
     /// <summary>
