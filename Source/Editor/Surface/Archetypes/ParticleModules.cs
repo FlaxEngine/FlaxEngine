@@ -125,7 +125,7 @@ namespace FlaxEditor.Surface.Archetypes
 
                 // Arrange button
                 var dragBarColor = _arrangeButtonRect.Contains(_mousePosition) ? style.Foreground : style.ForegroundGrey;
-                Render2D.DrawSprite(Editor.Instance.Icons.DragBar12, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                Render2D.DrawSprite(Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
                 if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                 {
                     Render2D.FillRectangle(arrangeTargetRect, style.Selection);

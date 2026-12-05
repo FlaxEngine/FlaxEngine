@@ -354,11 +354,11 @@ namespace FlaxEditor.Windows.Assets
                     AutoFocus = true,
                     AnchorPreset = AnchorPresets.TopRight,
                     Parent = group.Panel,
-                    Bounds = new Rectangle(group.Panel.Width - buttonSize, 0, buttonSize, buttonSize),
+                    Bounds = new Rectangle(group.Panel.Width - buttonSize, (group.Panel.HeaderHeight - buttonSize) / 2, buttonSize, buttonSize),
                     IsScrollable = false,
                     Color = FlaxEngine.GUI.Style.Current.ForegroundGrey,
                     Margin = new Margin(1),
-                    Brush = new SpriteBrush(Editor.Instance.Icons.Settings12),
+                    Brush = new SpriteBrush(Editor.Instance.Icons.General_Settings),
                 };
                 optionsButton.Clicked += OnOptionsButtonClicked;
             }
@@ -453,8 +453,8 @@ namespace FlaxEditor.Windows.Assets
             private void ShowContextMenu(SurfaceNode node, ClickableLabel label)
             {
                 var cm = new ContextMenu();
-                cm.AddButton("Show", () => ((VisualScriptWindow)Values[0]).Surface.FocusNode(node)).Icon = Editor.Instance.Icons.Search12;
-                cm.AddButton("Delete", () => ((VisualScriptWindow)Values[0]).Surface.Delete(node)).Icon = Editor.Instance.Icons.Cross12;
+                cm.AddButton("Show", () => ((VisualScriptWindow)Values[0]).Surface.FocusNode(node)).Icon = Editor.Instance.Icons.Generic_Search;
+                cm.AddButton("Delete", () => ((VisualScriptWindow)Values[0]).Surface.Delete(node)).Icon = Editor.Instance.Icons.Generic_Cross;
                 node.OnShowSecondaryContextMenu(cm, Float2.Zero);
                 cm.Show(label, new Float2(0, label.Height));
             }
@@ -610,16 +610,16 @@ namespace FlaxEditor.Windows.Assets
             // Toolstrip
             SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _saveButton, out _undoButton, out _redoButton);
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/visual/index.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/visual/index.html")).LinkTooltip("See documentation to learn more");
             _debugToolstripControls = new[]
             {
                 _toolstrip.AddSeparator(),
-                _toolstrip.AddButton(editor.Icons.Play64, OnDebuggerContinue).LinkTooltip("Continue", ref inputOptions.DebuggerContinue),
-                _toolstrip.AddButton(editor.Icons.Search64, OnDebuggerNavigateToCurrentNode).LinkTooltip("Navigate to the current stack trace node"),
-                _toolstrip.AddButton(editor.Icons.Right64, OnDebuggerStepOver).LinkTooltip("Step Over", ref inputOptions.DebuggerStepOver),
-                _toolstrip.AddButton(editor.Icons.Down64, OnDebuggerStepInto).LinkTooltip("Step Into", ref inputOptions.DebuggerStepInto),
-                _toolstrip.AddButton(editor.Icons.Up64, OnDebuggerStepOut).LinkTooltip("Step Out", ref inputOptions.DebuggerStepOut),
-                _toolstrip.AddButton(editor.Icons.Stop64, OnDebuggerStop).LinkTooltip("Stop debugging"),
+                _toolstrip.AddButton(editor.Icons.Generic_Play, OnDebuggerContinue).LinkTooltip("Continue", ref inputOptions.DebuggerContinue),
+                _toolstrip.AddButton(editor.Icons.Generic_Search, OnDebuggerNavigateToCurrentNode).LinkTooltip("Navigate to the current stack trace node"),
+                _toolstrip.AddButton(editor.Icons.Generic_Forward, OnDebuggerStepOver).LinkTooltip("Step Over", ref inputOptions.DebuggerStepOver),
+                _toolstrip.AddButton(editor.Icons.Generic_Down, OnDebuggerStepInto).LinkTooltip("Step Into", ref inputOptions.DebuggerStepInto),
+                _toolstrip.AddButton(editor.Icons.Generic_Up, OnDebuggerStepOut).LinkTooltip("Step Out", ref inputOptions.DebuggerStepOut),
+                _toolstrip.AddButton(editor.Icons.Generic_Stop, OnDebuggerStop).LinkTooltip("Stop debugging"),
             };
             foreach (var control in _debugToolstripControls)
                 control.Visible = false;

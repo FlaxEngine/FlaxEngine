@@ -281,7 +281,7 @@ namespace FlaxEditor.GUI.Timeline
                 AutoFocus = true,
                 Checked = (Flags & TrackFlags.Mute) == 0,
                 AnchorPreset = AnchorPresets.MiddleRight,
-                Offsets = new Margin(-buttonSize - 2, buttonSize, buttonSize * -0.5f, buttonSize),
+                Offsets = new Margin(-buttonSize - 4, buttonSize, buttonSize * -0.5f, buttonSize),
                 IsScrollable = false,
                 Parent = this,
             };

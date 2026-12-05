@@ -92,7 +92,7 @@ namespace FlaxEditor.Surface.Archetypes
             {
                 // Draw dot with outline
                 var style = Style.Current;
-                var icon = Editor.Instance.Icons.VisjectBoxClosed32;
+                var icon = Editor.Instance.Icons.Visject_DotSolid;
                 var size = Height;
                 var rect = new Rectangle(new Float2(size * -0.5f) + Size * 0.5f, new Float2(size));
                 var outline = Color.Black; // Shadow
@@ -612,7 +612,7 @@ namespace FlaxEditor.Surface.Archetypes
             if (_debugPos.X > float.MinValue)
             {
                 // Draw dot with outline
-                var icon = Editor.Instance.Icons.VisjectBoxOpen32;
+                var icon = Editor.Instance.Icons.Visject_Dot;
                 var size = BlendPoint.DefaultSize * _debugScale;
                 var debugPos = BlendSpacePosToBlendPointPos(_debugPos);
                 var debugRect = new Rectangle(debugPos + new Float2(size * -0.5f), new Float2(size));

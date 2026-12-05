@@ -38,7 +38,7 @@ namespace FlaxEditor.Windows.Assets
                     var window = ((PropertiesProxy)Values[0])._window;
                     if (window == null)
                     {
-                        layout.Label("Loading...", TextAlignment.Center);
+                        layout.LoadingLabel();
                         return;
                     }
 
@@ -148,9 +148,9 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Import64, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
         }
 
         /// <inheritdoc />

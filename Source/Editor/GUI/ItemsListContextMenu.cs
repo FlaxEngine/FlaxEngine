@@ -154,7 +154,7 @@ namespace FlaxEditor.GUI
 
                 // Indent for drop panel items is handled by drop panel margin
                 if (Parent is not DropPanel)
-                    rect.Location += new Float2(Editor.Instance.Icons.ArrowRight12.Size.X + 2, 0);
+                    rect.Location += new Float2(14, 0);
             }
 
             /// <inheritdoc />
@@ -455,11 +455,12 @@ namespace FlaxEditor.GUI
                 }
                 if (parent == ItemsPanel)
                 {
+                    var icons = Editor.Instance.Icons;
                     var categoryPanel = new DropPanel
                     {
                         HeaderText = item.Category,
-                        ArrowImageOpened = new SpriteBrush(Editor.Instance.Icons.ArrowDown12),
-                        ArrowImageClosed = new SpriteBrush(Editor.Instance.Icons.ArrowRight12),
+                        ArrowImageOpened = new SpriteBrush(icons.General_ChevronDown),
+                        ArrowImageClosed = new SpriteBrush(icons.General_ChevronRight),
                         EnableDropDownIcon = true,
                         ItemsMargin = new Margin(28, 0, 2, 2),
                         HeaderColor = Style.Current.Background,

@@ -15,6 +15,7 @@ using FlaxEngine;
 using FlaxEngine.GUI;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 
 namespace FlaxEditor.Windows.Assets
 {
@@ -23,7 +24,7 @@ namespace FlaxEditor.Windows.Assets
     /// </summary>
     /// <seealso cref="SpriteAtlas" />
     /// <seealso cref="FlaxEditor.Windows.Assets.AssetEditorWindow" />
-    public sealed class SpriteAtlasWindow : TextureBaseWindow
+    public class SpriteAtlasWindow : TextureBaseWindow
     {
         private sealed class EditSpritesAction : IUndoAction
         {
@@ -141,7 +142,7 @@ namespace FlaxEditor.Windows.Assets
                     // Clear widgets to collect them during drawing
                     _widgets.Clear();
                 }
-                if (_window._selection.Count > 0)
+                if (_window._selection.Count > 0 && _window._canEditSprites)
                 {
                     if (_widgets == null)
                         _widgets = new List<UIEditorRoot.Widget>();
@@ -218,7 +219,7 @@ namespace FlaxEditor.Windows.Assets
                             }
                         }
                     }
-                    if (HitTestSprite(ref location, out var spriteIndex))
+                    if (_window._canEditSprites && HitTestSprite(ref location, out var spriteIndex))
                     {
                         // Start moving selection
                         _mouseStartLocation = GetAtlasPixelsLocation(location);
@@ -542,7 +543,7 @@ namespace FlaxEditor.Windows.Assets
                     var atlas = (SpriteAtlas)proxy._window?.Asset;
                     if (atlas  == null || !atlas.IsLoaded)
                     {
-                        layout.Label("Loading...", TextAlignment.Center);
+                        layout.LoadingLabel();
                         return;
                     }
                     
@@ -559,6 +560,11 @@ namespace FlaxEditor.Windows.Assets
                     var sprites = (SpriteEntry[])Values[0];
                     if (sprites == null)
                         return;
+                    if (sprites.Length == 0)
+                    {
+                        layout.Label("No sprites", TextAlignment.Center);
+                        return;
+                    }
                     var window = (SpriteAtlasWindow)((SpritePropertiesProxy)ParentEditor.Values[0])._window;
                     var atlas = (SpriteAtlas)window.Asset;
                     window._spritesListConatiner = layout;
@@ -657,16 +663,7 @@ namespace FlaxEditor.Windows.Assets
                 var atlas = (SpriteAtlas)_window.Asset;
                 Sprites = new SpriteEntry[atlas.SpritesCount];
                 for (int i = 0; i < Sprites.Length; i++)
-                {
                     Sprites[i] = new SpriteEntry(atlas, i);
-                }
-            }
-
-            /// <summary>
-            /// On discard changes
-            /// </summary>
-            public void DiscardChanges()
-            {
             }
 
             public override void OnLoad(TextureBaseWindow window)
@@ -688,22 +685,27 @@ namespace FlaxEditor.Windows.Assets
         private class SpritesTab : Tab
         {
             public SpritesTab(SpriteAtlasWindow window)
-            : base("Sprites", window, true, window._undo)
+            : base("Sprites", window, window._canEditSprites, window._undo)
             {
                 Proxy = new SpritePropertiesProxy();
+                Presenter.ReadOnly = !window._canEditSprites;
                 Presenter.Select(Proxy);
             }
         }
 
-        private Undo _undo;
+        /// <summary>
+        /// Undo/redo container for asset actions.
+        /// </summary>
+        protected Undo _undo;
         private ToolStripButton _undoButton, _redoButton;
         private SpritesTab _spritesTab;
         private Sprite[] _savedSprites;
         private List<int> _selection = new();
         private LayoutElementsContainer _spritesListConatiner;
+        private bool _canEditSprites;
 
         /// <inheritdoc />
-        public SpriteAtlasWindow(Editor editor, AssetItem item)
+        public SpriteAtlasWindow(Editor editor, AssetItem item, bool canEditSprites = true)
         : base(editor, item, new AtlasView())
         {
             // Undo
@@ -712,7 +714,8 @@ namespace FlaxEditor.Windows.Assets
             _undo.RedoDone += OnUndoRedo;
             _undo.ActionDone += OnUndoRedo;
 
-            // Sprotes editing
+            // Sprites editing
+            _canEditSprites = canEditSprites;
             ((AtlasView)_preview)._window = this;
             _spritesTab = _tabs.AddTab(new SpritesTab(this));
             _spritesTab.IndexInParent -= 2;
@@ -721,10 +724,14 @@ namespace FlaxEditor.Windows.Assets
 
             // Toolstrip
             var inputOptions = editor.Options.Options.Input;
-            _undoButton = _toolstrip.AddButton(editor.Icons.Undo64, _undo.PerformUndo).LinkTooltip("Undo.", ref inputOptions.Undo);
-            _redoButton = _toolstrip.AddButton(editor.Icons.Redo64, _undo.PerformRedo).LinkTooltip("Redo.", ref inputOptions.Redo);
-            _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.AddFile64, AddSprite).LinkTooltip("Add a new sprite");
+            _undoButton = _toolstrip.AddButton(editor.Icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo..", ref inputOptions.Undo);
+            _redoButton = _toolstrip.AddButton(editor.Icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo.", ref inputOptions.Redo);
+            if (canEditSprites)
+            {
+                _toolstrip.AddSeparator();
+                _toolstrip.AddButton(editor.Icons.Generic_Package_Export, ExportSprites).LinkTooltip("Export all sprites into separate textures (opens dialog to select destination folder).");
+                _toolstrip.AddButton(editor.Icons.Action_Duplicate, AddSprite).LinkTooltip("Add a new sprite.");
+            }
 
             // Inputs
             InputActions.Add(options => options.Undo, _undo.PerformUndo);
@@ -738,6 +745,88 @@ namespace FlaxEditor.Windows.Assets
         {
             MarkAsEdited();
             UpdateToolstrip();
+        }
+
+        private void ExportSprites()
+        {
+            if (FileSystem.ShowBrowseFolderDialog(
+                Root.RootWindow.Window,
+                Path.GetDirectoryName(Asset.Path),
+                "Select destination folder to export all sprites as separate textures.",
+                out var outputFolder) ||
+                Asset.WaitForLoaded())
+                return;
+            var atlas = (SpriteAtlas)Asset;
+            var sprites = atlas.Sprites;
+            var atlasSize = atlas.Size;
+            Editor.Log($"Exporting {sprites.Length} sprites to '{outputFolder}'");
+
+            // Load atlas texture
+            var textureData = atlas.GetTextureData();
+            if (textureData == null || textureData.GetPixels(out Color32[] texturePixels))
+            {
+                FlaxEngine.Object.Destroy(textureData);
+                Editor.LogError("Failed to load texture data");
+                return;
+            }
+            FlaxEngine.Object.Destroy(textureData);
+            var textureSize = new Int2(atlasSize);
+            if (texturePixels.Length != textureSize.X * textureSize.Y)
+            {
+                Editor.LogError("Invalid texture data");
+                return;
+            }
+
+            // Inherit some atlas options by sprite textures
+            var options = FlaxEngine.Tools.TextureTool.Options.Default;
+            var atlasOptions = options;
+            Editor.TryRestoreImportOptions(ref atlasOptions, Asset.Path);
+            options.Type = atlasOptions.Type;
+            options.sRGB = atlasOptions.sRGB;
+            options.TextureGroup = atlasOptions.TextureGroup;
+            options.NeverStream = atlasOptions.NeverStream;
+
+            // Export all sprites
+            var useMips = atlas.MipLevels > 1;
+            var spriteTexture = new TextureData();
+            foreach (var sprite in sprites)
+            {
+                // Get sprite bounds in texture pixel coordinates
+                var spriteMin = new Int2(sprite.Area.UpperLeft * atlasSize);
+                var spriteMax = new Int2(sprite.Area.BottomRight * atlasSize);
+                var spritePos = Int2.Min(spriteMin, spriteMax);
+                var spriteSize = Int2.Max(spriteMin, spriteMax) - spritePos;
+
+                // Copy sprite pixels
+                var spritePixels = new Color32[spriteSize.X * spriteSize.Y];
+                if (spritePixels.Length == 0)
+                    continue;
+                for (int y = 0; y < spriteSize.Y; y++)
+                {
+                    for (int x = 0; x < spriteSize.X; x++)
+                    {
+                        var xTexture = spritePos.X + x;
+                        var yTexture = spritePos.Y + y;
+                        spritePixels[y * spriteSize.X + x] = texturePixels[yTexture * textureSize.X + xTexture];
+                    }
+                }
+
+                // Setup sprite texture
+                spriteTexture.Init(PixelFormat.R8G8B8A8_UNorm, spriteSize.X, spriteSize.Y, 1, 1, useMips ? -1 : 1);
+                spriteTexture.SetPixels(spritePixels);
+                var spriteMips = spriteTexture.MipLevels;
+                for (int mip = 1; mip < spriteMips; mip++)
+                {
+                    spriteTexture.GenerateMip(mip, true);
+                }
+
+                // Create texture asset
+                var path = Path.Combine(outputFolder, sprite.Name + ".flax");
+                if (Editor.CreateTexture(path, spriteTexture, ref options))
+                {
+                    Editor.LogError($"Failed to export sprite '{sprite.Name}' of size {spriteSize.X}x{spriteSize.Y}");
+                }
+            }
         }
 
         private void AddSprite()
@@ -892,7 +981,10 @@ namespace FlaxEditor.Windows.Assets
             }
         }
 
-        private void OnSpritesEdited()
+        /// <summary>
+        /// Pulls the sprites list from the asset and refreshes UI.
+        /// </summary>
+        protected void OnSpritesEdited()
         {
             ((SpritePropertiesProxy)_spritesTab.Proxy).UpdateSprites();
             _spritesTab.Presenter.BuildLayout();

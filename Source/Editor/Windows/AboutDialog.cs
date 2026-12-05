@@ -35,7 +35,7 @@ namespace FlaxEditor.Windows
         {
             Image icon = new Image(4, 4, 80, 80)
             {
-                Brush = new SpriteBrush(Editor.Instance.Icons.FlaxLogo128),
+                Brush = new SpriteBrush(Editor.Instance.Icons.FlaxLogo),
                 Parent = this
             };
             var nameLabel = new Label(icon.Right + 10, icon.Top, 200, 34)
@@ -58,6 +58,7 @@ namespace FlaxEditor.Windows
                 Text = $"Version: {Globals.EngineVersion}{versionInfo}\n{assemblyCopyright.Copyright.Replace(". ", ".\n")}",
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
+                ClipText = false,
                 Parent = this
             };
             var buttonText = "Copy version info";
@@ -83,6 +84,7 @@ namespace FlaxEditor.Windows
             {
                 HorizontalAlignment = TextAlignment.Far,
                 Text = "Made with <3 in Poland",
+                ClipText = false,
                 Parent = this
             };
         }
@@ -115,6 +117,7 @@ namespace FlaxEditor.Windows
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
                 Wrapping = TextWrapping.WrapWords,
+                ClipText = false,
                 Parent = this
             };
             return authorsLabel;

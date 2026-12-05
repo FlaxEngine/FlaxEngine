@@ -163,7 +163,7 @@ namespace FlaxEditor.Viewport
 
             // Transform space widget
             var transformSpaceWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var transformSpaceToggle = new ViewportWidgetButton(string.Empty, editor.Icons.Globe32, null, true)
+            var transformSpaceToggle = new ViewportWidgetButton(string.Empty, editor.Icons.Generic_Globe, null, true)
             {
                 Checked = transformGizmo.ActiveTransformSpace == TransformGizmoBase.TransformSpace.World,
                 TooltipText = $"Gizmo transform space (world or local) ({inputOptions.ToggleTransformSpace})",
@@ -197,7 +197,7 @@ namespace FlaxEditor.Viewport
 
             // Scale snapping widget
             var scaleSnappingWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var enableScaleSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.ScaleSnap32, null, true)
+            var enableScaleSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Transform_ScaleSnap, null, true)
             {
                 Checked = transformGizmo.ScaleSnapEnabled,
                 TooltipText = "Enable scale snapping",
@@ -247,7 +247,7 @@ namespace FlaxEditor.Viewport
 
             // Rotation snapping widget
             var rotateSnappingWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var enableRotateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.RotateSnap32, null, true)
+            var enableRotateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Transform_RotateSnap, null, true)
             {
                 Checked = transformGizmo.RotationSnapEnabled,
                 TooltipText = "Enable rotation snapping",
@@ -297,7 +297,7 @@ namespace FlaxEditor.Viewport
 
             // Translation snapping widget
             var translateSnappingWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var enableTranslateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Grid32, null, true)
+            var enableTranslateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Transform_Grid, null, true)
             {
                 Checked = transformGizmo.TranslationSnapEnable,
                 TooltipText = "Enable position snapping",

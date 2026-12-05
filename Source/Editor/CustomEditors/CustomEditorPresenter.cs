@@ -255,6 +255,11 @@ namespace FlaxEditor.CustomEditors
         public string SearchText = string.Empty;
 
         /// <summary>
+        /// The current groups filter query.
+        /// </summary>
+        public string GroupFilterText = string.Empty;
+
+        /// <summary>
         /// The undo object used by this editor.
         /// </summary>
         public readonly Undo Undo;
@@ -314,6 +319,11 @@ namespace FlaxEditor.CustomEditors
         public event Action<LayoutElementsContainer> AfterLayout;
 
         /// <summary>
+        /// Occurs when after search text query or group filter gets changes and UI presentations needs to be updated.
+        /// </summary>
+        public event Action FilterChanged;
+
+        /// <summary>
         /// The Editor context that owns this presenter. Can be <see cref="FlaxEditor.Windows.PropertiesWindow"/> or <see cref="FlaxEditor.Windows.Assets.PrefabWindow"/> or other window/panel - custom editor scan use it for more specific features.
         /// </summary>
         public IPresenterOwner Owner;
@@ -343,7 +353,7 @@ namespace FlaxEditor.CustomEditors
                 if (_readOnly != value)
                 {
                     _readOnly = value;
-                    UpdateReadOnly();
+                    UpdateReadOnly(Panel, !_readOnly);
                 }
             }
         }
@@ -447,7 +457,8 @@ namespace FlaxEditor.CustomEditors
             if (parentScrollV > -1)
                 panel.VScrollBar.Value = parentScrollV;
             if (_readOnly)
-                UpdateReadOnly();
+                UpdateReadOnly(Panel, !_readOnly);
+            UpdateRootGroupFilterVisibility();
         }
 
         /// <summary>
@@ -458,13 +469,15 @@ namespace FlaxEditor.CustomEditors
             _buildOnUpdate = true;
         }
 
-        private void UpdateReadOnly()
+        private static void UpdateReadOnly(ContainerControl root, bool enabled)
         {
-            // Only scrollbars are enabled
-            foreach (var child in Panel.Children)
+            // Disable UI but let some usability active (eg. scroll bars)
+            foreach (var child in root.Children)
             {
-                if (!(child is ScrollBar))
-                    child.Enabled = !_readOnly;
+                if (child is DropPanel dropPanel)
+                    UpdateReadOnly(dropPanel, enabled);
+                else if (!(child is ScrollBar))
+                    child.Enabled = enabled;
             }
         }
 
@@ -502,6 +515,21 @@ namespace FlaxEditor.CustomEditors
         }
 
         /// <summary>
+        /// Gets all the root group names (unique) used by this presenter layout.
+        /// </summary>
+        /// <returns>The list with all root group names (unique).</returns>
+        public string[] GetRootGroupNames()
+        {
+            var names = new HashSet<string>();
+            foreach (var child in Panel.Children)
+            {
+                if (child is DropPanel group && !string.IsNullOrEmpty(group.HeaderText))
+                    names.Add(group.HeaderText);
+            }
+            return names.ToArray();
+        }
+
+        /// <summary>
         /// Invokes <see cref="Modified"/> event.
         /// </summary>
         public void OnModified()
@@ -533,6 +561,9 @@ namespace FlaxEditor.CustomEditors
             }
 
             Editor?.RefreshInternal();
+
+            // Apply root groups visibility to properly handle VisibleIfs that can show/hide groups (see GenericEditor.RefreshVisibleIfs)
+            UpdateRootGroupFilterVisibility();
         }
 
         /// <summary>
@@ -540,16 +571,37 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         public void ApplySearchFilter(string query)
         {
+            if (SearchText == query)
+                return;
             SearchText = query;
+            ApplyFilters();
+        }
+
+        /// <summary>
+        /// Applies root group filter to the presenter layout controls.
+        /// </summary>
+        public void ApplyGroupFilter(string groupName)
+        {
+            groupName = groupName?.Trim() ?? string.Empty;
+            if (string.Equals(GroupFilterText, groupName, StringComparison.OrdinalIgnoreCase))
+                return;
+            GroupFilterText = groupName;
+            ApplyFilters();
+        }
+
+        private void ApplyFilters()
+        {
             if (Root == null)
                 return;
-
+            var query = SearchText;
             var isQueryEmpty = string.IsNullOrEmpty(query);
             var groupMatchCache = new Dictionary<DropPanel, bool>();
             UpdateFilter(Root, query, isQueryEmpty, groupMatchCache);
             UpdatePropertiesListsVisibility(Panel, query);
             UpdateGroupsVisibility(Panel, query);
+            UpdateRootGroupFilterVisibility();
             Panel.PerformLayout();
+            FilterChanged?.Invoke();
         }
 
         /// <summary>
@@ -566,6 +618,7 @@ namespace FlaxEditor.CustomEditors
                 UpdatePropertiesListsVisibility(Panel, SearchText);
                 UpdateGroupsVisibility(Panel, SearchText);
             }
+            UpdateRootGroupFilterVisibility();
             Panel.PerformLayout();
         }
 
@@ -646,6 +699,19 @@ namespace FlaxEditor.CustomEditors
                 for (int i = 0; i < container.ChildrenCount; i++)
                 {
                     UpdateGroupsVisibility(container.GetChild(i), query);
+                }
+            }
+        }
+
+        private void UpdateRootGroupFilterVisibility()
+        {
+            if (string.IsNullOrEmpty(GroupFilterText))
+                return;
+            foreach (var child in Panel.Children)
+            {
+                if (child is DropPanel group)
+                {
+                    group.Visible &= string.Equals(group.HeaderText, GroupFilterText, StringComparison.OrdinalIgnoreCase);
                 }
             }
         }

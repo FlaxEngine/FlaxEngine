@@ -408,6 +408,11 @@ namespace FlaxEditor.CustomEditors
             return element;
         }
 
+        internal void LoadingLabel()
+        {
+            Label("Loading...", TextAlignment.Center);
+        }
+
         /// <summary>
         /// Adds new label element with name label.
         /// </summary>
@@ -593,10 +598,11 @@ namespace FlaxEditor.CustomEditors
         /// <param name="type">The enum type.</param>
         /// <param name="customBuildEntriesDelegate">The custom entries layout builder. Allows to hide existing or add different enum values to editor.</param>
         /// <param name="formatMode">The formatting mode.</param>
+        /// <param name="valueChanged">Action to call on value changes. Disables calling public ValueChanged event.</param>
         /// <returns>The created element.</returns>
-        public EnumElement Enum(Type type, EnumComboBox.BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+        public EnumElement Enum(Type type, EnumComboBox.BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default, Action valueChanged = null)
         {
-            var element = new EnumElement(type, customBuildEntriesDelegate, formatMode);
+            var element = new EnumElement(type, customBuildEntriesDelegate, formatMode, valueChanged);
             OnAddElement(element);
             return element;
         }
@@ -609,11 +615,12 @@ namespace FlaxEditor.CustomEditors
         /// <param name="customBuildEntriesDelegate">The custom entries layout builder. Allows to hide existing or add different enum values to editor.</param>
         /// <param name="tooltip">The property label tooltip text.</param>
         /// <param name="formatMode">The formatting mode.</param>
+        /// <param name="valueChanged">Action to call on value changes. Disables calling public ValueChanged event.</param>
         /// <returns>The created element.</returns>
-        public EnumElement Enum(string name, Type type, EnumComboBox.BuildEntriesDelegate customBuildEntriesDelegate = null, string tooltip = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+        public EnumElement Enum(string name, Type type, EnumComboBox.BuildEntriesDelegate customBuildEntriesDelegate = null, string tooltip = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default, Action valueChanged = null)
         {
             var property = AddPropertyItem(name, tooltip);
-            return property.Enum(type, customBuildEntriesDelegate, formatMode);
+            return property.Enum(type, customBuildEntriesDelegate, formatMode, valueChanged);
         }
 
         /// <summary>

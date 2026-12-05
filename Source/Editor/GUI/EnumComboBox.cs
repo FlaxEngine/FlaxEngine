@@ -27,7 +27,7 @@ namespace FlaxEditor.GUI
         /// <summary>
         /// The enum entries. The same order as items in combo box.
         /// </summary>
-        protected readonly List<Entry> _entries = new List<Entry>();
+        protected List<Entry> _entries;
 
         /// <summary>
         /// The cached value from the UI.
@@ -161,28 +161,34 @@ namespace FlaxEditor.GUI
         /// <param name="customBuildEntriesDelegate">The custom entries layout builder. Allows to hide existing or add different enum values to editor.</param>
         /// <param name="formatMode">The formatting mode.</param>
         public EnumComboBox(Type type, BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+            : this(type, BuildEntries(type, customBuildEntriesDelegate, formatMode))
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="EnumElement"/> class.
+        /// </summary>
+        /// <param name="type">The enum type.</param>
+        /// <param name="entries">The list with all enum entries to show.</param>
+        EnumComboBox(Type type, List<Entry> entries)
         {
             if (type == null)
                 throw new ArgumentNullException(nameof(type));
             if (!type.IsEnum)
                 throw new ArgumentException(string.Format("Invalid enum type {0}.", type.FullName));
             _enumType = type;
+            _entries = entries;
             IsFlags = _enumType.GetCustomAttribute<FlagsAttribute>() != null;
 
             SupportMultiSelect = IsFlags;
             MaximumItemsInViewCount = 15;
             SelectedIndexChanged += ComboBoxOnSelectedIndexChanged;
 
-            if (customBuildEntriesDelegate != null)
-                customBuildEntriesDelegate(type, _entries);
-            else
-                BuildEntriesDefault(type, _entries, formatMode);
-
             var hasTooltips = false;
-            var entries = CollectionsMarshal.AsSpan(_entries);
+            var entriesSpan = CollectionsMarshal.AsSpan(_entries);
             for (int i = 0; i < _entries.Count; i++)
             {
-                ref var e = ref entries[i];
+                ref var e = ref entriesSpan[i];
                 _items.Add(e.Name);
                 hasTooltips |= e.Tooltip != null;
             }
@@ -192,7 +198,7 @@ namespace FlaxEditor.GUI
                 var tooltips = new string[_entries.Count];
                 for (int i = 0; i < _entries.Count; i++)
                 {
-                    ref var e = ref entries[i];
+                    ref var e = ref entriesSpan[i];
                     tooltips[i] = e.Tooltip;
                 }
                 _tooltips = tooltips;
@@ -237,6 +243,18 @@ namespace FlaxEditor.GUI
             }
             _cachedValue = value;
             _hasValueCached = true;
+        }
+
+        private static List<Entry> BuildEntries(Type type, BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+        {
+            if (type == null)
+                throw new ArgumentNullException(nameof(type));
+            var entries = new List<Entry>();
+            if (customBuildEntriesDelegate != null)
+                customBuildEntriesDelegate(type, entries);
+            else
+                BuildEntriesDefault(type, entries, formatMode);
+            return entries;
         }
 
         /// <summary>
@@ -293,6 +311,27 @@ namespace FlaxEditor.GUI
             }
         }
 
+        internal static void Create(Type type, out EnumComboBox comboBox, out EnumRadioButtons radioButtons, BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+        {
+            // Get list of enum entries
+            var entries = BuildEntries(type, customBuildEntriesDelegate, formatMode);
+
+            // Use radio buttons for small enums (by default)
+            bool useRadioButtons = entries.Count <= 4;
+
+            // Create UI
+            if (useRadioButtons)
+            {
+                comboBox = null;
+                radioButtons = new EnumRadioButtons(type, entries);
+            }
+            else
+            {
+                comboBox = new EnumComboBox(type, entries);
+                radioButtons = null;
+            }
+        }
+
         /// <inheritdoc />
         protected override void OnLayoutMenuButton(ContextMenuButton button, int index, bool construct = false)
         {
@@ -327,14 +366,14 @@ namespace FlaxEditor.GUI
             {
                 var entries = _entries;
 
-                // Special case if clicked enum with zero value
+                // Special case when clicked enum with zero value
                 if (entries[index].Value == 0)
                 {
                     SelectedIndex = index;
                     return;
                 }
 
-                // Calculate value that will be set after change
+                // Calculate value that will be set after change of flag
                 long valueAfter = Value;
                 bool isSelected = _selectedIndices.Contains(index);
                 long selectedValue = entries[index].Value;

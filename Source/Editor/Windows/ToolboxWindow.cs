@@ -581,7 +581,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Toolbox";
-            Icon = editor.Icons.Toolbox96;
+            Icon = editor.Icons.Generic_Toolbox;
 
             FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
         }
@@ -598,10 +598,11 @@ namespace FlaxEditor.Windows
                 Parent = this
             };
 
-            TabsControl.AddTab(Spawn = new SpawnTab(Editor.Icons.Toolbox96, Editor));
-            TabsControl.AddTab(VertexPaint = new VertexPaintingTab(Editor.Icons.Paint96, Editor));
-            TabsControl.AddTab(Foliage = new FoliageTab(Editor.Icons.Foliage96, Editor));
-            TabsControl.AddTab(Carve = new CarveTab(Editor.Icons.Terrain96, Editor));
+            var icons = Editor.Icons;
+            TabsControl.AddTab(Spawn = new SpawnTab(icons.Generic_Toolbox, Editor));
+            TabsControl.AddTab(VertexPaint = new VertexPaintingTab(icons.Generic_Brush, Editor));
+            TabsControl.AddTab(Foliage = new FoliageTab(icons.Generic_Grass_Instancing, Editor));
+            TabsControl.AddTab(Carve = new CarveTab(icons.Terrain_TerrainActor, Editor));
 
             TabsControl.SelectedTabIndex = 0;
         }

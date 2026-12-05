@@ -44,7 +44,7 @@ namespace FlaxEditor.GUI.Input
                 BorderColorHighlighted = Color.Transparent,
                 BackgroundColorSelected = Style.Current.ForegroundGrey,
                 BorderColorSelected = Color.Transparent,
-                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Cross12),
+                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Generic_Cross),
                 Visible = false,
             };
             ClearSearchButton.LocalY += 2;

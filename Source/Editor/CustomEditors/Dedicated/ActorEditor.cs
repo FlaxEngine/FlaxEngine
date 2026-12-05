@@ -154,7 +154,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             cm.AddButton("Edit actor type", OnClickEditActorType).Enabled = item != null;
             var showButton = cm.AddButton("Show in content window", OnClickShowActorType);
             showButton.Enabled = item != null;
-            showButton.Icon = Editor.Instance.Icons.Search12;
+            showButton.Icon = Editor.Instance.Icons.Generic_Search;
             cm.Show(image, image.Size);
         }
 

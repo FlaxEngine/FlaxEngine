@@ -116,31 +116,36 @@ namespace FlaxEditor.GUI
             var button1Rect = Button1Rect;
             var button2Rect = Button2Rect;
             var button3Rect = Button3Rect;
+            var enabled = EnabledInHierarchy;
+            var textColor = enabled ? style.Foreground : style.ForegroundDisabled;
+            var textGreyColor = enabled ? style.ForegroundGrey : style.ForegroundDisabled.AlphaMultiplied(0.8f);
 
             // Draw asset picker button
             if (CanEdit)
-                Render2D.DrawSprite(style.ArrowDown, button1Rect, button1Rect.Contains(_mousePos) ? style.Foreground : style.ForegroundGrey);
+                Render2D.DrawSprite(style.ArrowDown, button1Rect, !enabled ? style.ForegroundDisabled : (button1Rect.Contains(ref _mousePos) ? style.Foreground : style.ForegroundGrey));
 
             if (DifferentValues)
             {
                 // No element selected
                 Render2D.FillRectangle(iconRect, style.BackgroundNormal);
-                Render2D.DrawText(style.FontMedium, "Multiple\nValues", iconRect, style.Foreground, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap, 1.0f, Height / DefaultIconSize);
+                Render2D.DrawText(style.FontMedium, "Multiple\nValues", iconRect, textColor, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap, 1.0f, Height / DefaultIconSize);
             }
             else if (Validator.SelectedItem != null)
             {
                 // Draw item preview
-                Validator.SelectedItem.DrawThumbnail(ref iconRect);
+                var item = Validator.SelectedItem;
+                item.DrawThumbnail(ref iconRect);
+                Render2D.FillRectangle(new Rectangle(0, iconRect.Height - 2, iconRect.Width, 2), item._accentColor);
 
                 // Draw buttons
                 if (CanEdit)
                 {
-                    Render2D.DrawSprite(style.Search, button2Rect, button2Rect.Contains(_mousePos) ? style.Foreground : style.ForegroundGrey);
-                    Render2D.DrawSprite(style.Cross, button3Rect, button3Rect.Contains(_mousePos) ? style.Foreground : style.ForegroundGrey);
+                    Render2D.DrawSprite(style.Search, button2Rect, button2Rect.Contains(ref _mousePos) && enabled ? style.Foreground : style.ForegroundGrey);
+                    Render2D.DrawSprite(style.Cross, button3Rect, button3Rect.Contains(ref _mousePos) && enabled ? style.Foreground : style.ForegroundGrey);
                 }
                 else
                 {
-                    Render2D.DrawSprite(style.Search, button1Rect, button1Rect.Contains(_mousePos) ? style.Foreground : style.ForegroundGrey);
+                    Render2D.DrawSprite(style.Search, button1Rect, button1Rect.Contains(ref _mousePos) && enabled ? style.Foreground : style.ForegroundGrey);
                 }
 
                 // Draw name
@@ -149,16 +154,16 @@ namespace FlaxEditor.GUI
                 {
                     Render2D.DrawText(
                                       style.FontSmall,
-                                      Validator.SelectedItem.ShortName,
+                                      item.ShortName,
                                       new Rectangle(button1Rect.Right + 2, 0, sizeForTextLeft, ButtonsSize),
-                                      style.Foreground,
+                                      textColor,
                                       TextAlignment.Near,
                                       TextAlignment.Center);
                     Render2D.DrawText(
                                       style.FontSmall,
                                       $"{Validator.AssetType.Type.GetTypeDisplayName()}",
                                       new Rectangle(button1Rect.Right + 2, ButtonsSize + 2, sizeForTextLeft, ButtonsSize),
-                                      style.ForegroundGrey,
+                                      textGreyColor,
                                       TextAlignment.Near,
                                       TextAlignment.Center);
                 }
@@ -167,7 +172,7 @@ namespace FlaxEditor.GUI
             else if (Validator.SelectedAsset)
             {
                 // Draw remove button
-                Render2D.DrawSprite(style.Cross, button3Rect, button3Rect.Contains(_mousePos) ? style.Foreground : style.ForegroundGrey);
+                Render2D.DrawSprite(style.Cross, button3Rect, button3Rect.Contains(ref _mousePos) && enabled ? style.Foreground : style.ForegroundGrey);
 
                 // Draw name
                 float sizeForTextLeft = Width - button1Rect.Right;
@@ -180,14 +185,14 @@ namespace FlaxEditor.GUI
                                       style.FontSmall,
                                       name,
                                       new Rectangle(button1Rect.Right + 2, 0, sizeForTextLeft, ButtonsSize),
-                                      style.Foreground,
+                                      textColor,
                                       TextAlignment.Near,
                                       TextAlignment.Center);
                     Render2D.DrawText(
                                       style.FontSmall,
                                       $"{Validator.AssetType.Type.GetTypeDisplayName()}",
                                       new Rectangle(button1Rect.Right + 2, ButtonsSize + 2, sizeForTextLeft, ButtonsSize),
-                                      style.ForegroundGrey,
+                                      textGreyColor,
                                       TextAlignment.Near,
                                       TextAlignment.Center);
                 }
@@ -196,7 +201,7 @@ namespace FlaxEditor.GUI
             {
                 // No element selected
                 Render2D.FillRectangle(iconRect, style.BackgroundNormal);
-                Render2D.DrawText(style.FontMedium, "No asset\nselected", iconRect, Color.Orange, TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap, 1.0f, Height / DefaultIconSize);
+                Render2D.DrawText(style.FontMedium, "Empty", iconRect, enabled ? Color.Orange : Color.Orange.RGBMultiplied(0.6f), TextAlignment.Center, TextAlignment.Center, TextWrapping.NoWrap, 1.0f, Height / DefaultIconSize);
                 float sizeForTextLeft = Width - button1Rect.Right;
                 if (sizeForTextLeft > 30)
                 {
@@ -204,14 +209,14 @@ namespace FlaxEditor.GUI
                                       style.FontSmall,
                                       $"None",
                                       new Rectangle(button1Rect.Right + 2, 0, sizeForTextLeft, ButtonsSize),
-                                      style.Foreground,
+                                      textColor,
                                       TextAlignment.Near,
                                       TextAlignment.Center);
                     Render2D.DrawText(
                                       style.FontSmall,
                                       $"{Validator.AssetType.Type.GetTypeDisplayName()}",
                                       new Rectangle(button1Rect.Right + 2, ButtonsSize + 2, sizeForTextLeft, ButtonsSize),
-                                      style.ForegroundGrey,
+                                      textGreyColor,
                                       TextAlignment.Near,
                                       TextAlignment.Center);
                 }

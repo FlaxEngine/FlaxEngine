@@ -539,7 +539,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Output Log";
-            Icon = editor.Icons.Info64;
+            Icon = editor.Icons.General_OutputLog;
             ClipChildren = false;
             FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
 
@@ -591,7 +591,7 @@ namespace FlaxEditor.Windows
             _contextMenu.AddButton("Copy selection", _output.Copy);
             _contextMenu.AddButton("Select All", _output.SelectAll);
             _contextMenu.AddButton(Utilities.Constants.ShowInExplorer, () => FileSystem.ShowFileExplorer(Path.Combine(Globals.ProjectFolder, "Logs")));
-            _contextMenu.AddButton("Scroll to bottom", () => { _vScroll.TargetValue = _vScroll.Maximum; }).Icon = Editor.Icons.ArrowDown12;
+            _contextMenu.AddButton("Scroll to bottom", () => { _vScroll.TargetValue = _vScroll.Maximum; }).Icon = Editor.Icons.General_ChevronDown;
 
             // Setup editor options
             Editor.Options.OptionsChanged += OnEditorOptionsChanged;

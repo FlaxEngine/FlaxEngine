@@ -23,6 +23,6 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "C# Source Code";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.CSharpScript128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document_CSharp;
     }
 }

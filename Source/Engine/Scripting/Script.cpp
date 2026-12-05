@@ -32,7 +32,8 @@ Script::Script(const SpawnParams& params)
     , _wasEnableCalled(false)
 {
 #if USE_EDITOR
-    _executeInEditor = GetClass()->HasAttribute(StdTypesContainer::Instance()->ExecuteInEditModeAttribute);
+    auto klass = GetClass();
+    _executeInEditor = klass && klass->HasAttribute(StdTypesContainer::Instance()->ExecuteInEditModeAttribute);
 #endif
 }
 

@@ -54,7 +54,7 @@ namespace FlaxEditor.Viewport.Previews
                 PlaySimulationChanged?.Invoke();
 
                 if (_playPauseButton != null)
-                    _playPauseButton.Icon = value ? Editor.Instance.Icons.Pause64 : Editor.Instance.Icons.Play64;
+                    _playPauseButton.Icon = value ? Editor.Instance.Icons.Generic_Pause : Editor.Instance.Icons.Generic_Play;
             }
         }
 
@@ -195,7 +195,7 @@ namespace FlaxEditor.Viewport.Previews
             // Play/Pause widget
             {
                 var playPauseWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Pause64)
+                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Generic_Pause)
                 {
                     TooltipText = "Simulation playback play (F5) or pause (F6)",
                     Parent = playPauseWidget,

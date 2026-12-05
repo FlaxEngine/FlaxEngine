@@ -28,7 +28,7 @@ class ParticleEmitterGraphCPUExecutor;
 // The maximum amount of used asset references per graph node
 #define PARTICLE_EMITTER_MAX_ASSET_REFS_PER_NODE 8
 
-#define PARTICLE_EMITTER_MAX_CALL_STACK 100
+#define PARTICLE_EMITTER_MAX_CALL_STACK 60
 
 class ParticleEmitterGraphCPUBox : public VisjectGraphBox
 {

@@ -81,7 +81,7 @@ namespace FlaxEditor.Windows.Assets
                     var window = proxy._window;
                     if (window == null)
                     {
-                        layout.Label("Loading...", TextAlignment.Center);
+                        layout.LoadingLabel();
                         return;
                     }
 
@@ -205,12 +205,12 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Import64, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
             _toolstrip.AddSeparator();
-            _playButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Play64, OnPlay).LinkTooltip("Play/stop audio (F5)");
-            _pauseButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Pause64, OnPause).LinkTooltip("Pause audio (F6)");
+            _playButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Generic_Play, OnPlay).LinkTooltip("Play/stop audio (F5)");
+            _pauseButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Generic_Pause, OnPause).LinkTooltip("Pause audio (F6)");
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/audio/audio-clip.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/audio/audio-clip.html")).LinkTooltip("See documentation to learn more");
 
             InputActions.Add(options => options.Play, OnPlay);
             InputActions.Add(options => options.Pause, OnPause);
@@ -310,7 +310,7 @@ namespace FlaxEditor.Windows.Assets
         {
             base.UpdateToolstrip();
 
-            _playButton.Icon = _previewSource && _previewSource.State == AudioSource.States.Playing ? Editor.Icons.Stop64 : Editor.Icons.Play64;
+            _playButton.Icon = _previewSource && _previewSource.State == AudioSource.States.Playing ? Editor.Icons.Generic_Stop : Editor.Icons.Generic_Play;
             _pauseButton.Enabled = _previewSource && _previewSource.State == AudioSource.States.Playing;
         }
 

@@ -842,6 +842,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Game Cooker";
+            Icon = editor.Icons.General_Cooker;
 
             var sections = new Tabs
             {

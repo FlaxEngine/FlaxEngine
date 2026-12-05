@@ -154,8 +154,8 @@ namespace FlaxEditor.Surface
         {
             var editor = Editor.Instance;
             var style = SurfaceStyle.CreateStyleHandler(editor);
-            style.Icons.ArrowOpen = editor.Icons.Bone32;
-            style.Icons.ArrowClose = editor.Icons.BoneFull32;
+            style.Icons.ArrowOpen = editor.Icons.Visject_Bone;
+            style.Icons.ArrowClose = editor.Icons.Visject_BoneSolid;
             return style;
         }
 

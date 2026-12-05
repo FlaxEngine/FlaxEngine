@@ -564,6 +564,7 @@ namespace FlaxEditor.Content
         /// </summary>
         public static readonly List<VisualScriptItem> VisualScripts = new List<VisualScriptItem>();
 
+        private static FlaxEngine.GUI.IBrush _thumbnailBrush;
         private VisualScriptType _scriptType;
 
         /// <summary>
@@ -589,6 +590,15 @@ namespace FlaxEditor.Content
         {
             VisualScripts.Add(this);
             Editor.Instance.CodeEditing.ClearTypes();
+            if (_thumbnailBrush == null)
+            {
+                _thumbnailBrush = new Thumbnails.DocumentIconBrush
+                {
+                    Icon = Editor.Instance.Icons.Generic_Code,
+                    IconTint = Color.FromRGB(Utilities.Constants.ColorCode),
+                };
+            }
+            ThumbnailBrush = _thumbnailBrush;
         }
 
         /// <inheritdoc />
@@ -602,9 +612,6 @@ namespace FlaxEditor.Content
         {
             return (Actor)ScriptType.CreateInstance();
         }
-
-        /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.VisualScript128;
 
         /// <inheritdoc />
         protected override bool DrawShadow => false;
