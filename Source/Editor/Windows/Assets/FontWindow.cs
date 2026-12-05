@@ -84,14 +84,14 @@ namespace FlaxEditor.Windows.Assets
         public FontAssetWindow(Editor editor, AssetItem item)
         : base(editor, item)
         {
-            var panel1 = new SplitPanel(Orientation.Horizontal, ScrollBars.Vertical)
+            var panel1 = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),
                 SplitterValue = 0.7f,
                 Parent = this
             };
-            var panel2 = new SplitPanel(Orientation.Vertical, ScrollBars.Vertical)
+            var panel2 = new EditorSplitPanel(Orientation.Vertical, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,

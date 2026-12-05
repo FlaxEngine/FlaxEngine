@@ -378,7 +378,7 @@ namespace FlaxEditor.Windows.Assets
             }
         }
 
-        private readonly SplitPanel _split;
+        private readonly EditorSplitPanel _split;
         private readonly MaterialPreview _preview;
         private readonly ToolStripButton _saveButton;
         private readonly ToolStripButton _undoButton;
@@ -411,7 +411,7 @@ namespace FlaxEditor.Windows.Assets
             _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/materials/instanced-materials/index.html")).LinkTooltip("See documentation to learn more");
 
             // Split Panel
-            _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _split = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),

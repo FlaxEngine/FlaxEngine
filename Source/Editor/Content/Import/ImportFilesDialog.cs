@@ -95,7 +95,7 @@ namespace FlaxEditor.Content.Import
             cancelButton.Clicked += OnCancel;
 
             // Split panel for entries list and settings editor
-            var splitPanel = new SplitPanel(Orientation.Horizontal, ScrollBars.Both, ScrollBars.Vertical)
+            var splitPanel = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.Both, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(2, 2, infoLabel.Bottom + 2, ButtonsHeight + ButtonsMargin + ButtonsMargin),

@@ -750,7 +750,7 @@ namespace FlaxEditor.Windows.Assets
             }
         }
 
-        protected readonly SplitPanel _split;
+        protected readonly EditorSplitPanel _split;
         protected readonly Tabs _tabs;
         protected readonly ToolStripButton _saveButton;
 
@@ -773,7 +773,7 @@ namespace FlaxEditor.Windows.Assets
             _saveButton = _toolstrip.AddButton(editor.Icons.Save64, Save).LinkTooltip("Save", ref inputOptions.Save);
 
             // Split Panel
-            _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
+            _split = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),

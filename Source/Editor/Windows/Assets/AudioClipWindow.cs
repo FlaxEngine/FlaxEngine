@@ -165,7 +165,7 @@ namespace FlaxEditor.Windows.Assets
             }
         }
 
-        private readonly SplitPanel _split;
+        private readonly EditorSplitPanel _split;
         private readonly Preview _preview;
         private readonly CustomEditorPresenter _propertiesEditor;
         private readonly ToolStripButton _playButton;
@@ -181,7 +181,7 @@ namespace FlaxEditor.Windows.Assets
         : base(editor, item)
         {
             // Split Panel
-            _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _split = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),

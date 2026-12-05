@@ -91,8 +91,8 @@ namespace FlaxEditor.Windows.Assets
     /// <seealso cref="BehaviorTreeSurface" />
     public sealed class BehaviorTreeWindow : AssetEditorWindowBase<BehaviorTree>, IVisjectSurfaceWindow, IPresenterOwner
     {
-        private readonly SplitPanel _split1;
-        private readonly SplitPanel _split2;
+        private readonly EditorSplitPanel _split1;
+        private readonly EditorSplitPanel _split2;
         private CustomEditorPresenter _nodePropertiesEditor;
         private CustomEditorPresenter _knowledgePropertiesEditor;
         private BehaviorTreeSurface _surface;
@@ -139,14 +139,14 @@ namespace FlaxEditor.Windows.Assets
             _undo.ActionDone += OnUndoAction;
 
             // Split Panels
-            _split1 = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
+            _split1 = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),
                 SplitterValue = 0.7f,
                 Parent = this
             };
-            _split2 = new SplitPanel(Orientation.Vertical, ScrollBars.Vertical, ScrollBars.Vertical)
+            _split2 = new EditorSplitPanel(Orientation.Vertical, ScrollBars.Vertical, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,

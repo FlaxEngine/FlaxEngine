@@ -351,7 +351,7 @@ namespace FlaxEditor.Windows
             }
         }
 
-        private readonly SplitPanel _split;
+        private readonly EditorSplitPanel _split;
         private readonly Label _logInfo;
         private readonly VerticalPanel _entriesPanel;
         private LogEntry _selected;
@@ -419,7 +419,7 @@ namespace FlaxEditor.Windows
             UpdateCount();
 
             // Split panel
-            _split = new SplitPanel(Orientation.Vertical, ScrollBars.Vertical, ScrollBars.Both)
+            _split = new EditorSplitPanel(Orientation.Vertical, ScrollBars.Vertical, ScrollBars.Both)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, toolstrip.Bottom, 0),
