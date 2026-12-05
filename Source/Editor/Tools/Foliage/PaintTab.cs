@@ -191,7 +191,7 @@ namespace FlaxEditor.Tools.Foliage
             _proxy = new ProxyObject(this, mode);
 
             // Main panel
-            var splitPanel = new SplitPanel(Orientation.Vertical, ScrollBars.Vertical, ScrollBars.Vertical)
+            var splitPanel = new EditorSplitPanel(Orientation.Vertical, ScrollBars.Vertical, ScrollBars.Vertical)
             {
                 SplitterValue = 0.2f,
                 AnchorPreset = AnchorPresets.StretchAll,

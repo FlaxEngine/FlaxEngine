@@ -11,8 +11,7 @@ namespace FlaxEditor.Utilities
         public const string DocsUrl = "https://docs.flaxengine.com/";
         public const string BugTrackerUrl = "https://github.com/FlaxEngine/FlaxEngine/issues";
         public const string WebsiteUrl = "https://flaxengine.com";
-        public const string FacebookUrl = "https://facebook.com/FlaxEngine";
-        public const string YoutubeUrl = "https://youtube.com/c/FlaxEngine";
+        public const string YouTubeUrl = "https://youtube.com/c/FlaxEngine";
         public const string TwitterUrl = "https://twitter.com/FlaxEngine";
 
 #if PLATFORM_MAC

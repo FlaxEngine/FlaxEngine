@@ -273,8 +273,8 @@ namespace FlaxEditor.Windows.Assets
             }
         }
 
-        private readonly SplitPanel _split1;
-        private readonly SplitPanel _split2;
+        private readonly EditorSplitPanel _split1;
+        private readonly EditorSplitPanel _split2;
         private ParticleSystemTimeline _timeline;
         private readonly ParticleSystemPreview _preview;
         private readonly CustomEditorPresenter _propertiesEditor;
@@ -315,7 +315,7 @@ namespace FlaxEditor.Windows.Assets
             _undo.ActionDone += OnUndoRedo;
 
             // Split Panel 1
-            _split1 = new SplitPanel(Orientation.Vertical, ScrollBars.None, ScrollBars.None)
+            _split1 = new EditorSplitPanel(Orientation.Vertical, ScrollBars.None, ScrollBars.None)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),
@@ -324,7 +324,7 @@ namespace FlaxEditor.Windows.Assets
             };
 
             // Split Panel 2
-            _split2 = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _split2 = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,

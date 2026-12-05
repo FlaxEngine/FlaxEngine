@@ -369,9 +369,9 @@ namespace FlaxEditor.Options
         /// <summary>
         /// Gets or sets a value indicating the height of window tabs. Editor restart required.
         /// </summary>
-        [DefaultValue(20.0f), Limit(15.0f, 40.0f)]
+        [DefaultValue(22.0f), Limit(15.0f, 40.0f)]
         [EditorDisplay("Tabs & Windows"), EditorOrder(100)]
-        public float TabHeight { get; set; } = 20.0f;
+        public float TabHeight { get; set; } = 22.0f;
 
         /// <summary>
         /// Gets or sets a value indicating whether center mouse position on window focus in play mode. Helps when working with games that lock mouse cursor.
@@ -393,6 +393,13 @@ namespace FlaxEditor.Options
         [DefaultValue(TabCloseButtonVisibility.SelectedTab)]
         [EditorDisplay("Tabs & Windows"), EditorOrder(151)]
         public TabCloseButtonVisibility ShowTabCloseButton { get; set; } = TabCloseButtonVisibility.SelectedTab;
+
+        /// <summary>
+        /// Gets or sets the size (in px) used for the <see cref="FlaxEditor.GUI.Splitter" />s separating panels in <see cref="FlaxEngine.GUI.SplitPanel" />.
+        /// </summary>
+        [DefaultValue(5), Limit(1, 10)]
+        [EditorDisplay("Tabs & Windows"), EditorOrder(152), Tooltip("The size (in px) used for the splitter bars that separate panels.")]
+        public int TabSplitterSize { get; set; } = 5;
 
         /// <summary>
         /// Gets or sets the timestamps prefix mode for output log messages.

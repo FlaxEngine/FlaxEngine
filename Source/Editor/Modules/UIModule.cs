@@ -755,15 +755,15 @@ namespace FlaxEditor.Modules
             MenuWindow = MainMenu.AddButton("Window");
             cm = MenuWindow.ContextMenu;
             cm.VisibleChanged += OnMenuWindowVisibleChanged;
-            cm.AddButton("Content", inputOptions.ContentWindow, Editor.Windows.ContentWin.FocusOrShow);
-            cm.AddButton("Scene", inputOptions.SceneWindow, Editor.Windows.SceneWin.FocusOrShow);
+            cm.AddButton("Content Window", inputOptions.ContentWindow, Editor.Windows.ContentWin.FocusOrShow);
+            cm.AddButton("Scene-Tree Window", inputOptions.SceneWindow, Editor.Windows.SceneWin.FocusOrShow);
             cm.AddButton("Toolbox", inputOptions.ToolboxWindow, Editor.Windows.ToolboxWin.FocusOrShow);
-            cm.AddButton("Properties", inputOptions.PropertiesWindow, Editor.Windows.PropertiesWin.FocusOrShow);
-            cm.AddButton("Game", inputOptions.GameWindow, Editor.Windows.GameWin.FocusOrShow);
-            cm.AddButton("Editor", inputOptions.EditorWindow, Editor.Windows.EditWin.FocusOrShow);
+            cm.AddButton("Properties Window", inputOptions.PropertiesWindow, Editor.Windows.PropertiesWin.FocusOrShow);
+            cm.AddButton("Game Window", inputOptions.GameWindow, Editor.Windows.GameWin.FocusOrShow);
+            cm.AddButton("Game Editor  Window", inputOptions.EditorWindow, Editor.Windows.EditWin.FocusOrShow);
             cm.AddButton("Debug Log", inputOptions.DebugLogWindow, Editor.Windows.DebugLogWin.FocusOrShow);
             cm.AddButton("Output Log", inputOptions.OutputLogWindow, Editor.Windows.OutputLogWin.FocusOrShow);
-            cm.AddButton("Graphics Quality", inputOptions.GraphicsQualityWindow, Editor.Windows.GraphicsQualityWin.FocusOrShow);
+            cm.AddButton("Graphics Quality Window", inputOptions.GraphicsQualityWindow, Editor.Windows.GraphicsQualityWin.FocusOrShow);
             cm.AddButton("Game Cooker", inputOptions.GameCookerWindow, Editor.Windows.GameCookerWin.FocusOrShow);
             cm.AddButton("Profiler", inputOptions.ProfilerWindow, Editor.Windows.ProfilerWin.FocusOrShow);
             cm.AddButton("Content Search", inputOptions.ContentSearchWindow, Editor.ContentFinding.ShowSearch);
@@ -776,16 +776,15 @@ namespace FlaxEditor.Modules
             // Help
             MenuHelp = MainMenu.AddButton("Help");
             cm = MenuHelp.ContextMenu;
-            cm.AddButton("Discord", () => Platform.OpenUrl(Constants.DiscordUrl));
             cm.AddButton("Documentation", () => Platform.OpenUrl(Constants.DocsUrl));
             cm.AddButton("Report an issue", () => Platform.OpenUrl(Constants.BugTrackerUrl));
             cm.AddSeparator();
             cm.AddButton("Official Website", () => Platform.OpenUrl(Constants.WebsiteUrl));
-            cm.AddButton("Facebook Fanpage", () => Platform.OpenUrl(Constants.FacebookUrl));
-            cm.AddButton("Youtube Channel", () => Platform.OpenUrl(Constants.YoutubeUrl));
+            cm.AddButton("Discord Server", () => Platform.OpenUrl(Constants.DiscordUrl));
+            cm.AddButton("YouTube Channel", () => Platform.OpenUrl(Constants.YouTubeUrl));
             cm.AddButton("Twitter", () => Platform.OpenUrl(Constants.TwitterUrl));
             cm.AddSeparator();
-            cm.AddButton("Information about Flax", () => new AboutDialog().Show());
+            cm.AddButton("About Flax Engine", () => new AboutDialog().Show());
         }
 
         private void InitWindowDecorations(RootControl mainWindow)
@@ -882,10 +881,14 @@ namespace FlaxEditor.Modules
         {
             var inputOptions = Editor.Options.Options.Input;
 
-            ToolStrip = new ToolStrip(34.0f, MainMenu.Bottom)
+            const float toolstripMargin = Constants.UIMargin * 0.75f;
+            const float toolstripBottomMargin = Constants.UIMargin * 1.5f;
+
+            ToolStrip = new ToolStrip(34.0f + toolstripBottomMargin, MainMenu.Bottom)
             {
                 BackgroundColor = Style.Current.DarkBackground,
                 Parent = mainWindow,
+                ItemsMargin = new Margin(toolstripMargin, toolstripMargin, 0f, toolstripBottomMargin),
             };
 
             var icons = Editor.Icons;

@@ -13,15 +13,16 @@ namespace FlaxEditor.GUI.Docking
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
     public class DockPanelProxy : ContainerControl
     {
+        private const float _headerTopMargin = 4.0f;
+
         private DockPanel _panel;
         private InterfaceOptions.TabCloseButtonVisibility _closeButtonVisibility;
         private double _dragEnterTime = -1;
         private float _tabHeight, _minimumTabWidth;
         private bool _useMinimumTabWidth;
         private readonly bool _hideTabForSingleTab = Utilities.Utils.HideSingleTabWindowTabBars();
-        private const float _headerTopMargin = 6;
         private const bool FillSingleTab = false;
-        internal static float DefaultHeight => Editor.Instance.Options.Options.Interface.TabHeight + 4 + _headerTopMargin;
+        internal static float DefaultHeight => Editor.Instance.Options.Options.Interface.TabHeight + 4;
 
         /// <summary>
         /// The is mouse down flag (left button).
@@ -124,7 +125,7 @@ namespace FlaxEditor.GUI.Docking
                     if (_useMinimumTabWidth && width < _minimumTabWidth)
                         width = _minimumTabWidth;
 
-                    var tabRect = new Rectangle(x, _headerTopMargin, width, _tabHeight);
+                    var tabRect = new Rectangle(x, 0.0f, width, _tabHeight + _headerTopMargin);
                     if (tabRect.Contains(position))
                     {
                         var crossRect = new Rectangle(x + width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, tabRect.Y + (tabRect.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
@@ -285,7 +286,7 @@ namespace FlaxEditor.GUI.Docking
             else
             {
                 // Draw background
-                Render2D.FillRectangle(headerRect, style.DarkBackground);
+                Render2D.FillRectangle(headerRect, style.TextBoxBackground);
 
                 // Render all tabs
                 float x = 0;
@@ -306,7 +307,7 @@ namespace FlaxEditor.GUI.Docking
                     {
                         Render2D.FillRectangle(tabRect, style.Background);
                         if (containsFocus)
-                            Render2D.FillRectangle(new Rectangle(tabRect.Location, tabRect.Width, 3), style.BackgroundSelected);
+                            Render2D.FillRectangle(new Rectangle(tabRect.Location, tabRect.Width, 2.65f), style.BackgroundSelected);
                     }
                     else if (isMouseOver)
                     {
