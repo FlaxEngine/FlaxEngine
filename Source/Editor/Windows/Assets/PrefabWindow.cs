@@ -25,7 +25,7 @@ namespace FlaxEditor.Windows.Assets
     {
         private readonly EditorSplitPanel _split1;
         private readonly EditorSplitPanel _split2;
-        private readonly SearchBox _searchBox;
+        private readonly SearchBox _treeSearchBox;
         private readonly Panel _treePanel;
         private readonly PrefabTree _tree;
         private readonly PrefabWindowViewport _viewport;

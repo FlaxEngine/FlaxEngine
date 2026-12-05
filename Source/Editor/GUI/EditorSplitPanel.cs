@@ -1,5 +1,6 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+# if FLAX_EDITOR
 using FlaxEditor.Options;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -39,3 +40,4 @@ namespace FlaxEditor.GUI
         }
     }
 }
+#endif
