@@ -1,3 +1,5 @@
+// Copyright (c) Wojciech Figat. All rights reserved.
+
 using FlaxEditor.Options;
 using FlaxEngine;
 using FlaxEngine.GUI;
