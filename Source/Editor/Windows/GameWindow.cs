@@ -746,26 +746,17 @@ namespace FlaxEditor.Windows
 
         private void ResizeViewport()
         {
-            if (_viewport == null)
-                return;
-
-            if (!_freeAspect)
-                _windowAspectRatio = Width / (Height - _toolStripHeight);
-            else
-                _windowAspectRatio = 1;
-
-            var toolStripHeight = _showToolStrip ? _toolStripHeight : 0;
             _windowAspectRatio = _freeAspect ? 1 : Width / Height;
             var scaleWidth = _viewportAspectRatio / _windowAspectRatio;
             var scaleHeight = _windowAspectRatio / _viewportAspectRatio;
 
             if (scaleHeight < 1)
-                _viewport.Bounds = new Rectangle(0, (Height - _toolStripHeight) * (1 - scaleHeight) / 2 + _toolStripHeight, Width, (Height - _toolStripHeight) * scaleHeight);
-                //_viewport.Bounds = new Rectangle(0, Height * (1 - scaleHeight) / 2, Width, (Height * scaleHeight) - toolStripHeight);
-            else
-                _viewport.Bounds = new Rectangle(Width * (1 - scaleWidth) / 2, _toolStripHeight, Width * scaleWidth, (Height - _toolStripHeight));
             {
-                _viewport.Bounds = new Rectangle(Width * (1 - scaleWidth) / 2, 0, Width * scaleWidth, Height);
+                _viewport.Bounds = new Rectangle(0, Height * (1 - scaleHeight) / 2 - _toolStripHeight, Width, Height * scaleHeight - _toolStripHeight);
+            }
+            else
+            {
+                _viewport.Bounds = new Rectangle(Width * (1 - scaleWidth) / 2, _toolStripHeight, Width * scaleWidth, Height - _toolStripHeight);
             }
 
             if (_viewport.KeepAspectRatio)
