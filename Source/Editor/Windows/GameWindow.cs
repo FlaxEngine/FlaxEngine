@@ -140,8 +140,14 @@ namespace FlaxEditor.Windows
         private CursorLockMode _cursorLockMode = CursorLockMode.None;
 
         private float _toolStripHeight = 24;
-        private bool _showToolStrip = true;
+
+        private ToolStripButton _focusSettingsButton;
         private ToolStripButton _viewportSettingsButton;
+        private ToolStripButton _toggleGuiButton;
+        private ToolStripButton _toggleGuiEditButton;
+        private ToolStripButton _toggleDebugDrawButton;
+        private ToolStripButton _audioMutedButton;
+        private FloatValueBox _audioVolumeValueBox;
 
         // Viewport scaling variables
         private int _defaultScaleActiveIndex = 0;
@@ -206,6 +212,7 @@ namespace FlaxEditor.Windows
                 {
                     _showGUI = value;
                     _guiRoot.Visible = value;
+                    _toggleGuiButton.Checked = value;
                 }
             }
         }
@@ -222,6 +229,7 @@ namespace FlaxEditor.Windows
                 {
                     _editGUI = value;
                     _guiRoot.Editable = value;
+                    _toggleGuiEditButton.Checked = value;
                 }
             }
         }
@@ -232,9 +240,12 @@ namespace FlaxEditor.Windows
         public bool ShowDebugDraw
         {
             get => _showDebugDraw;
-            set => _showDebugDraw = value;
+            set
+            {
+                _showDebugDraw = value;
+                _toggleDebugDrawButton.Checked = value;
+            } 
         }
-
 
         /// <summary>
         /// Gets or set a value indicating whether Audio is muted.
@@ -247,6 +258,7 @@ namespace FlaxEditor.Windows
                 Audio.MasterVolume = value ? 0 : AudioVolume;
                 _audioMuted = value;
                 MuteAudio?.Invoke();
+                _audioMutedButton.Checked = value;
             }
         }
 
@@ -261,7 +273,7 @@ namespace FlaxEditor.Windows
                 if (!AudioMuted)
                     Audio.MasterVolume = value;
                 _audioVolume = value;
-                MasterVolumeChanged?.Invoke(value);
+                _audioVolumeValueBox.Value = value;
             }
         }
 
@@ -422,9 +434,7 @@ namespace FlaxEditor.Windows
             Editor.Options.OptionsChanged += OnOptionsChanged;
             OnOptionsChanged(Editor.Options.Options);
 
-            // Create toolstrip
-            if (_showToolStrip)
-                CreateOptionsToolStrip();
+            CreateOptionsToolStrip();
 
             var task = MainRenderTask.Instance;
             
@@ -432,9 +442,9 @@ namespace FlaxEditor.Windows
             _viewport = new ScaledRenderOutputControl(task)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, _showToolStrip ? _toolStripHeight : 0, 0),
+                Offsets = new Margin(0, 0, _toolStripHeight, 0),
                 AutoFocus = false,
-                Parent = this
+                Parent = this,
             };
             task.PostRender += OnPostRender;
 
@@ -533,57 +543,56 @@ namespace FlaxEditor.Windows
                 Height = _toolStripHeight,
                 Parent = this,
             };
-            
-            // Setup toolstrip items
-            var focusLabel = new Label
-            {
-                Text = "Start Focused",
-                HorizontalAlignment = TextAlignment.Near,
-                Parent = toolStrip,
-            };
-            focusLabel.Width = styleSmallFont.MeasureText(focusLabel.Text).X + 2;
-            var focusCheckBox = new CheckBox
-            {
-                Checked = FocusOnPlay,
-                Parent = toolStrip
-            };
-            focusCheckBox.StateChanged += box => FocusOnPlay = box.Checked;
+
+            _focusSettingsButton = toolStrip.AddButton("Focus", ShowPlayModeFocusOptions);
 
             toolStrip.AddSeparator();
 
             _viewportSettingsButton = toolStrip.AddButton("Viewport Settings", ShowViewportSettings);
             
             toolStrip.AddSeparator();
-            
-            var showGuiLabel = new Label
-            {
-                Text = "Show GUI",
-                HorizontalAlignment = TextAlignment.Near,
-                Parent = toolStrip,
-            };
-            showGuiLabel.Width = styleSmallFont.MeasureText(showGuiLabel.Text).X + 2;
-            var showGuiCheckBox = new CheckBox
-            {
-                Checked = ShowGUI,
-                Parent = toolStrip
-            };
-            showGuiCheckBox.StateChanged += box => ShowGUI = box.Checked;
+
+            _toggleGuiButton = toolStrip.AddButton("Show GUI", () => {
+                ShowGUI = !ShowGUI;
+                _toggleGuiButton.Checked = ShowGUI;
+            });
+            _toggleGuiButton.Checked = ShowGUI;
+
+            _toggleGuiEditButton = toolStrip.AddButton("Edit GUI", () => {
+                EditGUI = !EditGUI;
+                _toggleGuiEditButton.Checked = EditGUI;
+            });
+            _toggleGuiEditButton.Checked = EditGUI;
 
             toolStrip.AddSeparator();
-            
-            var showDebugDrawLabel = new Label
+
+            _toggleDebugDrawButton = toolStrip.AddButton("Debug Draw", () => {
+                ShowDebugDraw = !ShowDebugDraw;
+                _toggleDebugDrawButton.Checked = ShowDebugDraw;
+            });
+            _toggleDebugDrawButton.Checked = ShowDebugDraw;
+
+            toolStrip.AddSeparator();
+
+            _audioMutedButton = toolStrip.AddButton(Editor.Instance.Icons.Speaker32, () =>
             {
-                Text = "Show Debug Draw",
+                AudioMuted = !AudioMuted;
+                _audioMutedButton.Checked = !AudioMuted;
+            });
+            _audioMutedButton.Checked = !AudioMuted;
+
+            var audioVolumeLabel = new Label
+            {
+                Text = "Audio Volume",
                 HorizontalAlignment = TextAlignment.Near,
                 Parent = toolStrip,
             };
-            showDebugDrawLabel.Width = styleSmallFont.MeasureText(showDebugDrawLabel.Text).X + 2;
-            var showDebugDrawCheckBox = new CheckBox
+            audioVolumeLabel.Width = styleSmallFont.MeasureText(audioVolumeLabel.Text).X + 2;
+            _audioVolumeValueBox = new FloatValueBox(AudioVolume, 0, 0, 50, 0, 1)
             {
-                Checked = ShowDebugDraw,
-                Parent = toolStrip
+                Parent = toolStrip,
             };
-            showDebugDrawCheckBox.StateChanged += box => ShowDebugDraw = box.Checked;
+            _audioVolumeValueBox.ValueChanged += () => AudioVolume = _audioVolumeValueBox.Value;
 
             toolStrip.AddSeparator();
 
@@ -593,10 +602,10 @@ namespace FlaxEditor.Windows
         private void ShowViewportSettings()
         {
             var cm = new ContextMenu();
-            cm.MinimumWidth = 200;
+
             // Viewport Brightness
             {
-                var brightness = cm.AddButton("Viewport Brightness");
+                var brightness = cm.AddButton("Brightness");
                 brightness.CloseMenuOnClick = false;
                 var brightnessValue = new FloatValueBox(_viewport.Brightness, 140, 2, 50.0f, 0.001f, 10.0f, 0.001f)
                 {
@@ -607,7 +616,7 @@ namespace FlaxEditor.Windows
 
             // Viewport Resolution
             {
-                var resolution = cm.AddButton("Viewport Resolution");
+                var resolution = cm.AddButton("Resolution");
                 resolution.CloseMenuOnClick = false;
                 var resolutionValue = new FloatValueBox(_viewport.ResolutionScale, 140, 2, 50.0f, 0.1f, 4.0f, 0.001f)
                 {
@@ -658,21 +667,37 @@ namespace FlaxEditor.Windows
                     });
                 }
 
-                var vsMenu = cm.AddChildMenu("Viewport Size").ContextMenu;
+                var vsMenu = cm.AddChildMenu("Size").ContextMenu;
 
                 CreateViewportSizingContextMenu(vsMenu);
             }
-                
-            cm.Show(_viewportSettingsButton, _viewportSettingsButton.PointFromScreen(Input.MouseScreenPosition));
+
+            cm.Width = 10f;
+
+            cm.Show(_viewportSettingsButton, new Float2(0f, _viewportSettingsButton.Height));
+        }
+
+        private void ShowPlayModeFocusOptions()
+        {
+            // Focus on play
+            var cm = new ContextMenu();
+            GenerateFocusOptionsContextMenu(cm);
+            cm.AddSeparator();
+
+            var button = cm.AddButton("Remove override");
+            button.TooltipText = "Reset the override to the value set in the editor options.";
+            button.Clicked += () => FocusOnPlayOption = Editor.Instance.Options.Options.Interface.FocusOnPlayMode;
+
+            cm.Show(_focusSettingsButton, new Float2(0f, _focusSettingsButton.Height));
         }
 
         private void ShowViewportSettings()
         {
             var cm = new ContextMenu();
-            cm.MinimumWidth = 200;
+
             // Viewport Brightness
             {
-                var brightness = cm.AddButton("Viewport Brightness");
+                var brightness = cm.AddButton("Brightness");
                 brightness.CloseMenuOnClick = false;
                 var brightnessValue = new FloatValueBox(_viewport.Brightness, 140, 2, 50.0f, 0.001f, 10.0f, 0.001f)
                 {
@@ -683,7 +708,7 @@ namespace FlaxEditor.Windows
 
             // Viewport Resolution
             {
-                var resolution = cm.AddButton("Viewport Resolution");
+                var resolution = cm.AddButton("Resolution");
                 resolution.CloseMenuOnClick = false;
                 var resolutionValue = new FloatValueBox(_viewport.ResolutionScale, 140, 2, 50.0f, 0.1f, 4.0f, 0.001f)
                 {
@@ -734,12 +759,28 @@ namespace FlaxEditor.Windows
                     });
                 }
 
-                var vsMenu = cm.AddChildMenu("Viewport Size").ContextMenu;
+                var vsMenu = cm.AddChildMenu("Size").ContextMenu;
 
                 CreateViewportSizingContextMenu(vsMenu);
             }
-                
-            cm.Show(_viewportSettingsButton, _viewportSettingsButton.PointFromScreen(Input.MouseScreenPosition));
+
+            cm.Width = 10f;
+
+            cm.Show(_viewportSettingsButton, new Float2(0f, _viewportSettingsButton.Height));
+        }
+
+        private void ShowPlayModeFocusOptions()
+        {
+            // Focus on play
+            var cm = new ContextMenu();
+            GenerateFocusOptionsContextMenu(cm);
+            cm.AddSeparator();
+
+            var button = cm.AddButton("Remove override");
+            button.TooltipText = "Reset the override to the value set in the editor options.";
+            button.Clicked += () => FocusOnPlayOption = Editor.Instance.Options.Options.Interface.FocusOnPlayMode;
+
+            cm.Show(_focusSettingsButton, new Float2(0f, _focusSettingsButton.Height));
         }
 
         private void ChangeViewportRatio(UIModule.ViewportScaleOption v)
@@ -795,14 +836,24 @@ namespace FlaxEditor.Windows
 
         private void ResizeViewport()
         {
+            if (_viewport == null)
+                return;
+
+            if (!_freeAspect)
+                _windowAspectRatio = Width / (Height - _toolStripHeight);
+            else
+                _windowAspectRatio = 1;
+
             var toolStripHeight = _showToolStrip ? _toolStripHeight : 0;
             _windowAspectRatio = _freeAspect ? 1 : Width / Height;
             var scaleWidth = _viewportAspectRatio / _windowAspectRatio;
             var scaleHeight = _windowAspectRatio / _viewportAspectRatio;
 
             if (scaleHeight < 1)
+                _viewport.Bounds = new Rectangle(0, (Height - _toolStripHeight) * (1 - scaleHeight) / 2 + _toolStripHeight, Width, (Height - _toolStripHeight) * scaleHeight);
                 _viewport.Bounds = new Rectangle(0, Height * (1 - scaleHeight) / 2, Width, (Height * scaleHeight) - toolStripHeight);
             else
+                _viewport.Bounds = new Rectangle(Width * (1 - scaleWidth) / 2, _toolStripHeight, Width * scaleWidth, (Height - _toolStripHeight));
             {
                 _viewport.Bounds = new Rectangle(Width * (1 - scaleWidth) / 2, 0, Width * scaleWidth, Height);
             }
@@ -861,23 +912,6 @@ namespace FlaxEditor.Windows
         {
             CenterMouseOnFocus = options.Interface.CenterMouseOnGameWinFocus;
             FocusOnPlayOption = options.Interface.FocusOnPlayMode;
-
-            var lastToolStripShow = _showToolStrip;
-            _showToolStrip = options.Interface.ShowGameWindowOptionsToolbar;
-            if (lastToolStripShow != _showToolStrip)
-            {
-                if (_showToolStrip && Children.FirstOrDefault(x => x is ToolStrip) == null)
-                {
-                    CreateOptionsToolStrip();
-                }
-                else
-                {
-                    var toolStrip = Children.FirstOrDefault(x => x is ToolStrip);
-                    RemoveChild(toolStrip);
-                }
-                
-                ResizeViewport();
-            }
         }
 
         private void PlayingStateOnSceneDuplicating()
@@ -1083,10 +1117,250 @@ namespace FlaxEditor.Windows
             }
         }
 
+        private void CreateViewportSizingContextMenu(ContextMenu vsMenu)
+        {
+            // Add default viewport sizing options
+            for (int i = 0; i < _defaultViewportScaling.Count; i++)
+            {
+                var viewportScale = _defaultViewportScaling[i];
+                var button = vsMenu.AddButton(viewportScale.Label);
+                button.CloseMenuOnClick = false;
+                button.Icon = viewportScale.Active ? Style.Current.CheckBoxTick : SpriteHandle.Invalid;
+                button.Tag = viewportScale;
+                if (viewportScale.Active)
+                    ChangeViewportRatio(viewportScale);
+
+                button.Clicked += () =>
+                {
+                    if (button.Tag == null)
+                        return;
+
+                    // Reset selected icon on all buttons
+                    foreach (var child in vsMenu.Items)
+                    {
+                        if (child is ContextMenuButton cmb && cmb.Tag is ViewportScaleOptions v)
+                        {
+                            if (cmb == button)
+                            {
+                                v.Active = true;
+                                button.Icon = Style.Current.CheckBoxTick;
+                                ChangeViewportRatio(v);
+                            }
+                            else if (v.Active)
+                            {
+                                cmb.Icon = SpriteHandle.Invalid;
+                                v.Active = false;
+                            }
+                        }
+                    }
+                };
+            }
+            if (_defaultViewportScaling.Count != 0)
+                vsMenu.AddSeparator();
+
+            // Add custom viewport options
+            for (int i = 0; i < _customViewportScaling.Count; i++)
+            {
+                var viewportScale = _customViewportScaling[i];
+                var childCM = vsMenu.AddChildMenu(viewportScale.Label);
+                childCM.CloseMenuOnClick = false;
+                childCM.Icon = viewportScale.Active ? Style.Current.CheckBoxTick : SpriteHandle.Invalid;
+                childCM.Tag = viewportScale;
+                if (viewportScale.Active)
+                    ChangeViewportRatio(viewportScale);
+
+                var applyButton = childCM.ContextMenu.AddButton("Apply");
+                applyButton.Tag = childCM.Tag = viewportScale;
+                applyButton.CloseMenuOnClick = false;
+                applyButton.Clicked += () =>
+                {
+                    if (childCM.Tag == null)
+                        return;
+
+                    // Reset selected icon on all buttons
+                    foreach (var child in vsMenu.Items)
+                    {
+                        if (child is ContextMenuButton cmb && cmb.Tag is ViewportScaleOptions v)
+                        {
+                            if (child == childCM)
+                            {
+                                v.Active = true;
+                                childCM.Icon = Style.Current.CheckBoxTick;
+                                ChangeViewportRatio(v);
+                            }
+                            else if (v.Active)
+                            {
+                                cmb.Icon = SpriteHandle.Invalid;
+                                v.Active = false;
+                            }
+                        }
+                    }
+                };
+
+                var deleteButton = childCM.ContextMenu.AddButton("Delete");
+                deleteButton.CloseMenuOnClick = false;
+                deleteButton.Clicked += () =>
+                {
+                    if (childCM.Tag == null)
+                        return;
+
+                    var v = (ViewportScaleOptions)childCM.Tag;
+                    if (v.Active)
+                    {
+                        v.Active = false;
+                        _defaultViewportScaling[0].Active = true;
+                        ChangeViewportRatio(_defaultViewportScaling[0]);
+                    }
+                    _customViewportScaling.Remove(v);
+                    vsMenu.DisposeAllItems();
+                    CreateViewportSizingContextMenu(vsMenu);
+                    vsMenu.PerformLayout();
+                };
+            }
+            if (_customViewportScaling.Count != 0)
+                vsMenu.AddSeparator();
+
+            // Add button
+            var add = vsMenu.AddButton("Add...");
+            add.CloseMenuOnClick = false;
+            add.Clicked += () =>
+            {
+                var popup = new ContextMenuBase
+                {
+                    Size = new Float2(230, 125),
+                    ClipChildren = false,
+                    CullChildren = false,
+                };
+                popup.Show(add, new Float2(add.Width, 0));
+
+                var nameLabel = new Label
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Text = "Name",
+                    HorizontalAlignment = TextAlignment.Near,
+                };
+                nameLabel.LocalX += 10;
+                nameLabel.LocalY += 10;
+
+                var nameTextBox = new TextBox
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    IsMultiline = false,
+                };
+                nameTextBox.LocalX += 100;
+                nameTextBox.LocalY += 10;
+
+                var typeLabel = new Label
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Text = "Type",
+                    HorizontalAlignment = TextAlignment.Near,
+                };
+                typeLabel.LocalX += 10;
+                typeLabel.LocalY += 35;
+
+                var typeDropdown = new Dropdown
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Items = { "Aspect", "Resolution" },
+                    SelectedItem = "Aspect",
+                    Width = nameTextBox.Width
+                };
+                typeDropdown.LocalY += 35;
+                typeDropdown.LocalX += 100;
+
+                var whLabel = new Label
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Text = "Width & Height",
+                    HorizontalAlignment = TextAlignment.Near,
+                };
+                whLabel.LocalX += 10;
+                whLabel.LocalY += 60;
+
+                var wValue = new IntValueBox(16)
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    MinValue = 1,
+                    Width = 55,
+                };
+                wValue.LocalY += 60;
+                wValue.LocalX += 100;
+
+                var hValue = new IntValueBox(9)
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    MinValue = 1,
+                    Width = 55,
+                };
+                hValue.LocalY += 60;
+                hValue.LocalX += 165;
+
+                var submitButton = new Button
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Text = "Submit",
+                    Width = 70,
+                };
+                submitButton.LocalX += 40;
+                submitButton.LocalY += 90;
+
+                submitButton.Clicked += () =>
+                {
+                    Enum.TryParse(typeDropdown.SelectedItem, out ViewportScaleType type);
+
+                    var combineString = type == ViewportScaleType.Aspect ? ":" : "x";
+                    var name = nameTextBox.Text + " (" + wValue.Value + combineString + hValue.Value + ") " + typeDropdown.SelectedItem;
+
+                    var newViewportOption = new ViewportScaleOptions
+                    {
+                        ScaleType = type,
+                        Label = name,
+                        Size = new Int2(wValue.Value, hValue.Value),
+                    };
+
+                    _customViewportScaling.Add(newViewportOption);
+                    vsMenu.DisposeAllItems();
+                    CreateViewportSizingContextMenu(vsMenu);
+                    vsMenu.PerformLayout();
+                };
+
+                var cancelButton = new Button
+                {
+                    Parent = popup,
+                    AnchorPreset = AnchorPresets.TopLeft,
+                    Text = "Cancel",
+                    Width = 70,
+                };
+                cancelButton.LocalX += 120;
+                cancelButton.LocalY += 90;
+
+                cancelButton.Clicked += () =>
+                {
+                    nameTextBox.Clear();
+                    typeDropdown.SelectedItem = "Aspect";
+                    hValue.Value = 9;
+                    wValue.Value = 16;
+                    popup.Hide();
+                };
+            };
+        }
+
         /// <inheritdoc />
         public override void Draw()
         {
             base.Draw();
+
+            if (AudioMuted)
+                Render2D.DrawLine(_audioMutedButton.BottomRight - 4f, _audioMutedButton.UpperLeft + 4f, Color.White);
 
             var mainRenderTask = MainRenderTask.Instance;
             if (Camera.MainCamera == null && (mainRenderTask == null || !mainRenderTask.IsCustomRendering))
@@ -1112,19 +1386,20 @@ namespace FlaxEditor.Windows
                     Render2D.DrawText(style.FontSmall, text, rect, style.Foreground * alpha, TextAlignment.Near, TextAlignment.Far);
                 }
 
+                // TODO: FIx box
                 timeout = 1.0f;
                 fadeOutTime = 0.6f;
                 animTime = time - timeout;
-                if (animTime < 0)
+                if (_viewport != null && animTime < 0)
                 {
                     float alpha = Mathf.Saturate(-animTime / fadeOutTime);
-                    Render2D.DrawRectangle(new Rectangle(new Float2(4), Size - 8), style.SelectionBorder * alpha);
+                    Render2D.DrawRectangle(new Rectangle(new Float2(4, 4 + _toolStripHeight), new Float2(Size.X - 8, Size.Y - 8 - _toolStripHeight)), style.SelectionBorder * alpha);
                 }
 
                 // Add overlay during debugger breakpoint hang
                 if (Editor.Simulation.IsDuringBreakpointHang)
                 {
-                    var bounds = new Rectangle(Float2.Zero, Size);
+                    var bounds = new Rectangle(Float2.Zero, Size - _toolStripHeight);
                     Render2D.FillRectangle(bounds, new Color(0.0f, 0.0f, 0.0f, 0.2f));
                     Render2D.DrawText(Style.Current.FontLarge, "Debugger breakpoint hit...", bounds, Color.White, TextAlignment.Center, TextAlignment.Center);
                 }
