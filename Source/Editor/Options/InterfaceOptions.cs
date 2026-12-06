@@ -251,6 +251,27 @@ namespace FlaxEditor.Options
         public bool ShowSelectedCameraPreview { get; set; } = true;
 
         /// <summary>
+        /// Gets or sets a value indicating whether center mouse position on window focus in play mode. Helps when working with games that lock mouse cursor.
+        /// </summary>
+        [DefaultValue(false)]
+        [EditorDisplay("Interface", "Center Mouse On Game Window Focus"), EditorOrder(100), Tooltip("Determines whether center mouse position on window focus in play mode. Helps when working with games that lock mouse cursor.")]
+        public bool CenterMouseOnGameWinFocus { get; set; } = false;
+        
+        /// <summary>
+        /// Gets or sets a value indicating whether the toolbar for the Game Window options is shown.
+        /// </summary>
+        [DefaultValue(true)]
+        [EditorDisplay("Interface", "Show Game Window Options Toolbar"), EditorOrder(100), Tooltip("Determines whether the toolbar for the Game Window options is shown.")]
+        public bool ShowGameWindowOptionsToolbar { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the method window opening.
+        /// </summary>
+        [DefaultValue(DockStateProxy.Float)]
+        [EditorDisplay("Interface", "New Window Location"), EditorOrder(150), Tooltip("Define the opening method for new windows, open in a new tab by default.")]
+        public DockStateProxy NewWindowLocation { get; set; } = DockStateProxy.Float;
+
+        /// <summary>
         /// Gets or sets the editor icons scale. Editor restart required.
         /// </summary>
         [DefaultValue(1.0f), Limit(0.1f, 4.0f, 0.01f)]
