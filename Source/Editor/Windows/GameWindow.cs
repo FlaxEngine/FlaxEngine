@@ -773,7 +773,8 @@ namespace FlaxEditor.Windows
 
         private void ResizeViewport()
         {
-            _windowAspectRatio = _freeAspect ? 1 : Width / Height;
+            _windowAspectRatio = _freeAspect ? 1 : Width / Height - _toolStripHeight;
+
             var scaleWidth = _viewportAspectRatio / _windowAspectRatio;
             var scaleHeight = _windowAspectRatio / _viewportAspectRatio;
 
