@@ -139,6 +139,12 @@ namespace FlaxEngine.GUI
         }
 
         /// <summary>
+        /// Margin used to modify the area of the header panel that is used to determine if the header was clicked.
+        /// </summary>
+        [EditorOrder(31)]
+        public Margin HeaderClickMargin = Margin.Zero;
+
+        /// <summary>
         /// Gets or sets a value indicating whether enable drop down icon drawing.
         /// </summary>
         [EditorOrder(2)]
@@ -284,6 +290,11 @@ namespace FlaxEngine.GUI
         /// Gets the header rectangle.
         /// </summary>
         protected Rectangle HeaderRectangle => new Rectangle(0, 0, Width, HeaderHeight);
+
+        /// <summary>
+        /// Gets the rectangle that is used to determine if the header was clicked.
+        /// </summary>
+        protected Rectangle HeaderClickRectangle => Rectangle.Margin(HeaderRectangle, HeaderClickMargin);
 
         /// <inheritdoc />
         protected override bool ShowTooltip => base.ShowTooltip && _mouseOverHeader;
@@ -556,7 +567,7 @@ namespace FlaxEngine.GUI
             if (base.OnMouseDown(location, button))
                 return true;
 
-            _mouseOverHeader = HeaderRectangle.Contains(ref location);
+            _mouseOverHeader = HeaderClickRectangle.Contains(ref location);
             if (button == MouseButton.Left && _mouseOverHeader)
             {
                 _mouseButtonLeftDown = true;
@@ -575,7 +586,7 @@ namespace FlaxEngine.GUI
         public override void OnMouseMove(Float2 location)
         {
             var wasOverHeader = _mouseOverHeader;
-            _mouseOverHeader = HeaderRectangle.Contains(ref location);
+            _mouseOverHeader = HeaderClickRectangle.Contains(ref location);
 
             if (_quickExpandActive)
             {
@@ -598,6 +609,7 @@ namespace FlaxEngine.GUI
 
             if (button == MouseButton.Left && _quickExpandActive)
             {
+                // Use header rectangle to allow the user to slide over the entire visual area of the header.
                 _mouseOverHeader = HeaderRectangle.Contains(ref location);
                 UpdateDropDownIconMouseCapture(ref location);
                 _mouseButtonLeftDown = false;
@@ -606,7 +618,7 @@ namespace FlaxEngine.GUI
                 return true;
             }
 
-            _mouseOverHeader = HeaderRectangle.Contains(ref location);
+            _mouseOverHeader = HeaderClickRectangle.Contains(ref location);
             if (button == MouseButton.Left && _mouseButtonLeftDown)
             {
                 _mouseButtonLeftDown = false;
@@ -654,7 +666,7 @@ namespace FlaxEngine.GUI
                 return true;
             }
 
-            _mouseOverHeader = HeaderRectangle.Contains(ref location);
+            _mouseOverHeader = HeaderClickRectangle.Contains(ref location);
             if (button == MouseButton.Left && _mouseOverHeader)
             {
                 _mouseButtonLeftDown = true;

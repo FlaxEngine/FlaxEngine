@@ -55,6 +55,7 @@ namespace FlaxEditor.CustomEditors.Elements
             const float padding = 2.0f;
             var settingsButtonSize = Panel.HeaderHeight;
             Panel.HeaderTextMargin = Panel.HeaderTextMargin with { Right = settingsButtonSize + Utilities.Constants.UIMargin };
+            Panel.HeaderClickMargin = new Margin(0.0f, settingsButtonSize, 0.0f, 0.0f);
             return new Image
             {
                 TooltipText = tooltipText,
