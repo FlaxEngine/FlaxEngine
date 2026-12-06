@@ -44,7 +44,7 @@ public:
 #endif
 
     /// <summary>
-    /// Event called when network object is spawned
+    /// Event called when network object is spawned. Second argument is the parent object identifier (Guid) that can be used to map object across different clients.
     /// </summary>
     API_EVENT() static Delegate<ScriptingObject*, Guid> ObjectNetworkSpawn;
 
