@@ -40,7 +40,8 @@ public class curl : EngineDepsModule
             options.OutputFiles.Add(Path.Combine(depsRoot, "libcurl.a"));
             break;
         case TargetPlatform.Mac:
-            options.OutputFiles.Add(Path.Combine(depsRoot, "libcurl.a"));
+            //options.OutputFiles.Add(Path.Combine(depsRoot, "libcurl.a"));
+            options.LinkEnv.CustomArgs.Add("-lcurl"); // Use system lib
             options.OutputFiles.Add("Security.framework");
             break;
         default: throw new InvalidPlatformException(options.Platform.Target);

@@ -60,12 +60,12 @@ namespace Flax.Deps.Dependencies
                         TargetArchitecture.x64,
                         //TargetArchitecture.ARM64,
                     };
-                case TargetPlatform.Mac:
+                /*case TargetPlatform.Mac:
                     return new[]
                     {
                         TargetArchitecture.x64,
                         TargetArchitecture.ARM64,
-                    };
+                    };*/
                 default: return new TargetArchitecture[0];
                 }
             }
@@ -173,6 +173,7 @@ namespace Flax.Deps.Dependencies
                         // Build for Mac
                         var settings = new[]
                         {
+                            "--with-openssl",
                             "--with-secure-transport",
                             "--without-librtmp",
                             "--disable-ipv6",
