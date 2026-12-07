@@ -1355,7 +1355,7 @@ namespace FlaxEditor.Viewport
                     color = Color.Yellow;
                 var text = string.Format("FPS: {0}", fps);
                 var font = Style.Current.FontMedium;
-                Render2D.DrawText(font, text, new Rectangle(Float2.One, Size), Color.Black);
+                Render2D.DrawText(font, text, new Rectangle(new Float2(1.0f / Platform.DpiScale), Size), Color.Black);
                 Render2D.DrawText(font, text, new Rectangle(Float2.Zero, Size), color);
             }
         }
