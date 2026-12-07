@@ -10,6 +10,17 @@ namespace FlaxEditor.GUI.Input
     {
         private const float IconSize = 14.0f;
 
+        private sealed class ClearButton : Button
+        {
+            public override void DrawSelf()
+            {
+                if (IsMouseOver)
+                    Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), Style.Current.BackgroundHighlighted);
+
+                base.DrawSelf();
+            }
+        }
+
         /// <summary>
         /// A button that clears the search bar.
         /// </summary>
@@ -31,7 +42,8 @@ namespace FlaxEditor.GUI.Input
         {
             WatermarkText = "Search...";
 
-            ClearSearchButton = new Button
+            var style = Style.Current;
+            ClearSearchButton = new ClearButton
             {
                 Parent = this,
                 Size = new Float2(IconSize),
@@ -40,9 +52,9 @@ namespace FlaxEditor.GUI.Input
                 TooltipText = "Cancel search.",
                 BackgroundColor = TextColor,
                 BorderColor = Color.Transparent,
-                BackgroundColorHighlighted = Style.Current.ForegroundGrey,
+                BackgroundColorHighlighted = style.ForegroundGrey,
                 BorderColorHighlighted = Color.Transparent,
-                BackgroundColorSelected = Style.Current.ForegroundGrey,
+                BackgroundColorSelected = style.ForegroundGrey,
                 BorderColorSelected = Color.Transparent,
                 BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Generic_Cross),
                 Visible = false,
