@@ -1298,6 +1298,31 @@ namespace FlaxEditor.Utilities
             return c as ISceneEditingContext;
         }
 
+        internal static Image AddIcon(this Button button, SpriteHandle sprite, float size, bool centerAll = false)
+        {
+            return AddIcon(button, new SpriteBrush(sprite), size, centerAll);
+        }
+
+        internal static Image AddIcon(this Button button, IBrush brush, float size, bool centerAll = false)
+        {
+            var x = (button.Width - button.Font.GetFont().MeasureText(button.Text).X) * 0.5f - size;
+            if (centerAll)
+            {
+                // Offset both text and icon towards center point
+                x += size * 0.5f;
+                var m = button.Margin;
+                m.Left += size;
+                button.Margin = m;
+            }
+            return new Image
+            {
+                Brush = brush,
+                Parent = button,
+                AnchorPreset = AnchorPresets.MiddleCenter,
+                Bounds = new Rectangle(x, (button.Height - size) * 0.5f, size, size),
+            };
+        }
+
         internal static bool UseCustomWindowDecorations(bool isMainWindow = false)
         {
 #if PLATFORM_SDL

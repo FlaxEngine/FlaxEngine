@@ -607,6 +607,8 @@ namespace FlaxEditor.CustomEditors.Editors
 
             if (Input.GetKey(KeyboardKeys.Shift))
                 root.ExpandAll(true);
+            if (tags.Length == 0)
+                addTagDropPanel.Open();
 
             return menu;
         }

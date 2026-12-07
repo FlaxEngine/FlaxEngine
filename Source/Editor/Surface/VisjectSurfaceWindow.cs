@@ -12,6 +12,7 @@ using FlaxEditor.GUI;
 using FlaxEditor.GUI.Drag;
 using FlaxEditor.GUI.Tabs;
 using FlaxEditor.Scripting;
+using FlaxEditor.Utilities;
 using FlaxEditor.Viewport.Previews;
 using FlaxEditor.Windows.Assets;
 using FlaxEngine;
@@ -662,6 +663,7 @@ namespace FlaxEditor.Surface
             {
                 layout.Space(parameters.Count > 0 ? 10 : 4);
                 var newParam = layout.Button("Add parameter...");
+                newParam.Button.AddIcon(Editor.Instance.Icons.Generic_Add, 12);
                 newParam.Button.ButtonClicked += OnAddParameterButtonClicked;
                 layout.Space(10);
             }
