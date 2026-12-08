@@ -156,6 +156,7 @@ namespace FlaxEditor.Options
         public void Apply(EditorOptions options)
         {
             Options = options;
+            Editor.Log("Editor options changed!");
             OnOptionsChanged();
             Save();
         }
@@ -188,8 +189,6 @@ namespace FlaxEditor.Options
 
         private void OnOptionsChanged()
         {
-            Editor.Log("Editor options changed!");
-
             // Sync C++ backend options
             Editor.InternalOptions internalOptions;
             internalOptions.AutoReloadScriptsOnMainWindowFocus = (byte)(Options.General.AutoReloadScriptsOnMainWindowFocus ? 1 : 0);
@@ -202,6 +201,9 @@ namespace FlaxEditor.Options
             internalOptions.AutoRebuildNavMeshTimeoutMs = Options.General.AutoRebuildNavMeshTimeoutMs;
             Editor.Internal_SetOptions(ref internalOptions);
 
+            // Sync state
+            CustomEditors.GUI.PropertyNameLabel.Alignment = Options.Interface.PropertyLabelTextAlignment;
+            CustomEditors.GUI.PropertiesList.UseAutoSize = Options.Interface.AutoSizePropertiesPanelSplitter;
             EditorAssets.Cache.OnEditorOptionsChanged(Options);
 
             // Units formatting options

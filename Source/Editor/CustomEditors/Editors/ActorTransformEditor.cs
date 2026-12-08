@@ -105,8 +105,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 _linkButton = new Button
                 {
                     Parent = LinkedLabel,
-                    Width = 18,
-                    Height = 18,
+                    Size = new Float2(18),
                     AnchorPreset = AnchorPresets.MiddleLeft,
                 };
                 _linkButton.Clicked += ToggleLink;
@@ -114,8 +113,15 @@ namespace FlaxEditor.CustomEditors.Editors
                 SetLinkStyle();
                 if (LinkedLabel != null)
                 {
-                    var textSize = FlaxEngine.GUI.Style.Current.FontMedium.MeasureText(LinkedLabel.Text.Value);
-                    _linkButton.LocalX += textSize.X + 10;
+                    if (GUI.PropertyNameLabel.Alignment == TextAlignment.Near)
+                    {
+                        var textSize = LinkedLabel.Font.GetFont().MeasureText(LinkedLabel.Text.Value);
+                        _linkButton.LocalX += textSize.X + 10;
+                    }
+                    else
+                    {
+                        _linkButton.LocalX += 4;
+                    }
                     LinkedLabel.SetupContextMenu += (label, menu, editor) =>
                     {
                         menu.AddSeparator();
