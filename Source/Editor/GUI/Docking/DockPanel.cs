@@ -105,7 +105,7 @@ namespace FlaxEditor.GUI.Docking
         /// <summary>
         /// The default tabs header text right margin.
         /// </summary>
-        public const float DefaultRightTextMargin = 8;
+        public const float DefaultRightTextMargin = 4;
 
         /// <summary>
         /// The default tabs header buttons size.
@@ -317,6 +317,7 @@ namespace FlaxEditor.GUI.Docking
             {
                 _selectedTab.Focus();
             }
+            _tabsProxy.ScrollTabsTo(_selectedTab);
         }
 
         /// <summary>
@@ -650,6 +651,7 @@ namespace FlaxEditor.GUI.Docking
             // Undock
             _tabs.RemoveAt(index);
             window.ParentDockPanel = null;
+            window._animatedTabPosition = -1;
 
             // Check if has no more tabs
             if (_tabs.Count == 0)
@@ -671,6 +673,7 @@ namespace FlaxEditor.GUI.Docking
         protected virtual void AddTab(DockWindow window, bool autoSelect = true)
         {
             _tabs.Add(window);
+            window._animatedTabPosition = -1;
             window.ParentDockPanel = this;
             if (autoSelect)
                 SelectTab(window);

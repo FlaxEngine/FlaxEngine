@@ -98,7 +98,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 update.Clicked += RebuildLayout;
 
                 // New locale add button
-                var addLocale = group.Button("Add Locale...").Button;
+                var addLocale = group.Button("Add locale...").Button;
                 group.Space(0);
                 addLocale.TooltipText = "Shows a locale picker and creates new localization for it with not translated string tables";
                 addLocale.Height = 16.0f;

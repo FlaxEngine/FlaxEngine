@@ -17,6 +17,7 @@ namespace FlaxEditor.GUI.Docking
     {
         private string _title;
         private Float2 _titleSize;
+        internal float _animatedTabPosition = -1;
 
         /// <summary>
         /// The master panel.
@@ -380,8 +381,7 @@ namespace FlaxEditor.GUI.Docking
         {
             // Defocus itself
             if (ContainsFocus)
-                Focus();
-            Defocus();
+                Focus(null);
 
             // Call undock
             if (_dockedTo != null)
