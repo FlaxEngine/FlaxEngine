@@ -1,14 +1,15 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System.IO;
-using System.Xml;
 using FlaxEditor.Content;
 using FlaxEditor.Content.Import;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.CustomEditors.Editors;
+using FlaxEditor.GUI;
 using FlaxEditor.Viewport.Previews;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System.IO;
+using System.Xml;
 
 namespace FlaxEditor.Windows.Assets
 {
@@ -114,7 +115,7 @@ namespace FlaxEditor.Windows.Assets
             }
         }
 
-        private readonly SplitPanel _split;
+        private readonly EditorSplitPanel _split;
         private readonly CubeTexturePreview _preview;
         private readonly CustomEditorPresenter _propertiesEditor;
 
@@ -126,7 +127,7 @@ namespace FlaxEditor.Windows.Assets
         : base(editor, item)
         {
             // Split Panel
-            _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _split = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),

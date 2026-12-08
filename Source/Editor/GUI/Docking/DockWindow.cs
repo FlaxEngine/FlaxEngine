@@ -452,7 +452,7 @@ namespace FlaxEditor.GUI.Docking
         /// <param name="writer">The Xml writer.</param>
         /// <param name="name">The Xml attribute name to use for value.</param>
         /// <param name="splitter">The splitter panel.</param>
-        protected void LayoutSerializeSplitter(XmlWriter writer, string name, SplitPanel splitter)
+        protected void LayoutSerializeSplitter(XmlWriter writer, string name, EditorSplitPanel splitter)
         {
             writer.WriteAttributeString(name, splitter.SplitterValue.ToString(CultureInfo.InvariantCulture));
         }
@@ -463,7 +463,7 @@ namespace FlaxEditor.GUI.Docking
         /// <param name="node">The Xml document node.</param>
         /// <param name="name">The Xml attribute name to use for value.</param>
         /// <param name="splitter">The splitter panel.</param>
-        protected void LayoutDeserializeSplitter(XmlElement node, string name, SplitPanel splitter)
+        protected void LayoutDeserializeSplitter(XmlElement node, string name, EditorSplitPanel splitter)
         {
             if (float.TryParse(node.GetAttribute(name), CultureInfo.InvariantCulture, out float value) && value > 0.01f && value < 0.99f)
                 splitter.SplitterValue = value;

@@ -228,7 +228,7 @@ namespace FlaxEditor.Windows.Assets
                 Presenter.Select(Proxy);
             }
         }
-        private readonly SplitPanel _split;
+        private readonly EditorSplitPanel _split;
         private readonly ToolStripButton _saveButton;
         private bool _isWaitingForLoad;
 
@@ -254,7 +254,7 @@ namespace FlaxEditor.Windows.Assets
             var inputOptions = Editor.Options.Options.Input;
 
             // Split Panel
-            _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _split = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),

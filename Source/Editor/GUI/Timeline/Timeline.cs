@@ -202,7 +202,7 @@ namespace FlaxEditor.GUI.Timeline
         /// </summary>
         protected readonly List<Track> _tracks = new List<Track>();
 
-        private SplitPanel _splitter;
+        private EditorSplitPanel _splitter;
         private TimeIntervalsHeader _timeIntervalsHeader;
         private ContainerControl _backgroundScroll;
         private Background _background;
@@ -443,7 +443,7 @@ namespace FlaxEditor.GUI.Timeline
         /// <summary>
         /// Gets the splitter.
         /// </summary>
-        public SplitPanel Splitter => _splitter;
+        public EditorSplitPanel Splitter => _splitter;
 
         /// <summary>
         /// The track archetypes.
@@ -625,7 +625,7 @@ namespace FlaxEditor.GUI.Timeline
         {
             Undo = undo;
             AutoFocus = false;
-            _splitter = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
+            _splitter = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
             {
                 SplitterValue = 0.4f,
                 AnchorPreset = AnchorPresets.StretchAll,

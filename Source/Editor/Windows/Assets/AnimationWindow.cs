@@ -112,7 +112,7 @@ namespace FlaxEditor.Windows.Assets
                     if (Window._panel2 == null)
                     {
                         // Properties panel
-                        Window._panel2 = new SplitPanel(Orientation.Vertical, ScrollBars.None, ScrollBars.Vertical)
+                        Window._panel2 = new EditorSplitPanel(Orientation.Vertical, ScrollBars.None, ScrollBars.Vertical)
                         {
                             AnchorPreset = AnchorPresets.StretchAll,
                             Offsets = Margin.Zero,
@@ -243,8 +243,8 @@ namespace FlaxEditor.Windows.Assets
 
         private CustomEditorPresenter _propertiesPresenter;
         private PropertiesProxy _properties;
-        private SplitPanel _panel1;
-        private SplitPanel _panel2;
+        private EditorSplitPanel _panel1;
+        private EditorSplitPanel _panel2;
         private Preview _preview;
         private AnimationTimeline _timeline;
         private Undo _undo;
@@ -279,7 +279,7 @@ namespace FlaxEditor.Windows.Assets
             _undo.ActionDone += OnUndoRedo;
 
             // Main panel
-            _panel1 = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _panel1 = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 SplitterValue = 0.8f,

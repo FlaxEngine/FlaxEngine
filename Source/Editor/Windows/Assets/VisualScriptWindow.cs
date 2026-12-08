@@ -536,7 +536,7 @@ namespace FlaxEditor.Windows.Assets
         }
 
         private readonly PropertiesProxy _properties;
-        private readonly SplitPanel _split;
+        private readonly EditorSplitPanel _split;
         private CustomEditorPresenter _propertiesEditor;
         private VisualScriptSurface _surface;
         private FlaxObjectRefPickerControl _debugObjectPicker;
@@ -581,7 +581,7 @@ namespace FlaxEditor.Windows.Assets
             _undo.ActionDone += OnUndoRedo;
 
             // Split Panel
-            _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
+            _split = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),

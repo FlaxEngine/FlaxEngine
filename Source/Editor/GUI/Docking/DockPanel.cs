@@ -66,7 +66,7 @@ namespace FlaxEditor.GUI.Docking
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
     public class DockPanel : ContainerControl
     {
-        private sealed class DockSplitPanel : SplitPanel
+        private sealed class DockSplitPanel : EditorSplitPanel
         {
             public DockSplitPanel(Orientation orientation)
             : base(orientation, ScrollBars.None, ScrollBars.None)
@@ -381,7 +381,7 @@ namespace FlaxEditor.GUI.Docking
 
             if (HasParent)
             {
-                if (Parent.Parent is SplitPanel splitter)
+                if (Parent.Parent is EditorSplitPanel splitter)
                 {
                     splitterValue = splitter.SplitterValue;
                     if (Parent == splitter.Panel1)
@@ -494,7 +494,7 @@ namespace FlaxEditor.GUI.Docking
             // Check if dock panel is linked to the split panel
             if (HasParent)
             {
-                if (Parent.Parent is SplitPanel splitter)
+                if (Parent.Parent is EditorSplitPanel splitter)
                 {
                     // Check if there is another nested dock panel inside this dock panel and extract it here
                     var childPanels = _childPanels.ToArray();
@@ -567,7 +567,7 @@ namespace FlaxEditor.GUI.Docking
         {
             if (removedPanelParent == null)
                 return false;
-            if (!(removedPanelParent.Parent is SplitPanel tabsSplitter))
+            if (!(removedPanelParent.Parent is EditorSplitPanel tabsSplitter))
                 return false;
 
             var splitterParent = tabsSplitter.Parent;

@@ -915,12 +915,12 @@ namespace FlaxEditor.Surface
         /// <summary>
         /// The primary split panel.
         /// </summary>
-        protected readonly SplitPanel _split1;
+        protected readonly EditorSplitPanel _split1;
 
         /// <summary>
         /// The secondary split panel.
         /// </summary>
-        protected readonly SplitPanel _split2;
+        protected readonly EditorSplitPanel _split2;
 
         /// <summary>
         /// The asset preview.
@@ -1015,7 +1015,7 @@ namespace FlaxEditor.Surface
             _undo.ActionDone += OnUndoRedo;
 
             // Split Panel 1
-            _split1 = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
+            _split1 = new EditorSplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),
@@ -1024,7 +1024,7 @@ namespace FlaxEditor.Surface
             };
 
             // Split Panel 2
-            _split2 = new SplitPanel(Orientation.Vertical, ScrollBars.None, ScrollBars.Vertical)
+            _split2 = new EditorSplitPanel(Orientation.Vertical, ScrollBars.None, ScrollBars.Vertical)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
