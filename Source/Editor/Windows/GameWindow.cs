@@ -140,7 +140,6 @@ namespace FlaxEditor.Windows
         private CursorLockMode _cursorLockMode = CursorLockMode.None;
 
         private float _toolStripHeight = 24;
-
         private ToolStripButton _focusSettingsButton;
         private ToolStripButton _viewportSettingsButton;
         private ToolStripButton _toggleGuiButton;
@@ -931,7 +930,7 @@ namespace FlaxEditor.Windows
                     Render2D.DrawText(style.FontSmall, text, rect, style.Foreground * alpha, TextAlignment.Near, TextAlignment.Far);
                 }
 
-                // TODO: FIx box
+                // TODO: Fix box
                 timeout = 1.0f;
                 fadeOutTime = 0.6f;
                 animTime = time - timeout;
@@ -944,7 +943,7 @@ namespace FlaxEditor.Windows
                 // Add overlay during debugger breakpoint hang
                 if (Editor.Simulation.IsDuringBreakpointHang)
                 {
-                    var bounds = new Rectangle(Float2.Zero, Size - _toolStripHeight);
+                    var bounds = new Rectangle(Float2.Zero, new Float2(Width, Height - _toolStripHeight));
                     Render2D.FillRectangle(bounds, new Color(0.0f, 0.0f, 0.0f, 0.2f));
                     Render2D.DrawText(Style.Current.FontLarge, "Debugger breakpoint hit...", bounds, Color.White, TextAlignment.Center, TextAlignment.Center);
                 }
