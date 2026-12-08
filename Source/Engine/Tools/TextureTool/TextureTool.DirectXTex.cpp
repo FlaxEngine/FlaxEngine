@@ -15,6 +15,9 @@
 #if USE_EDITOR
 #include "Engine/Platform/MessageBox.h"
 #include "Engine/Graphics/GPUDevice.h"
+#if PLATFORM_WINDOWS
+#include "Engine/Scripting/Timer.h"
+#endif
 #endif
 #include "Engine/Utilities/AnsiPathTempFile.h"
 #include "Engine/Threading/Threading.h"
@@ -89,13 +92,22 @@ namespace
 #if USE_EDITOR && PLATFORM_WINDOWS
     // DirectXTex compresses BC6H and BC7 on the GPU with a D3D11 device only. When the editor renders with another API,
     // a D3D11 device of its own does that work (created on first use; one immediate context, so one compression at a time).
-    // The device is released after CompressDeviceIdleTime seconds without a compression, and at exit.
     CriticalSection CompressDeviceLocker;
     ID3D11Device* CompressDevice = nullptr;
     PFN_D3D11_CREATE_DEVICE CompressCreateDevice = nullptr;
     bool CompressDeviceFailed = false;
-    double CompressDeviceLastUse = 0.0;
+    Timer CompressDeviceTimer;
     constexpr double CompressDeviceIdleTime = 10.0;
+
+    void OnCompressDeviceTimer()
+    {
+        ScopeLock lock(CompressDeviceLocker);
+        if (CompressDevice)
+        {
+            CompressDevice->Release();
+            CompressDevice = nullptr;
+        }
+    }
 
     ID3D11Device* GetCompressDevice()
     {
@@ -114,44 +126,16 @@ namespace
                 LOG(Warning, "Cannot create a D3D11 device for the GPU texture compression. The CPU compresses BC6H and BC7.");
             }
         }
-        return CompressDevice;
-    }
 
-    void ReleaseCompressDevice()
-    {
         if (CompressDevice)
         {
-            CompressDevice->Release();
-            CompressDevice = nullptr;
+            // Auto-release device after a specific idle time (to not keep it alive for too long)
+            Timer::Destroy(CompressDeviceTimer);
+            CompressDeviceTimer = Timer::Create(&OnCompressDeviceTimer, CompressDeviceIdleTime);
         }
+
+        return CompressDevice;
     }
-
-    class TextureToolCompressDeviceService : public EngineService
-    {
-    public:
-        TextureToolCompressDeviceService()
-            : EngineService(TEXT("Texture Tool Compress Device"))
-        {
-        }
-
-        void Update() override
-        {
-            // TryLock: a compression in progress holds the lock, and the main thread does not wait for it
-            if (!CompressDeviceLocker.TryLock())
-                return;
-            if (CompressDevice && Platform::GetTimeSeconds() - CompressDeviceLastUse > CompressDeviceIdleTime)
-                ReleaseCompressDevice();
-            CompressDeviceLocker.Unlock();
-        }
-
-        void Dispose() override
-        {
-            ScopeLock lock(CompressDeviceLocker);
-            ReleaseCompressDevice();
-        }
-    };
-
-    TextureToolCompressDeviceService TextureToolCompressDeviceServiceInstance;
 #endif
 
     HRESULT Compress(const DirectX::Image* srcImages, size_t nimages, const DirectX::TexMetadata& metadata, DXGI_FORMAT format, DirectX::TEX_COMPRESS_FLAGS compress, float threshold, DirectX::ScratchImage& cImages)
@@ -238,7 +222,6 @@ namespace
             if (device)
             {
                 const HRESULT result = DirectX::Compress(device, srcImages, nimages, metadata, format, compress, 1.0f, cImages);
-                CompressDeviceLastUse = Platform::GetTimeSeconds();
                 return result;
             }
         }
