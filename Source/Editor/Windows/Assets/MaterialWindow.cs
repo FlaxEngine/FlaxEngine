@@ -267,7 +267,7 @@ namespace FlaxEditor.Windows.Assets
             };
 
             // Toolstrip
-            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _saveButton, out _undoButton, out _redoButton);
+            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _undoButton, out _redoButton);
             _toolstrip.AddButton(editor.Icons.Generic_Code, ShowSourceCode).LinkTooltip("Show generated shader source code");
             _toolstrip.AddSeparator();
             _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/materials/index.html")).LinkTooltip("See documentation to learn more");

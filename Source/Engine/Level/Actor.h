@@ -367,7 +367,7 @@ public:
 
 public:
     /// <summary>
-    /// Gets value indicating if actor is active in the scene.
+    /// Gets value indicating if actor is active in the scene (visible and enabled, applies to all attached scripts and child actors).
     /// </summary>
     API_PROPERTY(Attributes="EditorDisplay(\"General\"), DefaultValue(true), EditorOrder(-70)")
     FORCE_INLINE bool GetIsActive() const
@@ -376,7 +376,7 @@ public:
     }
 
     /// <summary>
-    /// Sets value indicating if actor is active in the scene.
+    /// Sets value indicating if actor is active in the scene (visible and enabled, applies to all attached scripts and child actors).
     /// </summary>
     /// <param name="value">The value to set.</param>
     API_PROPERTY() virtual void SetIsActive(bool value);

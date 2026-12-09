@@ -80,15 +80,20 @@ namespace FlaxEditor.CustomEditors.GUI
         public event SetupContextMenuDelegate SetupContextMenu;
 
         /// <summary>
+        /// Default horizontal alignment of the proeprty labels in Editor.
+        /// </summary>
+        public static TextAlignment Alignment = TextAlignment.Near;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="PropertyNameLabel"/> class.
         /// </summary>
         /// <param name="name">The name.</param>
         public PropertyNameLabel(string name)
         {
             Text = name;
-            HorizontalAlignment = TextAlignment.Near;
+            HorizontalAlignment = Alignment;
             VerticalAlignment = TextAlignment.Center;
-            Margin = new Margin(4, 0, 0, 0);
+            Margin = new Margin(4, 4, 0, 0);
             ClipText = true;
 
             HighlightStripColor = Color.Transparent;

@@ -186,7 +186,6 @@ namespace FlaxEditor.Windows.Assets
         private readonly AnimatedModelPreview _preview;
         private readonly CustomEditorPresenter _propertiesPresenter;
         private readonly PropertiesProxy _properties;
-        private readonly ToolStripButton _saveButton;
 
         /// <inheritdoc />
         public SkeletonMaskWindow(Editor editor, AssetItem item)
@@ -195,7 +194,6 @@ namespace FlaxEditor.Windows.Assets
             var inputOptions = Editor.Options.Options.Input;
 
             // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
             _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/animation/skeleton-mask.html")).LinkTooltip("See documentation to learn more");
 
@@ -260,14 +258,6 @@ namespace FlaxEditor.Windows.Assets
 
             ClearEditedFlag();
             _item.RefreshThumbnail();
-        }
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
         }
 
         /// <inheritdoc />

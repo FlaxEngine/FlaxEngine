@@ -20,8 +20,8 @@ namespace FlaxEditor.GUI.Docking
         private DockPanel _toDock;
         private Window _dragSourceWindow;
 
-        private Rectangle _rLeft, _rRight, _rBottom, _rUpper, _rCenter;
-        private Control _dockHintDown, _dockHintUp, _dockHintLeft, _dockHintRight, _dockHintCenter;
+        private Rectangle _rLeft, _rRight, _rBottom, _rUpper, _rCenter, _rTabs;
+        private Control _dockHintDown, _dockHintUp, _dockHintLeft, _dockHintRight, _dockHintCenter, _dockHintTabs;
 
         /// <summary>
         /// The hint control size.
@@ -255,6 +255,7 @@ namespace FlaxEditor.GUI.Docking
             _dockHintLeft = AddHintControl(new Float2(0, 0.5f));
             _dockHintRight = AddHintControl(new Float2(1, 0.5f));
             _dockHintCenter = AddHintControl(new Float2(0.5f, 0.5f));
+            _dockHintTabs = AddHintControl(new Float2(0, 0));
 
             Control AddHintControl(Float2 pivot)
             {
@@ -276,12 +277,21 @@ namespace FlaxEditor.GUI.Docking
             if (window != null && window != _dragSourceWindow)
                 window.MouseUp -= OnMouseUp;
 
-            _dockHintDown?.Parent.RemoveChild(_dockHintDown);
-            _dockHintUp?.Parent.RemoveChild(_dockHintUp);
-            _dockHintLeft?.Parent.RemoveChild(_dockHintLeft);
-            _dockHintRight?.Parent.RemoveChild(_dockHintRight);
-            _dockHintCenter?.Parent.RemoveChild(_dockHintCenter);
-            _dockHintDown = _dockHintUp = _dockHintLeft = _dockHintRight = _dockHintCenter = null;
+            RemoveHintControl(ref _dockHintDown);
+            RemoveHintControl(ref _dockHintUp);
+            RemoveHintControl(ref _dockHintLeft);
+            RemoveHintControl(ref _dockHintRight);
+            RemoveHintControl(ref _dockHintCenter);
+            RemoveHintControl(ref _dockHintTabs);
+
+            void RemoveHintControl(ref Control hintControl)
+            {
+                if (hintControl != null)
+                {
+                    hintControl.Parent.RemoveChild(hintControl);
+                    hintControl = null;
+                }
+            }
         }
 
         private void UpdateRects(Float2 mousePos)
@@ -345,6 +355,7 @@ namespace FlaxEditor.GUI.Docking
             bool showProxyHints = _toDock != null;
             bool showBorderHints = showProxyHints;
             bool showCenterHint = showProxyHints;
+            bool showTabsHint = showProxyHints;
             Control hoveredHintControl = null;
             Float2 hoveredLocationOffset = Float2.Zero;
             Float2 hoveredSizeOverride = Float2.Zero;
@@ -359,6 +370,10 @@ namespace FlaxEditor.GUI.Docking
                 // Disable docking windows with one or more dock panels inside
                 if (_toMove.ChildPanelsCount > 0)
                     showBorderHints = false;
+
+                // Disable docking into tabs if tabs are unused
+                if (_toDock.TabsProxy.IsSingleFloatingWindow)
+                    showTabsHint = false;
 
                 // Get dock area
                 _rectDock = _toDock.DockAreaBounds;
@@ -380,6 +395,7 @@ namespace FlaxEditor.GUI.Docking
                 _rLeft = new Rectangle(borderMargin, centerY - hintWindowsSize2, hintWindowsSize, hintWindowsSize) + offset;
                 _rRight = new Rectangle(size.X - hintWindowsSize - borderMargin, centerY - hintWindowsSize2, hintWindowsSize, hintWindowsSize) + offset;
                 _rCenter = new Rectangle(centerX - hintWindowsSize2, centerY - hintWindowsSize2, hintWindowsSize, hintWindowsSize) + offset;
+                _rTabs = new Rectangle(offset + Float2.One, size.X - 2, DockPanelProxy.DefaultHeight - 2);
 
                 // Hit test, and calculate the approximation for filled area when hovered over the hint
                 var toSet = DockState.Float;
@@ -415,11 +431,20 @@ namespace FlaxEditor.GUI.Docking
                         hoveredLocationOffset.X += borderMargin - hoveredMargin;
                     }
                 }
-                if (showCenterHint && _rCenter.Contains(ref hintTestPoint))
+                if (toSet == DockState.Float)
                 {
-                    toSet = DockState.DockFill;
-                    hoveredHintControl = _dockHintCenter;
-                    hoveredSizeOverride = new Float2(size.X, size.Y);
+                    if (showCenterHint && _rCenter.Contains(ref hintTestPoint))
+                    {
+                        toSet = DockState.DockFill;
+                        hoveredHintControl = _dockHintCenter;
+                        hoveredSizeOverride = new Float2(size.X, size.Y);
+                    }
+                    else if (showTabsHint && _rTabs.Contains(ref hintTestPoint))
+                    {
+                        toSet = DockState.DockFill;
+                        hoveredHintControl = _dockHintTabs;
+                        hoveredSizeOverride = _rTabs.Size;
+                    }
                 }
 
                 _toSet = toSet;
@@ -458,6 +483,11 @@ namespace FlaxEditor.GUI.Docking
                     _dockHintCenter.Size = new Float2(HintControlSize);
                     _dockHintCenter.BackgroundColor = mainColor.AlphaMultiplied(0.6f);
                 }
+                if (hoveredHintControl != _dockHintTabs)
+                {
+                    _dockHintTabs.Size = Float2.Zero;
+                    _dockHintTabs.BackgroundColor = mainColor.AlphaMultiplied(0.6f);
+                }
 
                 if (_toSet != DockState.Float)
                 {
@@ -484,12 +514,15 @@ namespace FlaxEditor.GUI.Docking
                     _dockHintUp.Location = _rUpper.Location;
                 if (hoveredHintControl != _dockHintCenter)
                     _dockHintCenter.Location = _rCenter.Location;
+                if (hoveredHintControl != _dockHintTabs)
+                    _dockHintTabs.Location = _rTabs.Location;
                 
                 _dockHintDown.Visible = showProxyHints & showBorderHints;
                 _dockHintLeft.Visible = showProxyHints & showBorderHints;
                 _dockHintRight.Visible = showProxyHints & showBorderHints;
                 _dockHintUp.Visible = showProxyHints & showBorderHints;
                 _dockHintCenter.Visible = showProxyHints & showCenterHint;
+                _dockHintTabs.Visible = showProxyHints & showTabsHint;
             }
         }
 

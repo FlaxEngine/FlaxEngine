@@ -11,6 +11,7 @@ using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.GUI.Drag;
 using FlaxEditor.Scripting;
+using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Utilities;
@@ -67,9 +68,10 @@ namespace FlaxEditor.CustomEditors.Dedicated
             // Add script button
             var buttonText = "Add script";
             var textSize = Style.Current.FontMedium.MeasureText(buttonText);
-            var margin = Utilities.Constants.UIMargin;
-            float addScriptButtonWidth = (textSize.X < 60.0f) ? 60.0f : textSize.X + margin * 2;
-            var buttonHeight = (textSize.Y < 18) ? TextBox.DefaultHeight : textSize.Y;
+            var margin = Constants.UIMargin;
+            var iconSize = 12.0f;
+            var addScriptButtonWidth = Mathf.Max(180.0f, textSize.X + margin * 4 + iconSize);
+            var buttonHeight = Mathf.Max(textSize.Y + margin * 2, TextBox.DefaultHeight);
             _addScriptsButton = new Button
             {
                 TooltipText = "Add new script to the actor.",
@@ -78,6 +80,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 Parent = this,
                 Bounds = new Rectangle((Width - addScriptButtonWidth) / 2, 1, addScriptButtonWidth, buttonHeight),
             };
+            _addScriptsButton.AddIcon(Editor.Instance.Icons.Generic_Add, iconSize);
             _addScriptsButton.ButtonClicked += OnAddScriptButtonClicked;
         }
 
@@ -94,7 +97,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             }
 
             // Show context menu with list of scripts to add
-            var cm = new ItemsListContextMenu(180);
+            var cm = new ItemsListContextMenu(_addScriptsButton.Width);
             for (int i = 0; i < scripts.Count; i++)
             {
                 var script = scripts[i];
@@ -875,7 +878,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                     Parent = group.Panel,
                     Size = new Float2(headerHeight),
                     Bounds = new Rectangle(headerHeight, 0, headerHeight, headerHeight),
-                    BoxSize = headerHeight - 4.0f,
+                    BoxSize = headerHeight - 2.0f,
                     Tag = script,
                 };
                 scriptToggle.StateChanged += OnScriptToggleCheckChanged;
@@ -889,7 +892,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                     IsScrollable = false,
                     Color = style.ForegroundGrey,
                     Parent = group.Panel,
-                    Bounds = new Rectangle(scriptToggle.Right, 0.5f, headerHeight, headerHeight),
+                    Bounds = new Rectangle(scriptToggle.Right - 2.0f, 0.5f, headerHeight, headerHeight),
                     Margin = new Margin(1),
                     Brush = new SpriteBrush(editor.Icons.Generic_DragBar),
                     Tag = script,
@@ -906,7 +909,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 var settingsButton = group.AddSettingsButton();
                 settingsButton.Tag = script;
                 settingsButton.Clicked += OnSettingsButtonClicked;
-                totalHeaderButtonsOffset += settingsButton.Width + FlaxEditor.Utilities.Constants.UIMargin;
+                totalHeaderButtonsOffset += settingsButton.Width + Constants.UIMargin;
 
                 // Add script obsolete icon to the group
                 if (scriptType.HasAttribute(typeof(ObsoleteAttribute), false))
@@ -926,7 +929,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 if (isPrefabActor && script.PrefabID == Guid.Empty)
                 {
                     var prefabInstanceButton = group.AddHeaderButton("Script only exists in this prefab instance.", totalHeaderButtonsOffset, editor.Icons.Generic_Add);
-                    prefabInstanceButton.Color = Color.FromRGB(Utilities.Constants.ColorPrefab);
+                    prefabInstanceButton.Color = Color.FromRGB(Constants.ColorPrefab);
                     prefabInstanceButton.MouseOverColor = prefabInstanceButton.Color * 0.9f;
                     totalHeaderButtonsOffset += prefabInstanceButton.Width;
                 }
@@ -1070,7 +1073,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             if (Values.Count == 1)
             {
                 var scripts = ((Actor)ParentEditor.Values[0]).Scripts;
-                if (!Utils.ArraysEqual(scripts, _scripts))
+                if (!FlaxEngine.Utils.ArraysEqual(scripts, _scripts))
                 {
                     ParentEditor.RebuildLayout();
                     return;

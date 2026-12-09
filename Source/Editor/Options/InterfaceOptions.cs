@@ -272,6 +272,13 @@ namespace FlaxEditor.Options
         public ValueFormattingType ValueFormatting { get; set; }
 
         /// <summary>
+        /// Gets or sets the property labels alignment.
+        /// </summary>
+        [DefaultValue(TextAlignment.Near)]
+        [EditorDisplay("Interface"), EditorOrder(305)]
+        public TextAlignment PropertyLabelTextAlignment { get; set; } = TextAlignment.Near;
+
+        /// <summary>
         /// Gets or sets the option to put a space between numbers and units for unit formatting.
         /// </summary>
         [DefaultValue(false)]

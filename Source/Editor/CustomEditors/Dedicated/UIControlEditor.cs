@@ -1,16 +1,18 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System;
-using System.Linq;
-using System.Reflection;
 using FlaxEditor.CustomEditors.Editors;
 using FlaxEditor.CustomEditors.Elements;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.GUI.Input;
+using FlaxEditor.Options;
 using FlaxEditor.Scripting;
+using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System;
+using System.Linq;
+using System.Reflection;
 
 namespace FlaxEditor.CustomEditors.Dedicated
 {
@@ -420,15 +422,17 @@ namespace FlaxEditor.CustomEditors.Dedicated
             var space = layout.Space(20);
             var buttonText = "Set Type";
             var textSize = FlaxEngine.GUI.Style.Current.FontMedium.MeasureText(buttonText);
-            float setTypeButtonWidth = (textSize.X < 60.0f) ? 60.0f : textSize.X + 4;
+            var iconSize = 12.0f;
+            var buttonWidth = Mathf.Max(80.0f, textSize.X + 6 + iconSize);
             var setTypeButton = new Button
             {
                 TooltipText = "Sets the control to the given type",
                 AnchorPreset = AnchorPresets.MiddleCenter,
                 Text = buttonText,
                 Parent = space.Spacer,
-                Bounds = new Rectangle((space.Spacer.Width - setTypeButtonWidth) / 2, 1, setTypeButtonWidth, 18),
+                Bounds = new Rectangle((space.Spacer.Width - buttonWidth) / 2, 1, buttonWidth, 18),
             };
+            setTypeButton.AddIcon(Editor.Instance.Icons.Generic_Write, iconSize, true);
             setTypeButton.ButtonClicked += OnSetTypeButtonClicked;
 
             // Don't show editor if any control is invalid
@@ -443,7 +447,8 @@ namespace FlaxEditor.CustomEditors.Dedicated
             if (!Values.HasDifferentTypes)
             {
                 var label = layout.AddPropertyItem("Type", "The type of the created control.");
-                label.Label(Values[0].GetType().FullName);
+                var type = Values[0].GetType();
+                label.Label(type.Name).Label.TooltipText = Editor.Instance.CodeDocs.GetTooltip(type);
             }
             _valueTypes = Values.ValuesTypes;
 
@@ -718,7 +723,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             // Automatic layout rebuild if control type gets changed
             if (_valueTypes != null && 
                 !Values.HasNull && 
-                !Utils.ArraysEqual(_valueTypes, Values.ValuesTypes))
+                !FlaxEngine.Utils.ArraysEqual(_valueTypes, Values.ValuesTypes))
             {
                 RebuildLayout();
                 return;

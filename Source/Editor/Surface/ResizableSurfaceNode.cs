@@ -179,7 +179,7 @@ namespace FlaxEditor.Surface
 
                     if (IsMouseOverResizeBorder)
                         Cursor = CursorType;
-                    else
+                    else if (Parent.GetChildAtRecursive(PointToParent(location)) == this)
                         Cursor = CursorType.Default;
                 }
 

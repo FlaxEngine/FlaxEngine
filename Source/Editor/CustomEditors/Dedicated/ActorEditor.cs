@@ -8,7 +8,6 @@ using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.GUI.Tree;
 using FlaxEditor.Scripting;
-using FlaxEditor.Windows.Assets;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Json;
@@ -108,15 +107,19 @@ namespace FlaxEditor.CustomEditors.Dedicated
 
             base.Initialize(layout);
 
-            // Add custom settings button to General group
+            // Customize 'General' actor properties tab
             for (int i = 0; i < layout.Children.Count; i++)
             {
                 if (layout.Children[i] is GroupElement group && group.Panel.HeaderText == "General")
                 {
+                    // Inject tooltip
                     if (actor != null)
                         group.Panel.TooltipText = Surface.SurfaceUtils.GetVisualScriptTypeDescription(TypeUtils.GetObjectType(actor));
+
+                    // Add settings button
                     var settingsButton = group.AddSettingsButton();
                     settingsButton.Clicked += OnSettingsButtonClicked;
+
                     break;
                 }
             }

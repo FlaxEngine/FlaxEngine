@@ -33,7 +33,6 @@ namespace FlaxEditor.Windows.Assets
         private SearchBox _propertiesSearchBox;
         private Panel _propertiesScrollingPanel;
 
-        private readonly ToolStripButton _saveButton;
         private readonly ToolStripButton _toolStripUndo;
         private readonly ToolStripButton _toolStripRedo;
         private readonly ToolStripButton _toolStripTranslate;
@@ -188,7 +187,6 @@ namespace FlaxEditor.Windows.Assets
 
             // Toolstrip
             var icons = Editor.Icons;
-            _saveButton = _toolstrip.AddButton(icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
             _toolStripUndo = _toolstrip.AddButton(icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
             _toolStripRedo = _toolstrip.AddButton(icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
@@ -409,7 +407,6 @@ namespace FlaxEditor.Windows.Assets
             var undoRedo = _undo;
             var gizmo = _viewport.TransformGizmo;
 
-            _saveButton.Enabled = IsEdited;
             _toolStripUndo.Enabled = undoRedo.CanUndo;
             _toolStripRedo.Enabled = undoRedo.CanRedo;
             //
