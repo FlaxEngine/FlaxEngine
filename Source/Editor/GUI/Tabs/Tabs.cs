@@ -83,7 +83,8 @@ namespace FlaxEditor.GUI.Tabs
                 var style = Style.Current;
                 var enabled = EnabledInHierarchy && Tab.EnabledInHierarchy;
                 var tabRect = new Rectangle(Float2.Zero, Size);
-                var textOffset = Tabs._orientation == Orientation.Horizontal ? 0 : 8;
+                var margin = Utilities.Constants.UIMargin;
+                var textOffset = Tabs._orientation == Orientation.Horizontal ? 0 : margin * 2;
 
                 // Draw bar
                 if (IsMouseOver)
@@ -101,16 +102,35 @@ namespace FlaxEditor.GUI.Tabs
                     Render2D.FillRectangle(leftEdgeRect, color);
                 }
 
+                var iconRect = tabRect.MakeExpanded(margin * -2);
+                var textRect = new Rectangle(tabRect.X + textOffset, tabRect.Y, tabRect.Width - textOffset, tabRect.Height);
+                if (Tab.Icon.IsValid && !string.IsNullOrEmpty(Tab.Text))
+                {
+                    // Place icon next to the text
+                    if (Tabs._orientation == Orientation.Vertical)
+                    {
+                        iconRect.Width = iconRect.Height;
+                        textRect.Location.X = iconRect.Right + margin;
+                        textRect.Size.X -= tabRect.Width - textRect.Location.X;
+                    }
+                    else
+                    {
+                        iconRect.Height = iconRect.Width;
+                        textRect.Location.Y = iconRect.Bottom + margin;
+                        textRect.Size.Y -= tabRect.Height - textRect.Location.Y;
+                    }
+                }
+
                 // Draw icon
                 if (Tab.Icon.IsValid)
                 {
-                    Render2D.DrawSprite(Tab.Icon, tabRect.MakeExpanded(-8), style.Foreground);
+                    Render2D.DrawSprite(Tab.Icon, iconRect, style.Foreground);
                 }
 
                 // Draw text
                 if (!string.IsNullOrEmpty(Tab.Text))
                 {
-                    Render2D.DrawText(style.FontMedium, Tab.Text, new Rectangle(tabRect.X + textOffset, tabRect.Y, tabRect.Width - textOffset, tabRect.Height), style.Foreground, Tabs.TabsTextHorizontalAlignment, Tabs.TabsTextVerticalAlignment);
+                    Render2D.DrawText(style.FontMedium, Tab.Text, textRect, style.Foreground, Tabs.TabsTextHorizontalAlignment, Tabs.TabsTextVerticalAlignment);
                 }
             }
         }

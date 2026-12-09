@@ -144,14 +144,13 @@ namespace FlaxEditor.Windows
                 Parent = this,
             };
 
-            _groupSearch = CreateGroupWithList(_actorGroups, "Search", "Search for any actor or object type to spawn.", 26);
+            _groupSearch = CreateGroupWithList(_actorGroups, "Search", editor.Icons.Generic_Search, "Search for any actor or object type to spawn.", 26);
 
             var margin = Constants.UIMargin;
             var parent = _groupSearch.Parent.Parent;
-            _viewDropdown = new Button(margin, margin, 45.0f, TextBoxBase.DefaultHeight)
+            _viewDropdown = new GUI.ButtonIcon(margin, margin, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)
             {
                 TooltipText = "Change search filter options.",
-                Text = "Filters",
                 Parent = parent,
             };
             _viewDropdown.Clicked += OnViewButtonClicked;
@@ -246,9 +245,10 @@ namespace FlaxEditor.Windows
                 group.Dispose();
             }
 
-            // Add primitives to primtives and search tab
-            groupPrimitives = CreateGroupWithList(_actorGroups, "Primitives", "In-built primitive object types to place on a scene.");
+            var icons = Editor.Icons;
 
+            // Add primitives to primtives and search tab
+            groupPrimitives = CreateGroupWithList(_actorGroups, "Primitives", icons.Actor_Actor, "In-built primitive object types to place on a scene.");
             groupPrimitives.AddChild(CreateEditorAssetItem("Cube", "Primitives/Cube.flax"));
             _groupSearch.AddChild(CreateEditorAssetItem("Cube", "Primitives/Cube.flax"));
             groupPrimitives.AddChild(CreateEditorAssetItem("Sphere", "Primitives/Sphere.flax"));
@@ -263,11 +263,11 @@ namespace FlaxEditor.Windows
             _groupSearch.AddChild(CreateEditorAssetItem("Capsule", "Primitives/Capsule.flax"));
 
             // Created first to order specific tabs
-            CreateGroupWithList(_actorGroups, "Lights", "Different light types to add on a scene.");
-            CreateGroupWithList(_actorGroups, "Visuals", "Common visual objects to add on a scene.");
-            CreateGroupWithList(_actorGroups, "Physics", "Physics colliders and actors.");
-            CreateGroupWithList(_actorGroups, "UI", "User-Interface controls.");
-            CreateGroupWithList(_actorGroups, "Other", "Other commonly used objects to spawn.");
+            CreateGroupWithList(_actorGroups, "Lights", icons.Lighting_PointLight, "Different light types to add on a scene.");
+            CreateGroupWithList(_actorGroups, "Visuals", icons.Rendering_ParticleFX, "Common visual objects to add on a scene.");
+            CreateGroupWithList(_actorGroups, "Physics", icons.Physics_Collider, "Physics colliders and actors.");
+            CreateGroupWithList(_actorGroups, "UI", icons.UI_Button, "User-Interface controls.");
+            CreateGroupWithList(_actorGroups, "Other", icons.Misc_Spline, "Other commonly used objects to spawn.");
 
             // Add control types to tabs
             foreach (var controlType in Editor.Instance.CodeEditing.Controls.Get())
@@ -310,7 +310,7 @@ namespace FlaxEditor.Windows
                 if (actorTabExists)
                     continue;
 
-                var group = CreateGroupWithList(_actorGroups, groupName);
+                var group = CreateGroupWithList(_actorGroups, groupName, SpriteHandle.Invalid);
                 group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
                 group.SortChildren();
             }
@@ -356,7 +356,7 @@ namespace FlaxEditor.Windows
                 if (actorTabExists)
                     continue;
 
-                var group = CreateGroupWithList(_actorGroups, groupName);
+                var group = CreateGroupWithList(_actorGroups, groupName, SpriteHandle.Invalid);
                 group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
                 group.SortChildren();
             }
@@ -521,9 +521,9 @@ namespace FlaxEditor.Windows
             return new ScriptTypeItem(name, type, GUI.Drag.DragControlType.GetDragData(type));
         }
 
-        private ContainerControl CreateGroupWithList(Tabs parentTabs, string title, string tooltip = null, float topOffset = 0)
+        private ContainerControl CreateGroupWithList(Tabs parentTabs, string title, SpriteHandle icon, string tooltip = null, float topOffset = 0)
         {
-            var tab = parentTabs.AddTab(new Tab(title));
+            var tab = parentTabs.AddTab(new Tab(title, icon));
             tab.TooltipText = tooltip;
             var panel = new Panel(ScrollBars.Both)
             {
