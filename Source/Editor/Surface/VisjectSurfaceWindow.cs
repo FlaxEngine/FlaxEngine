@@ -938,11 +938,6 @@ namespace FlaxEditor.Surface
         protected Tabs _tabs;
 
         /// <summary>
-        /// Save button on a toolstrip.
-        /// </summary>
-        protected ToolStripButton _saveButton;
-
-        /// <summary>
         /// Undo button on a toolstrip.
         /// </summary>
         protected ToolStripButton _undoButton;
@@ -1135,7 +1130,6 @@ namespace FlaxEditor.Surface
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
 

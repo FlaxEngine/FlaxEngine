@@ -574,8 +574,7 @@ namespace FlaxEditor.Surface
             return AreScriptTypesEqualInner(left, right) || AreScriptTypesEqualInner(right, left);
         }
 
-        internal static void PerformCommonSetup(Windows.Assets.AssetEditorWindow window, ToolStrip toolStrip, VisjectSurface surface,
-                                                out ToolStripButton saveButton, out ToolStripButton undoButton, out ToolStripButton redoButton)
+        internal static void PerformCommonSetup(Windows.Assets.AssetEditorWindow window, ToolStrip toolStrip, VisjectSurface surface, out ToolStripButton undoButton, out ToolStripButton redoButton)
         {
             var editor = window.Editor;
             var icons = editor.Icons;
@@ -585,7 +584,6 @@ namespace FlaxEditor.Surface
             var showSearch = () => editor.ContentFinding.ShowSearch(window);
 
             // Toolstrip
-            saveButton = toolStrip.AddButton(icons.Generic_Save, window.Save).LinkTooltip("Save.", ref inputOptions.Save);
             toolStrip.AddSeparator();
             undoButton = toolStrip.AddButton(icons.Generic_Undo, undo.PerformUndo).LinkTooltip("Undo.", ref inputOptions.Undo);
             redoButton = toolStrip.AddButton(icons.Generic_Redo, undo.PerformRedo).LinkTooltip("Redo.", ref inputOptions.Redo);

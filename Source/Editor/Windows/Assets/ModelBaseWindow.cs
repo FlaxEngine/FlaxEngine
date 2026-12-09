@@ -752,15 +752,12 @@ namespace FlaxEditor.Windows.Assets
 
         protected readonly SplitPanel _split;
         protected readonly Tabs _tabs;
-        protected readonly ToolStripButton _saveButton;
-
         private MeshesPropertiesProxyBase _meshProxy;
         protected ModelImportSettings _importSettings = new ModelImportSettings();
         protected bool _refreshOnLODsLoaded;
         protected bool _skipEffectsGuiEvents;
         protected int _isolateIndex = -1;
         protected int _highlightIndex = -1;
-
         protected MeshDataCache _meshData;
 
         /// <inheritdoc />
@@ -768,9 +765,6 @@ namespace FlaxEditor.Windows.Assets
         : base(editor, item)
         {
             var inputOptions = Editor.Options.Options.Input;
-
-            // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
 
             // Split Panel
             _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
@@ -797,14 +791,6 @@ namespace FlaxEditor.Windows.Assets
         /// Updates the highlight/isolate effects on a model asset.
         /// </summary>
         protected abstract void UpdateEffectsOnAsset();
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
-        }
 
         /// <inheritdoc />
         protected override void UnlinkItem()

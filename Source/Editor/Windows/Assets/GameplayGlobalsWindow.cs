@@ -438,7 +438,6 @@ namespace FlaxEditor.Windows.Assets
 
         private CustomEditorPresenter _propertiesEditor;
         private PropertiesProxy _proxy;
-        private ToolStripButton _saveButton;
         private ToolStripButton _undoButton;
         private ToolStripButton _redoButton;
         private ToolStripButton _resetButton;
@@ -472,7 +471,6 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_proxy);
 
             var icons = editor.Icons;
-            _saveButton = _toolstrip.AddButton(icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
             _undoButton = _toolstrip.AddButton(icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
             _redoButton = _toolstrip.AddButton(icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
@@ -528,7 +526,6 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
             _resetButton.Enabled = _asset != null;
@@ -591,7 +588,6 @@ namespace FlaxEditor.Windows.Assets
             _undo = null;
             _propertiesEditor = null;
             _proxy = null;
-            _saveButton = null;
             _undoButton = null;
             _redoButton = null;
             _resetButton = null;

@@ -28,11 +28,6 @@ namespace FlaxEditor.Windows.Assets
         protected readonly Panel _panel;
 
         /// <summary>
-        /// Save button.
-        /// </summary>
-        protected ToolStripButton _saveButton;
-
-        /// <summary>
         /// Undo button.
         /// </summary>
         protected ToolStripButton _undoButton;
@@ -145,7 +140,6 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
 
