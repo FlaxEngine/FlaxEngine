@@ -1,14 +1,15 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using FlaxEditor.GUI;
+using FlaxEditor.GUI.Tabs;
 using FlaxEditor.GUI.Tree;
 using FlaxEditor.Scripting;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Utilities;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace FlaxEditor.CustomEditors.Editors
 {
@@ -18,6 +19,7 @@ namespace FlaxEditor.CustomEditors.Editors
     public sealed class BehaviorKnowledgeSelectorEditor : CustomEditor
     {
         private ClickableLabel _label;
+        private Label _watermarkLabel;
 
         /// <inheritdoc />
         public override DisplayStyle Style => DisplayStyle.Inline;
@@ -25,10 +27,16 @@ namespace FlaxEditor.CustomEditors.Editors
         /// <inheritdoc />
         public override void Initialize(LayoutElementsContainer layout)
         {
-            _label = layout.ClickableLabel(Path).CustomControl;
+            _label = layout.ClickableLabel(string.Empty).CustomControl;
             _label.Margin = new Margin(0, 20.0f, 0, 0);
             _label.ClipText = true;
             _label.RightClick += ShowPicker;
+            _label.MiddleClick += () => Path = null;
+            _watermarkLabel = _label.AddChild<Label>();
+            _watermarkLabel.Enabled = false;
+            _watermarkLabel.AnchorPreset = AnchorPresets.StretchAll;
+            _watermarkLabel.HorizontalAlignment = _label.HorizontalAlignment;
+            _watermarkLabel.Text = "No selector";
             var button = new Button
             {
                 Size = new Float2(16.0f),
@@ -46,7 +54,9 @@ namespace FlaxEditor.CustomEditors.Editors
             base.Refresh();
 
             // Update label
-            _label.Text = _label.TooltipText = Path;
+            var path = Path;
+            _label.Text = _label.TooltipText = path;
+            _watermarkLabel.Visible = string.IsNullOrEmpty(path);
         }
 
         private string Path
