@@ -13,6 +13,7 @@ namespace FlaxEditor.Options
     /// Theme options data container object.
     /// </summary>
     [CustomEditor(typeof(ThemeOptionsEditor))]
+    [HideInEditor]
     public sealed class ThemeOptions
     {
         internal const string DefaultName = "Default";

@@ -9,6 +9,7 @@ namespace FlaxEditor.Options
     /// Visual editor options data container.
     /// </summary>
     [CustomEditor(typeof(Editor<VisualOptions>))]
+    [HideInEditor]
     public sealed class VisualOptions
     {
         /// <summary>

@@ -42,6 +42,7 @@ namespace FlaxEditor.Surface
             "System.ComponentModel.",
             "System.Linq.Expressions.",
             "System.Reflection.",
+            "System.Numerics.",
             "System.Runtime.CompilerServices.",
             "System.Runtime.InteropServices.",
             "System.Runtime.Intrinsics.",

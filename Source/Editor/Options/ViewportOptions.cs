@@ -9,6 +9,7 @@ namespace FlaxEditor.Options
     /// Editor viewport options data container.
     /// </summary>
     [CustomEditor(typeof(Editor<ViewportOptions>))]
+    [HideInEditor]
     public class ViewportOptions
     {
         /// <summary>

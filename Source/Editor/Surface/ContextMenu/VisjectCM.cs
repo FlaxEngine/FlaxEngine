@@ -293,6 +293,8 @@ namespace FlaxEditor.Surface.ContextMenu
                     X = 8,
                     Width = Width * 0.5f - 16,
                     AutoSize = true,
+                    ClipChildren = false,
+                    CullChildren = false,
                     Pivot = Float2.Zero,
                 };
 
@@ -302,6 +304,8 @@ namespace FlaxEditor.Surface.ContextMenu
                     X = Width * 0.5f + 8,
                     Width = Width * 0.5f - 16,
                     AutoSize = true,
+                    ClipChildren = false,
+                    CullChildren = false,
                     Pivot = Float2.Zero,
                 };
             }
@@ -937,30 +941,36 @@ namespace FlaxEditor.Surface.ContextMenu
             // Using a panel instead of a vertical panel because auto sizing is unreliable - so we are doing this manually here as well
             var elementPanel = new Panel()
             {
+                Size = new Float2(Width * 0.5f, 16),
                 Parent = isOutput ? _descriptionOutputPanel : _descriptionInputPanel,
-                Width = Width * 0.5f,
-                Height = 16,
+                ClipChildren = false,
+                CullChildren = false,
                 AnchorPreset = AnchorPresets.TopLeft
             };
 
             _surfaceStyle.GetConnectionColor(type, nodeArchetype.ConnectionsHints, out var typeColor);
-            elementPanel.AddChild(new Image(2, 0, 12, 12)
+            var icon = elementPanel.AddChild(new Image(2, 1, 12, 12)
             {
                 Brush = new SpriteBrush(_surfaceStyle.Icons.BoxOpen),
                 Color = typeColor,
                 MouseOverColor = typeColor,
                 AutoFocus = false,
-            }).SetAnchorPreset(AnchorPresets.TopLeft, true);
+            });
+            icon.SetAnchorPreset(AnchorPresets.TopLeft, true);
 
             // Forcing the first letter to be capital and removing the '&' char from pointer-references
             text = (char.ToUpper(text[0]) + text.Substring(1)).Replace("&", "");
+
+            // Cut-off too long parameters
+            if (text.Length >= 25)
+                text = text.Substring(0, 23) + "...";
+
             var elementText = new Label(16, 0, Width * 0.5f - 32, 16)
             {
                 Text = text,
                 HorizontalAlignment = TextAlignment.Near,
                 VerticalAlignment = TextAlignment.Near,
-                Wrapping = TextWrapping.WrapWords,
-                AutoHeight = true,
+                ClipText = false,
             };
             elementText.SetAnchorPreset(AnchorPresets.TopLeft, true);
             elementPanel.AddChild(elementText);

@@ -12,6 +12,7 @@ namespace FlaxEditor.Options
     /// Editor interface options data container.
     /// </summary>
     [CustomEditor(typeof(Editor<InterfaceOptions>))]
+    [HideInEditor]
     public class InterfaceOptions
     {
         /// <summary>
