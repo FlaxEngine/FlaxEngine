@@ -306,7 +306,7 @@ namespace FlaxEditor.Surface
                     Integer = new Color(181, 230, 29),
                     Float = new Color(146, 208, 80),
                     Vector = new Color(255, 251, 1),
-                    String = new Color(163, 73, 164),
+                    String = new Color(154, 3, 191),
                     Object = new Color(0, 162, 232),
                     Rotation = new Color(153, 217, 234),
                     Transform = new Color(255, 127, 39),
