@@ -124,6 +124,11 @@ namespace FlaxEditor.Windows.Profiler
             totalStats.RTT = Time.UnscaledGameTime; // Store sample time in RTT
             foreach (var peer in peers)
             {
+                // Check for cases where NetworkPeer might be null to avoid editor crash
+                if (peer == null || peer.NetworkDriver == null)
+                {
+                    continue;
+                }
                 var peerStats = peer.NetworkDriver.GetStats();
                 totalStats.TotalDataSent += peerStats.TotalDataSent;
                 totalStats.TotalDataReceived += peerStats.TotalDataReceived;
