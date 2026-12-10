@@ -459,21 +459,22 @@ namespace FlaxEngine.GUI
                 textColor *= 0.6f;
             }
 
-            Render2D.PushClip(textRect);
+            Render2D.PushClip(textRect.MakeExpanded(1));
             Render2D.DrawText(HeaderTextFont.GetFont(), HeaderTextMaterial, HeaderText, textRect, textColor, TextAlignment.Near, TextAlignment.Center);
             UpdateHighlights();
             if (_highlightIndex >= 0)
             {
+                // Search highlight
                 var font = HeaderTextFont.GetFont();
                 if (font != null)
                 {
-                    var highlightColor = Style.Current.SearchHighlight;
                     var textSize = font.MeasureText(HeaderText);
                     var textY = (HeaderHeight - textSize.Y) * 0.5f;
                     var start = font.GetCharPosition(HeaderText, _highlightIndex);
                     var end = font.GetCharPosition(HeaderText, _highlightIndex + SearchText.Length);
                     var highlightRect = new Rectangle(start.X + textRect.X, textY, end.X - start.X, textSize.Y);
-                    Render2D.FillRectangle(highlightRect, highlightColor);
+                    Render2D.FillRectangle(highlightRect, Style.Current.SearchHighlight);
+                    Render2D.DrawRectangle(highlightRect, Style.Current.SearchHighlightBorder, 0.5f);
                 }
             }
             Render2D.PopClip();

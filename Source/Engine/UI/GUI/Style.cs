@@ -204,6 +204,12 @@ namespace FlaxEngine.GUI
         public Color SearchHighlight;
 
         /// <summary>
+        /// The border color for text selection.
+        /// </summary>
+        [EditorOrder(203)]
+        public Color SearchHighlightBorder;
+
+        /// <summary>
         /// The selection and drag drop highlights colors.
         /// </summary>
         [EditorOrder(205)]

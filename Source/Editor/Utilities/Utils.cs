@@ -1323,6 +1323,39 @@ namespace FlaxEditor.Utilities
             };
         }
 
+        internal static void SetupSearchHighlights(this QueryFilterHelper.Range[] ranges, ref List<Rectangle> highlights, string text, Font font = null)
+        {
+            if (highlights == null)
+                highlights = new List<Rectangle>(ranges.Length);
+            else
+                highlights.Clear();
+            if (font == null)
+                font = Style.Current.FontSmall;
+            for (int i = 0; i < ranges.Length; i++)
+            {
+                var range = ranges[i];
+                var start = font.GetCharPosition(text, range.StartIndex);
+                var end = font.GetCharPosition(text, range.EndIndex);
+                var rect = new Rectangle(start.X - 1, -1, end.X - start.X + 3, 2);
+                highlights.Add(rect);
+            }
+        }
+
+        internal static void DrawSearchHighlights(this List<Rectangle> highlights, Control control, Rectangle textRect)
+        {
+            var style = Style.Current;
+            var color = style.SearchHighlight;
+            var colorBorder = style.SearchHighlightBorder;
+            for (int i = 0; i < highlights.Count; i++)
+            {
+                var rect = highlights[i];
+                rect.Location += textRect.Location;
+                rect.Size.Y += textRect.Height;
+                Render2D.FillRectangle(rect, color);
+                Render2D.DrawRectangle(rect, colorBorder, 0.5f);
+            }
+        }
+
         internal static bool UseCustomWindowDecorations(bool isMainWindow = false)
         {
 #if PLATFORM_SDL

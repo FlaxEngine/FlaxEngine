@@ -4,6 +4,7 @@ using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System.Collections.Generic;
 
 namespace FlaxEditor.CustomEditors.GUI
 {
@@ -53,7 +54,7 @@ namespace FlaxEditor.CustomEditors.GUI
 
         private string _lastSearchText;
         private string _lastText;
-        private QueryFilterHelper.Range[] _highlightRanges;
+        private List<Rectangle> _highlights;
 
         private void UpdateHighlights()
         {
@@ -63,14 +64,11 @@ namespace FlaxEditor.CustomEditors.GUI
 
             _lastSearchText = SearchText;
             _lastText = text;
+            _highlights?.Clear();
 
-            if (!string.IsNullOrEmpty(SearchText))
+            if (QueryFilterHelper.Match(SearchText, text, out var ranges))
             {
-                QueryFilterHelper.Match(SearchText, text, out _highlightRanges);
-            }
-            else
-            {
-                _highlightRanges = null;
+                ranges.SetupSearchHighlights(ref _highlights, text, Font?.GetFont());
             }
         }
 
@@ -95,7 +93,6 @@ namespace FlaxEditor.CustomEditors.GUI
             VerticalAlignment = TextAlignment.Center;
             Margin = new Margin(4, 4, 0, 0);
             ClipText = true;
-
             HighlightStripColor = Color.Transparent;
         }
 
@@ -118,28 +115,18 @@ namespace FlaxEditor.CustomEditors.GUI
                 Render2D.FillRectangle(new Rectangle(0, 0, 2, Height), HighlightStripColor);
             }
 
+            // Search highlights
             UpdateHighlights();
-
-            if (_highlightRanges != null && _highlightRanges.Length > 0)
+            if (_highlights != null && _highlights.Count != 0)
             {
-                var text = Text.ToString();
-                var font = Font?.GetFont();
-                if (font != null)
-                {
-                    var color = Style.Current.SearchHighlight;
-                    var margin = Margin;
-                    var textSize = font.MeasureText(text);
-                    var textX = margin.Left;
-                    var textY = margin.Top + (Height - margin.Height - textSize.Y) * 0.5f;
-
-                    for (int i = 0; i < _highlightRanges.Length; i++)
-                    {
-                        var start = font.GetCharPosition(text, _highlightRanges[i].StartIndex);
-                        var end = font.GetCharPosition(text, _highlightRanges[i].EndIndex);
-                        var highlightRect = new Rectangle(start.X + textX, textY, end.X - start.X, textSize.Y);
-                        Render2D.FillRectangle(highlightRect, color);
-                    }
-                }
+                var margin = Margin;
+                var textRect = new Rectangle(margin.Location, Size - margin.Size);
+                var font = Font.GetFont();
+                var textSize = font.MeasureText(Text);
+                var textX = margin.Left;
+                textRect.Location.Y += (Height - margin.Height - textSize.Y) * 0.5f;
+                textRect.Size.Y = textSize.Y;
+                _highlights.DrawSearchHighlights(this, textRect);
             }
         }
 
@@ -219,6 +206,7 @@ namespace FlaxEditor.CustomEditors.GUI
             SetupContextMenu = null;
             LinkedEditor = null;
             FirstChildControlContainer = null;
+            _highlights = null;
 
             base.OnDestroy();
         }

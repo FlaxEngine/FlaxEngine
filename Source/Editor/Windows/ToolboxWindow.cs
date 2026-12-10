@@ -53,12 +53,7 @@ namespace FlaxEditor.Windows
                 base.Draw();
 
                 // Draw all highlights
-                if (_highlights != null)
-                {
-                    var color = Style.Current.SearchHighlight;
-                    for (int i = 0; i < _highlights.Count; i++)
-                        Render2D.FillRectangle(_highlights[i], color);
-                }
+                _highlights?.DrawSearchHighlights(this, TextRect);
             }
 
             /// <inheritdoc />
@@ -491,15 +486,8 @@ namespace FlaxEditor.Windows
                 ranges = fixedRanges;
             }
             _groupSearch.AddChild(item);
-            var highlights = new List<Rectangle>(ranges.Length);
-            var font = Style.Current.FontSmall;
-            var textRect = item.TextRect;
-            for (int i = 0; i < ranges.Length; i++)
-            {
-                var start = font.GetCharPosition(text, ranges[i].StartIndex);
-                var end = font.GetCharPosition(text, ranges[i].EndIndex);
-                highlights.Add(new Rectangle(start.X + textRect.X, textRect.Y, end.X - start.X, textRect.Height));
-            }
+            List<Rectangle> highlights = null;
+            ranges.SetupSearchHighlights(ref highlights, text);
             item.SetHighlights(highlights);
         }
 
