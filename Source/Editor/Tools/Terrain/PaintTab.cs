@@ -94,7 +94,7 @@ namespace FlaxEditor.Tools.Terrain
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
-                Parent = this
+                Parent = this,
             };
 
             // Options editor
