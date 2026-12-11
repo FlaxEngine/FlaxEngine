@@ -44,6 +44,16 @@ public:
 #endif
 
     /// <summary>
+    /// Event called when network object is spawned. Second argument is the parent object identifier (Guid) that can be used to map object across different clients.
+    /// </summary>
+    API_EVENT() static Delegate<ScriptingObject*, Guid> ObjectNetworkSpawn;
+
+    /// <summary>
+    /// Event called when network object is despawned
+    /// </summary>
+    API_EVENT() static Delegate<ScriptingObject*> ObjectNetworkDespawn;
+
+    /// <summary>
     /// Gets the network replication hierarchy.
     /// </summary>
     API_PROPERTY() static NetworkReplicationHierarchy* GetHierarchy();

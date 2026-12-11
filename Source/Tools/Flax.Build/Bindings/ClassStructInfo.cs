@@ -18,6 +18,30 @@ namespace Flax.Build.Bindings
         public List<InterfaceInfo> Interfaces;
         public List<TypeInfo> Inheritance; // Data from parsing, used to interfaces and base type construct in Init
         public List<FunctionInfo> Functions = new List<FunctionInfo>();
+        internal HashSet<string> UniqueFunctionNames;
+
+        protected void ProcessAndValidate(FunctionInfo functionInfo)
+        {
+            // Ensure that methods have unique names for bindings
+            if (UniqueFunctionNames == null)
+                UniqueFunctionNames = new HashSet<string>();
+            int idx = 1;
+            functionInfo.UniqueName = functionInfo.Name;
+            while (!IsUniqueFunctionName(this, functionInfo.UniqueName))
+                functionInfo.UniqueName = functionInfo.Name + idx++;
+            UniqueFunctionNames.Add(functionInfo.UniqueName);
+        }
+
+        private static bool IsUniqueFunctionName(ClassStructInfo type, string name)
+        {
+            while (type != null)
+            {
+                if (type.UniqueFunctionNames != null && type.UniqueFunctionNames.Contains(name))
+                    return false;
+                type = type.BaseType as ClassStructInfo;
+            }
+            return true;
+        }
 
         public override bool SkipGeneration => IsInBuild || IsTemplate;
 
@@ -48,6 +72,9 @@ namespace Flax.Build.Bindings
                 }
             }
             BaseType?.EnsureInited(buildData);
+
+            foreach (var functionInfo in Functions)
+                ProcessAndValidate(functionInfo);
         }
 
         public override void Write(BinaryWriter writer)
@@ -80,39 +107,6 @@ namespace Flax.Build.Bindings
     /// </summary>
     public abstract class VirtualClassInfo : ClassStructInfo
     {
-        internal HashSet<string> UniqueFunctionNames;
-
-        public override void Init(Builder.BuildData buildData)
-        {
-            base.Init(buildData);
-
-            foreach (var functionInfo in Functions)
-                ProcessAndValidate(functionInfo);
-        }
-
-        protected void ProcessAndValidate(FunctionInfo functionInfo)
-        {
-            // Ensure that methods have unique names for bindings
-            if (UniqueFunctionNames == null)
-                UniqueFunctionNames = new HashSet<string>();
-            int idx = 1;
-            functionInfo.UniqueName = functionInfo.Name;
-            while (!IsUniqueFunctionName(this, functionInfo.UniqueName))
-                functionInfo.UniqueName = functionInfo.Name + idx++;
-            UniqueFunctionNames.Add(functionInfo.UniqueName);
-        }
-
-        private static bool IsUniqueFunctionName(VirtualClassInfo type, string name)
-        {
-            while (type != null)
-            {
-                while (type.UniqueFunctionNames.Contains(name))
-                    return false;
-                type = type.BaseType as VirtualClassInfo;
-            }
-            return true;
-        }
-
         public abstract int GetScriptVTableSize(out int offset);
 
         public abstract int GetScriptVTableOffset(VirtualClassInfo classInfo);

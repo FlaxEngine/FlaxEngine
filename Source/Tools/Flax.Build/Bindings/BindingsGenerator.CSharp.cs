@@ -866,6 +866,56 @@ namespace Flax.Build.Bindings
             }
         }
 
+        private static void GenerateCSharpFunctionProxy(BuildData buildData, StringBuilder contents, ClassStructInfo caller, FunctionInfo functionInfo, string indent, bool callerSealed = true)
+        {
+            contents.AppendLine();
+            GenerateCSharpComment(contents, indent, functionInfo.Comment);
+            GenerateCSharpAttributes(buildData, contents, indent, caller, functionInfo, true);
+            contents.Append(indent).Append(GenerateCSharpAccessLevel(functionInfo.Access));
+            if (functionInfo.IsStatic)
+                contents.Append("static ");
+            else if (functionInfo.IsVirtual && !callerSealed)
+                contents.Append("virtual ");
+            var returnValueType = GenerateCSharpNativeToManaged(buildData, functionInfo.ReturnType, caller);
+            contents.Append(returnValueType).Append(' ').Append(functionInfo.Name).Append('(');
+
+            for (var i = 0; i < functionInfo.Parameters.Count; i++)
+            {
+                var parameterInfo = functionInfo.Parameters[i];
+                if (i != 0)
+                    contents.Append(", ");
+                if (!string.IsNullOrEmpty(parameterInfo.Attributes))
+                    contents.Append('[').Append(parameterInfo.Attributes).Append(']').Append(' ');
+
+                var managedType = GenerateCSharpNativeToManaged(buildData, parameterInfo.Type, caller);
+                if (parameterInfo.IsOut)
+                    contents.Append("out ");
+                else if (parameterInfo.IsRef)
+                    contents.Append("ref ");
+                else if (parameterInfo.IsThis)
+                    contents.Append("this ");
+                else if (parameterInfo.IsParams)
+                    contents.Append("params ");
+                contents.Append(managedType);
+                contents.Append(' ');
+                contents.Append(parameterInfo.Name);
+
+                var defaultValue = GenerateCSharpDefaultValueNativeToManaged(buildData, parameterInfo.DefaultValue, caller, parameterInfo.Type, false, managedType);
+                if (!string.IsNullOrEmpty(defaultValue))
+                    contents.Append(" = ").Append(defaultValue);
+            }
+
+            contents.Append(')').AppendLine().AppendLine(indent + "{");
+            indent += "    ";
+
+            contents.Append(indent);
+            GenerateCSharpWrapperFunctionCall(buildData, contents, caller, functionInfo);
+
+            indent = indent.Substring(0, indent.Length - 4);
+            contents.AppendLine();
+            contents.AppendLine(indent + "}");
+        }
+
         private static void GenerateCSharpComment(StringBuilder contents, string indent, string[] comment, bool skipMeta = false)
         {
             if (comment == null)
@@ -1332,52 +1382,7 @@ namespace Flax.Build.Bindings
 
                 if (!functionInfo.NoProxy)
                 {
-                    contents.AppendLine();
-                    GenerateCSharpComment(contents, indent, functionInfo.Comment);
-                    GenerateCSharpAttributes(buildData, contents, indent, classInfo, functionInfo, true);
-                    contents.Append(indent).Append(GenerateCSharpAccessLevel(functionInfo.Access));
-                    if (functionInfo.IsStatic)
-                        contents.Append("static ");
-                    if (functionInfo.IsVirtual && !classInfo.IsSealed)
-                        contents.Append("virtual ");
-                    var returnValueType = GenerateCSharpNativeToManaged(buildData, functionInfo.ReturnType, classInfo);
-                    contents.Append(returnValueType).Append(' ').Append(functionInfo.Name).Append('(');
-
-                    for (var i = 0; i < functionInfo.Parameters.Count; i++)
-                    {
-                        var parameterInfo = functionInfo.Parameters[i];
-                        if (i != 0)
-                            contents.Append(", ");
-                        if (!string.IsNullOrEmpty(parameterInfo.Attributes))
-                            contents.Append('[').Append(parameterInfo.Attributes).Append(']').Append(' ');
-
-                        var managedType = GenerateCSharpNativeToManaged(buildData, parameterInfo.Type, classInfo);
-                        if (parameterInfo.IsOut)
-                            contents.Append("out ");
-                        else if (parameterInfo.IsRef)
-                            contents.Append("ref ");
-                        else if (parameterInfo.IsThis)
-                            contents.Append("this ");
-                        else if (parameterInfo.IsParams)
-                            contents.Append("params ");
-                        contents.Append(managedType);
-                        contents.Append(' ');
-                        contents.Append(parameterInfo.Name);
-
-                        var defaultValue = GenerateCSharpDefaultValueNativeToManaged(buildData, parameterInfo.DefaultValue, classInfo, parameterInfo.Type, false, managedType);
-                        if (!string.IsNullOrEmpty(defaultValue))
-                            contents.Append(" = ").Append(defaultValue);
-                    }
-
-                    contents.Append(')').AppendLine().AppendLine(indent + "{");
-                    indent += "    ";
-
-                    contents.Append(indent);
-                    GenerateCSharpWrapperFunctionCall(buildData, contents, classInfo, functionInfo);
-
-                    indent = indent.Substring(0, indent.Length - 4);
-                    contents.AppendLine();
-                    contents.AppendLine(indent + "}");
+                    GenerateCSharpFunctionProxy(buildData, contents, classInfo, functionInfo, indent, classInfo.IsSealed);
                 }
 
                 GenerateCSharpWrapperFunction(buildData, contents, indent, classInfo, functionInfo);
@@ -2060,6 +2065,22 @@ namespace Flax.Build.Bindings
                     contents.Append(indent).AppendLine("    this = Default;");
                     contents.Append(indent).AppendLine("}");
                 }
+            }
+
+            // Functions
+            foreach (var functionInfo in structureInfo.Functions)
+            {
+                if (functionInfo.IsHidden)
+                    continue;
+                if (!functionInfo.IsStatic)
+                    throw new NotImplementedException($"TODO: add support for API non-static functions in structures (function {functionInfo} in structure {structureInfo.Name})");
+
+                if (!functionInfo.NoProxy)
+                {
+                    GenerateCSharpFunctionProxy(buildData, contents, structureInfo, functionInfo, indent);
+                }
+
+                GenerateCSharpWrapperFunction(buildData, contents, indent, structureInfo, functionInfo);
             }
 
             GenerateCSharpManagedTypeInternals(buildData, structureInfo, contents, indent);

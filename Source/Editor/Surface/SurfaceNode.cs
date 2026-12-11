@@ -259,7 +259,7 @@ namespace FlaxEditor.Surface
                 {
                     if (control.AnchorPreset == AnchorPresets.TopLeft)
                     {
-                        width = Mathf.Max(width, control.Right + 15 + Constants.NodeMarginX);
+                        leftWidth = Mathf.Max(leftWidth, control.Right + 15 + Constants.NodeMarginX);
                         height = Mathf.Max(height, control.Bottom - Constants.NodeMarginY - Constants.NodeHeaderHeight);
                     }
                     else if (!_headerRect.Intersects(control.Bounds))
