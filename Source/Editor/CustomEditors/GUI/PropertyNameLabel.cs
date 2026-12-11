@@ -126,6 +126,16 @@ namespace FlaxEditor.CustomEditors.GUI
                 var textX = margin.Left;
                 textRect.Location.Y += (Height - margin.Height - textSize.Y) * 0.5f;
                 textRect.Size.Y = textSize.Y;
+                if (HorizontalAlignment == TextAlignment.Far)
+                {
+                    textRect.Location.X = textRect.Right - textSize.X;
+                    textRect.Size.X = textSize.X;
+                }
+                else if (HorizontalAlignment == TextAlignment.Center)
+                {
+                    textRect.Location.X = (textRect.Right - textSize.X) * 0.5f;
+                    textRect.Size.X = textSize.X;
+                }
                 _highlights.DrawSearchHighlights(this, textRect);
             }
         }
