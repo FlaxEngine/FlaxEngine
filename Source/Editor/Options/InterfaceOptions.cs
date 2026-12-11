@@ -52,6 +52,11 @@ namespace FlaxEditor.Options
             GPU = 16,
 
             /// <summary>
+            /// Default options.
+            /// </summary>
+            Default = FPS | RAM | VRAM,
+
+            /// <summary>
             /// All available statistics.
             /// </summary>
             All = FPS | RAM | VRAM | CPU | GPU,
@@ -378,9 +383,9 @@ namespace FlaxEditor.Options
         /// <summary>
         /// Gets or sets the statistics shown in the editor title bar.
         /// </summary>
-        [DefaultValue(EditorPerformanceStats.All)]
+        [DefaultValue(EditorPerformanceStats.Default)]
         [EditorDisplay("Interface", "Displayed Performance Stats"), EditorOrder(401), VisibleIf(nameof(ShowTitleBarPerformanceStats))]
-        public EditorPerformanceStats TitleBarPerformanceStats { get; set; } = EditorPerformanceStats.All;
+        public EditorPerformanceStats TitleBarPerformanceStats { get; set; } = EditorPerformanceStats.Default;
 
 #if PLATFORM_SDL || PLATFORM_MAC
         /// <summary>
