@@ -411,6 +411,13 @@ namespace FlaxEngine.GUI
             }
         }
 
+        private static bool IsDefaultBrush(IBrush brush, SpriteHandle sprite)
+        {
+            return brush != null &&
+                brush is SpriteBrush spriteBrush &&
+                spriteBrush.Sprite == sprite;
+        }
+
         /// <inheritdoc />
         public override void Draw()
         {
@@ -436,12 +443,21 @@ namespace FlaxEngine.GUI
             if (EnableDropDownIcon)
             {
                 textLeft += DropDownIconSize;
-                var dropDownRect = new Rectangle(2, (HeaderHeight - 12) / 2, 12, 12);
+                var arrowRect = new Rectangle(2, (HeaderHeight - 12) / 2, 12, 12);
                 var arrowColor = _mouseOverHeader ? style.Foreground : style.ForegroundGrey;
-                if (_isClosed)
-                    ArrowImageClosed?.Draw(dropDownRect, arrowColor);
+                if (IsDefaultBrush(ArrowImageOpened, style.ArrowDown) && 
+                    IsDefaultBrush(ArrowImageClosed, style.ArrowRight))
+                {
+                    style.DrawArrow(ref arrowRect, ref arrowColor, !_isClosed, _animationProgress);
+                }
                 else
-                    ArrowImageOpened?.Draw(dropDownRect, arrowColor);
+                {
+                    if (_isClosed)
+                        ArrowImageClosed?.Draw(arrowRect, arrowColor);
+                    else
+                        ArrowImageOpened?.Draw(arrowRect, arrowColor);
+                }
+
             }
             if (Icon != null)
             {

@@ -326,5 +326,21 @@ namespace FlaxEngine.GUI
             /// </summary>
             public Color Failed;
         }
+
+        internal void DrawArrow(ref Rectangle rect, ref Color color, bool opened, float animProgress = 1.0f)
+        {
+            if (animProgress > 1.0f)
+            {
+                Render2D.DrawSprite(opened ? ArrowDown : ArrowRight, rect, color);
+            }
+            else
+            {
+                var angle = (opened ? animProgress : 1.0f - animProgress) * Mathf.PiOverTwo;
+                var rot = Matrix3x3.Translation2D(-rect.Center) * Matrix3x3.RotationZ(angle) * Matrix3x3.Translation2D(rect.Center);
+                Render2D.PushTransform(ref rot);
+                Render2D.DrawSprite(ArrowRight, rect, color);
+                Render2D.PopTransform();
+            }
+        }
     }
 }

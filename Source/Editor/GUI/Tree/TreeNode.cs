@@ -229,6 +229,12 @@ namespace FlaxEditor.GUI.Tree
         public Color IconColor { get; set; } = Color.White;
 
         /// <summary>
+        /// If checked, arrow icon will be rotated with animation when expanding/collapsing node, instead of toggling between two images.
+        /// </summary>
+        [EditorOrder(60)]
+        public bool AnimateArrow = true;
+
+        /// <summary>
         /// Gets the arrow rectangle.
         /// </summary>
         public Rectangle ArrowRect => CustomArrowRect.HasValue ? CustomArrowRect.Value : new Rectangle(_xOffset + 2 + _margin.Left, 2, 12, 12);
@@ -672,7 +678,7 @@ namespace FlaxEditor.GUI.Tree
                 }
                 else
                 {
-                    const float openCloseAnimationTime = 0.1f;
+                    const float openCloseAnimationTime = 0.2f;
                     _animationProgress += deltaTime / openCloseAnimationTime;
                     if (_animationProgress > 1.0f)
                         _animationProgress = 1.0f;
@@ -719,7 +725,9 @@ namespace FlaxEditor.GUI.Tree
             // Draw arrow
             if (HasAnyVisibleChild)
             {
-                Render2D.DrawSprite(_opened ? style.ArrowDown : style.ArrowRight, ArrowRect, _mouseOverHeader ? style.Foreground : style.ForegroundGrey);
+                var arrowRect = ArrowRect;
+                var arrowColor = _mouseOverHeader ? style.Foreground : style.ForegroundGrey;
+                style.DrawArrow(ref arrowRect, ref arrowColor, _opened, _animationProgress);
             }
 
             // Draw icon
