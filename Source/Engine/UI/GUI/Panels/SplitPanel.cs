@@ -116,15 +116,16 @@ namespace FlaxEngine.GUI
 
         private void UpdateSplitRect()
         {
+            var size = Size;
             if (_orientation == Orientation.Horizontal)
             {
-                var split = Mathf.RoundToInt(_splitterValue * Width);
-                _splitterRect = new Rectangle(Mathf.Clamp(split - SplitterSizeHalf, 0.0f, Width), 0, SplitterSize, Height);
+                var split = SnapSplit(size.X);
+                _splitterRect = new Rectangle(Mathf.Clamp(split - SplitterSizeHalf, 0.0f, size.X), 0, SplitterSize, size.Y);
             }
             else
             {
-                var split = Mathf.RoundToInt(_splitterValue * Height);
-                _splitterRect = new Rectangle(0, Mathf.Clamp(split - SplitterSizeHalf, 0.0f, Height), Width, SplitterSize);
+                var split = SnapSplit(size.Y);
+                _splitterRect = new Rectangle(0, Mathf.Clamp(split - SplitterSizeHalf, 0.0f, size.Y), size.X, SplitterSize);
             }
             SplitterMargin.ShrinkRectangle(ref _splitterRect);
         }
@@ -258,18 +259,28 @@ namespace FlaxEngine.GUI
         {
             base.PerformLayoutBeforeChildren();
 
+            var size = Size;
             if (_orientation == Orientation.Horizontal)
             {
-                var split = Mathf.RoundToInt(_splitterValue * Width);
-                Panel1.Bounds = new Rectangle(0, 0, split - SplitterSizeHalf, Height);
-                Panel2.Bounds = new Rectangle(split + SplitterSizeHalf, 0, Width - split - SplitterSizeHalf, Height);
+                var split = SnapSplit(size.X);
+                Panel1.Bounds = new Rectangle(0, 0, split - SplitterSizeHalf, size.Y);
+                Panel2.Bounds = new Rectangle(split + SplitterSizeHalf, 0, size.X - split - SplitterSizeHalf, size.Y);
             }
             else
             {
-                var split = Mathf.RoundToInt(_splitterValue * Height);
-                Panel1.Bounds = new Rectangle(0, 0, Width, split - SplitterSizeHalf);
-                Panel2.Bounds = new Rectangle(0, split + SplitterSizeHalf, Width, Height - split - SplitterSizeHalf);
+                var split = SnapSplit(size.Y);
+                Panel1.Bounds = new Rectangle(0, 0, size.X, split - SplitterSizeHalf);
+                Panel2.Bounds = new Rectangle(0, split + SplitterSizeHalf, size.X, size.Y - split - SplitterSizeHalf);
             }
+        }
+
+        private float SnapSplit(float size)
+        {
+            var split = _splitterValue * size;
+            //split = Mathf.RoundToInt(split);
+            var dpi = Platform.DpiScale; // Snap to pixels (including DPI zoom)
+            split = (int)(split * dpi) / dpi;
+            return split;
         }
     }
 }

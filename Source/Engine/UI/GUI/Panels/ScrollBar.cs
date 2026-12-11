@@ -14,7 +14,7 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// The default size.
         /// </summary>
-        public const int DefaultSize = 14;
+        public const int DefaultSize = 16;
 
         /// <summary>
         /// The default minimum opacity.
@@ -83,6 +83,11 @@ namespace FlaxEngine.GUI
         /// The thumb color.
         /// </summary>
         public Color ThumbColor;
+
+        /// <summary>
+        /// The thumb color when mouse cursor hovers it.
+        /// </summary>
+        public Color ThumbMouseOverColor;
 
         /// <summary>
         /// The selected thumb color.
@@ -229,6 +234,7 @@ namespace FlaxEngine.GUI
             var style = Style.Current;
             TrackColor = style.BackgroundHighlighted;
             ThumbColor = style.BackgroundHighlighted;
+            ThumbMouseOverColor = style.BackgroundHighlighted;
             ThumbSelectedColor = style.BackgroundSelected;
         }
 
@@ -401,7 +407,8 @@ namespace FlaxEngine.GUI
 
             var style = Style.Current;
             Render2D.FillRectangle(_trackRect, TrackColor.AlphaMultiplied(_thumbOpacity));
-            Render2D.FillRectangle(_thumbRect, (_thumbClicked ? ThumbSelectedColor : ThumbColor).AlphaMultiplied(_thumbOpacity));
+            var thumbColor = _thumbClicked ? ThumbSelectedColor : (IsMouseOver ? ThumbMouseOverColor : ThumbColor);
+            Render2D.FillRectangle(_thumbRect, thumbColor.AlphaMultiplied(_thumbOpacity));
         }
 
         /// <inheritdoc />
