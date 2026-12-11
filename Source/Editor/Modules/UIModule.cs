@@ -29,9 +29,35 @@ namespace FlaxEditor.Modules
     {
         private class MainWindowDecorations : WindowDecorations
         {
+            private readonly TitleBarPerformanceStats _performanceStats;
+
             public MainWindowDecorations(RootControl window, bool iconOnly)
             : base(window, iconOnly)
             {
+                if (!iconOnly)
+                {
+                    _performanceStats = new TitleBarPerformanceStats
+                    {
+                        Parent = this,
+                    };
+                }
+            }
+
+            /// <inheritdoc />
+            protected override void PerformLayoutAfterChildren()
+            {
+                base.PerformLayoutAfterChildren();
+
+                if (_performanceStats == null)
+                    return;
+                var right = ContentRight;
+                var titleSize = Title.Font.GetFont().MeasureText(Title.Text);
+                var available = Mathf.Max(0.0f, right - Title.X - titleSize.X - 2 * Constants.UIMargin);
+                _performanceStats.FitToWidth(available);
+                if (!_performanceStats.Visible)
+                    return;
+                _performanceStats.Bounds = new Rectangle(Mathf.Max(Title.X, right - _performanceStats.Width), 0, _performanceStats.Width, Height);
+                Title.Width = Mathf.Max(0.0f, _performanceStats.X - Title.X);
             }
 
             /// <inheritdoc />
