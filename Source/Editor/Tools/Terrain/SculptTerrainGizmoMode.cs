@@ -11,6 +11,7 @@ using FlaxEditor.Tools.Terrain.Undo;
 using FlaxEditor.Viewport;
 using FlaxEditor.Viewport.Modes;
 using FlaxEngine;
+using FlaxEditor.CustomEditors.Dedicated;
 
 namespace FlaxEditor.Tools.Terrain
 {
@@ -33,6 +34,7 @@ namespace FlaxEditor.Tools.Terrain
         /// <summary>
         /// The tool modes.
         /// </summary>
+        [CustomEditor(typeof(TerrainSculptModeTypeEditor))]
         public enum ModeTypes
         {
             /// <summary>
