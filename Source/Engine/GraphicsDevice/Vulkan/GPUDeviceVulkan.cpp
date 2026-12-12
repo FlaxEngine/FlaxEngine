@@ -2252,6 +2252,12 @@ bool GPUDeviceVulkan::GetQueryResult(uint64 queryID, uint64& result, bool wait)
     query.Raw = queryID;
     auto pool = QueryPools[query.PoolIndex];
 
+    // Bound on the blocking wait below. A saturated GPU can leave a query unresolved for
+    // minutes; blocking forever turns a rendering hiccup into a hang (observed: editor main
+    // thread stuck in this Yield loop under an external GPU load, every other thread idle).
+    // Normal resolution is sub-millisecond, so this budget only bites in pathological cases.
+    const double blockingWaitStart = Platform::GetTimeSeconds();
+
 RETRY:
     bool hasData;
     uint64 resultSecondary;
@@ -2288,8 +2294,14 @@ RETRY:
 
     if (!hasData && wait)
     {
-        // Wait until data is ready
-        // TODO: use VK_QUERY_RESULT_WAIT_BIT maybe?
+        // Wait until data is ready, but not forever: report "no result" past the budget and
+        // leave `result` untouched so callers fail open. Occlusion culling pre-sets its result
+        // to visible for exactly this case (HardwareOcclusionCulling.cpp: "assume visible if
+        // query failed"); ModelTool and GPUTimerQuery already handle a false return. Note that
+        // VK_QUERY_RESULT_WAIT_BIT would NOT fix the hang: it blocks the caller thread too,
+        // inside the driver, with no timeout - a quieter spin, not a shorter one.
+        if (Platform::GetTimeSeconds() - blockingWaitStart > 0.01)
+            return false;
         Platform::Yield();
         goto RETRY;
     }
