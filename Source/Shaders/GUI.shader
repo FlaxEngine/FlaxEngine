@@ -84,6 +84,44 @@ float4 PS_LineAA(VS2PS input) : SV_Target0
 }
 
 META_PS(true, FEATURE_LEVEL_ES2)
+float4 PS_RoundedRect(VS2PS input) : SV_Target0
+{
+	PerformClipping(input);
+
+	// Decode the per-patch shape (must match PackRoundedRect in Render2D.cpp): radius and thickness in 1/4 px, blur in 1/2 px
+	float packed = round(input.CustomData.x);
+	float blurUnits = floor(packed / 65536.0f);
+	packed -= blurUnits * 65536.0f;
+	float thicknessUnits = floor(packed / 1024.0f);
+	float radius = (packed - thicknessUnits * 1024.0f) * 0.25f;
+	float thickness = thicknessUnits * 0.25f;
+	float blur = blurUnits * 0.5f;
+
+	// Signed distance to the rounded box edge (negative inside). TexCoord holds the distance past the corner circle center along each axis.
+	float2 q = input.TexCoord;
+	float distance = length(max(q, 0.0f)) + min(max(q.x, q.y), 0.0f) - radius;
+
+	float coverage;
+	if (blur > 0.0f)
+	{
+		// Soft shadow: half coverage at the edge, fading over the blur radius on both sides
+		coverage = 1.0f - smoothstep(-blur, blur, distance);
+	}
+	else
+	{
+		float filterWidth = max(fwidth(distance), 0.0001f);
+		coverage = saturate(0.5f - distance / filterWidth);
+		if (thickness > 0.0f)
+			coverage -= saturate(0.5f - (distance + thickness) / filterWidth);
+	}
+	if (coverage <= 0.0f)
+		discard;
+	input.Color.a *= coverage;
+
+	return input.Color;
+}
+
+META_PS(true, FEATURE_LEVEL_ES2)
 float4 PS_Font(VS2PS input) : SV_Target0
 {
 	PerformClipping(input);
