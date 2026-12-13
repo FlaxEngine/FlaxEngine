@@ -349,8 +349,7 @@ bool MeshAccessor::UpdateMesh(MeshBase* mesh, bool calculateBounds)
     }
 
     // Refill the existing buffers when only their contents change, otherwise create new buffers
-    if (mesh->UpdateBuffers(vertices, triangles, vbData, ibData, use16BitIndexBuffer, vbLayout) &&
-        mesh->Init(vertices, triangles, vbData, ibData, use16BitIndexBuffer, vbLayout))
+    if (mesh->Init(vertices, triangles, vbData, ibData, use16BitIndexBuffer, vbLayout))
         return true;
 
     if (calculateBounds)
@@ -488,6 +487,12 @@ bool MeshBase::Init(uint32 vertices, uint32 triangles, const Array<const void*, 
         CHECK_RETURN(indices <= MAX_uint16, true);
     }
     ASSERT(_model);
+    PROFILE_CPU();
+
+    // Check if the mesh is already initialized and buffers can be updated instead of recreated (faster)
+    if (_vertices == vertices && !UpdateBuffers(vertices, triangles, vbData, ibData, use16BitIndexBuffer, vbLayout))
+        return false;
+
     GPUBuffer* vertexBuffer0 = nullptr;
     GPUBuffer* vertexBuffer1 = nullptr;
     GPUBuffer* vertexBuffer2 = nullptr;
@@ -565,8 +570,10 @@ ERROR_LOAD_END:
 bool MeshBase::UpdateBuffers(uint32 vertices, uint32 triangles, const Array<const void*, FixedAllocation<MODEL_MAX_VB>>& vbData, const void* ibData, bool use16BitIndexBuffer, const Array<GPUVertexLayout*, FixedAllocation<MODEL_MAX_VB>>& vbLayout)
 {
     // The data goes into the frame's command list of the main context (as GPUBuffer::SetData does), so this works only during rendering on the main thread
-    if (!_vertexBuffers[0] || !_indexBuffer || !ibData || _vertices != vertices || _triangles != triangles || _use16BitIndexBuffer != use16BitIndexBuffer ||
-        !GPUDevice::Instance->IsRendering() || !IsInMainThread())
+    if (!_vertexBuffers[0] || !_indexBuffer || !ibData ||
+        _vertices != vertices || _triangles != triangles ||
+        _use16BitIndexBuffer != use16BitIndexBuffer ||
+        !GPUDevice::Instance->IsRendering())
         return true;
 
     // The new data must use the same vertex buffers with the same layouts

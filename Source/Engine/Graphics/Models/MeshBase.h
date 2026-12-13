@@ -215,6 +215,7 @@ public:
     /// <summary>
     /// Initializes the mesh buffers.
     /// </summary>
+    /// <remarks>If buffers are already initialized, it might update without recreating them (assuming vertex format and mesh size remain the same).</remarks>
     /// <param name="vertices">Amount of vertices in the vertex buffer.</param>
     /// <param name="triangles">Amount of triangles in the index buffer.</param>
     /// <param name="vbData">Array with pointers to vertex buffers initial data (layout defined by <paramref name="vbLayout"/>).</param>
