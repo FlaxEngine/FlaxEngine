@@ -30,7 +30,7 @@ namespace FlaxEditor.CustomEditors
         Inline,
 
         /// <summary>
-        /// Inlines editor contents into the parent editor layout. Won;t use property with label name.
+        /// Inlines editor contents into the parent editor layout. Won't use property with label name.
         /// </summary>
         InlineIntoParent,
     }

@@ -193,70 +193,6 @@ namespace FlaxEditor.CustomEditors.Dedicated
             }
         }
 
-        private sealed class IconTab : Tab
-        {
-            private sealed class IconTabHeader : Tabs.TabHeader
-            {
-                public IconTabHeader(Tabs tabs, Tab tab)
-                : base(tabs, tab)
-                {
-                }
-
-                public override bool OnMouseUp(Float2 location, MouseButton button)
-                {
-                    if (EnabledInHierarchy && Tab.Enabled)
-                        ((IconTab)Tab)._action();
-                    return true;
-                }
-
-                public override void Draw()
-                {
-                    base.Draw();
-
-                    var tab = (IconTab)Tab;
-                    var enabled = EnabledInHierarchy && tab.EnabledInHierarchy;
-                    var style = FlaxEngine.GUI.Style.Current;
-                    var size = Size;
-                    var textHeight = 30.0f;
-                    // Make icons smaller when tabs get thinner
-                    var iconSize = size.Y - textHeight;
-                    var iconRect = new Rectangle((Width - iconSize) / 2, 0, iconSize, iconSize);
-                    if (tab._mirrorIcon)
-                    {
-                        iconRect.Location.X += iconRect.Size.X;
-                        iconRect.Size.X *= -1;
-                    }
-                    var color = style.Foreground;
-                    if (!enabled)
-                        color *= 0.6f;
-                    var textRect = new Rectangle(0, size.Y - textHeight, size.X, textHeight);
-                    Render2D.PushClip(new Rectangle(Float2.Zero, Size));
-                    Render2D.DrawSprite(tab._customIcon, iconRect, color);
-                    Render2D.DrawText(style.FontMedium, tab._customText, textRect, color, TextAlignment.Center, TextAlignment.Center, TextWrapping.WrapWords, 0.65f);
-                    Render2D.PopClip();
-                }
-            }
-
-            private readonly Action _action;
-            private readonly string _customText;
-            private readonly SpriteHandle _customIcon;
-            private readonly bool _mirrorIcon;
-
-            public IconTab(Action action, string text, SpriteHandle icon, bool mirrorIcon = false)
-            : base(string.Empty, SpriteHandle.Invalid)
-            {
-                _action = action;
-                _customText = text;
-                _customIcon = icon;
-                _mirrorIcon = mirrorIcon;
-            }
-
-            public override Tabs.TabHeader CreateHeader()
-            {
-                return new IconTabHeader((Tabs)Parent, this);
-            }
-        }
-
         private EditTangentOptionBase _currentTangentMode;
 
         private Tabs _selectedPointsTabs, _allPointsTabs;
@@ -293,7 +229,6 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 return;
             _selectedSpline = spline;
 
-            //var tabSize = 46;
             var tabSize = 60;
             var icons = Editor.Instance.Icons;
 
