@@ -8,6 +8,7 @@
 #include "Scripting/ScriptsBuilder.h"
 #include "Windows/SplashScreen.h"
 #include "Managed/ManagedEditor.h"
+#include "Engine/Scripting/ManagedCLR/MAssembly.h"
 #include "Engine/Scripting/ManagedCLR/MClass.h"
 #include "Engine/Scripting/ManagedCLR/MMethod.h"
 #include "Engine/Serialization/FileWriteStream.h"
@@ -18,6 +19,8 @@
 #include "Engine/Engine/CommandLine.h"
 #include "Engine/Engine/Globals.h"
 #include "Engine/Engine/Engine.h"
+#include "Engine/Scripting/Plugins/PluginManager.h"
+#include "Engine/Core/Collections/HashSet.h"
 #include "Engine/ShadowsOfMordor/Builder.h"
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Profiler/ProfilerMemory.h"
@@ -32,8 +35,71 @@ namespace EditorImpl
     Array<ProjectInfo::DuplicateProject> DuplicateProjects;
     bool HasFocus = false;
     SplashScreen* Splash = nullptr;
+    HashSet<StringAnsi> CheckedPlugins;
 
     void OnUpdate();
+    void CheckPluginVersion(Plugin* plugin);
+    void CheckPluginsVersions();
+}
+
+void EditorImpl::CheckPluginsVersions()
+{
+    for (GamePlugin* plugin : PluginManager::GetGamePlugins())
+        CheckPluginVersion(plugin);
+    for (Plugin* plugin : PluginManager::GetEditorPlugins())
+        CheckPluginVersion(plugin);
+}
+
+void EditorImpl::CheckPluginVersion(Plugin* plugin)
+{
+    // Check every plugin type only once (eg. skip scripts hot-reload)
+    if (!plugin || !Editor::Project || !plugin->GetType().ManagedClass)
+        return;
+    const StringAnsi typeName(plugin->GetType().GetName());
+    if (CheckedPlugins.Contains(typeName))
+        return;
+    CheckedPlugins.Add(typeName);
+    const ::Version& pluginVersion = plugin->GetDescription().Version;
+    if (pluginVersion.Major() == 0 && pluginVersion.Minor() == 0 && pluginVersion.Build() <= 0 && pluginVersion.Revision() <= 0)
+        return; // Plugin doesn't specify version
+
+    // Find the project that contains the plugin assembly (the deepest folder that contains it)
+    String assemblyPath = plugin->GetType().ManagedClass->GetAssembly()->GetAssemblyPath();
+    assemblyPath.Replace('\\', '/');
+    HashSet<ProjectInfo*> projects;
+    Editor::Project->GetAllProjects(projects);
+    ProjectInfo* project = nullptr;
+    int32 projectFolderLength = 0;
+    for (const auto& item : projects)
+    {
+        ProjectInfo* e = item.Item;
+        String folder = e->ProjectFolderPath;
+        folder.Replace('\\', '/');
+        if (!folder.EndsWith('/'))
+            folder += '/';
+        if (folder.Length() > projectFolderLength && assemblyPath.StartsWith(folder, StringSearchCase::IgnoreCase))
+        {
+            project = e;
+            projectFolderLength = folder.Length();
+        }
+    }
+    String engineFolder = Globals::StartupFolder;
+    engineFolder.Replace('\\', '/');
+    if (!engineFolder.EndsWith('/'))
+        engineFolder += '/';
+    if (!project || (projectFolderLength == engineFolder.Length() && assemblyPath.StartsWith(engineFolder, StringSearchCase::IgnoreCase)))
+        return; // Skip engine plugins and plugins from unknown location
+
+    // Compare versions (missing build and revision components are zero)
+    const auto normalize = [](const ::Version& v)
+    {
+        return ::Version(v.Major(), v.Minor(), Math::Max(v.Build(), 0), Math::Max(v.Revision(), 0));
+    };
+    if (normalize(pluginVersion) != normalize(project->Version))
+    {
+        LOG(Warning, "Plugin {0} has version {1} but its project {2} ({3}) has version {4}. Update the plugin description or \"Version\" in the project file to match, the project version is used when resolving plugins references.",
+            plugin->GetDescription().Name, pluginVersion.ToString(), project->Name, project->ProjectPath, project->Version.ToString());
+    }
 }
 
 ManagedEditor* Editor::Managed = nullptr;
@@ -707,6 +773,10 @@ bool Editor::Init()
             LOG(Warning, "Project {0} is referenced from multiple locations. Using {1} (version {2}), ignoring {3} (version {4}) referenced by project {5}.", e.Used->Name, e.Used->ProjectPath, e.Used->Version.ToString(), e.Ignored->ProjectPath, e.Ignored->Version.ToString(), e.ReferencedBy->Name);
     }
     EditorImpl::DuplicateProjects.Resize(0);
+
+    // Report plugins with version different than their project (game plugins are created when scripts get loaded but initialized only in play mode)
+    PluginManager::PluginsChanged.Bind(&EditorImpl::CheckPluginsVersions);
+    EditorImpl::CheckPluginsVersions();
 
     // If during last lightmaps baking engine crashed we could try to restore the progress
     ShadowsOfMordor::Builder::Instance()->CheckIfRestoreState();
