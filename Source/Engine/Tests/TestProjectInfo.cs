@@ -94,6 +94,16 @@ namespace FlaxEngine.Tests
             Assert.AreSame(shared14, pluginB.References[0].Project);
             Assert.AreSame(shared14, pluginC.References[0].Project);
         }
+
+        /// <summary>
+        /// Test the version constraint added to the reference of the installed plugin (the same format as the build tool -pinPluginVersions option).
+        /// </summary>
+        [Test]
+        public void TestDefaultVersionConstraint()
+        {
+            Assert.AreEqual(">=1.4 <2.0", FlaxEditor.ProjectInfo.GetDefaultVersionConstraint(new System.Version(1, 4, 2)));
+            Assert.AreEqual(">=0.3 <1.0", FlaxEditor.ProjectInfo.GetDefaultVersionConstraint(new System.Version(0, 3)));
+        }
     }
 }
 #endif

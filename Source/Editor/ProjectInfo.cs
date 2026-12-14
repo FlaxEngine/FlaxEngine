@@ -249,6 +249,16 @@ namespace FlaxEditor
         }
 
         /// <summary>
+        /// Gets the default version constraint for the reference to the project with the given version: allows newer minor versions but not the next major version (eg. <c>&gt;=1.4 &lt;2.0</c>). Matches the build tool -pinPluginVersions option.
+        /// </summary>
+        /// <param name="version">The project version.</param>
+        /// <returns>The version constraint.</returns>
+        internal static string GetDefaultVersionConstraint(Version version)
+        {
+            return $">={version.Major}.{version.Minor} <{version.Major + 1}.0";
+        }
+
+        /// <summary>
         /// Resolves the references graph of the root project so that each project name maps to a single project instance.
         /// When the same project (eg. plugin) is found at multiple locations, the one nearest to the root project wins (fewest reference hops) and all references are redirected to it.
         /// Among instances at the same distance, the highest version that satisfies the references version constraints is picked (then declaration order).
