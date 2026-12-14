@@ -72,7 +72,17 @@ namespace Flax.Build
                     if (projectFiles.Length == 1)
                     {
                         Globals.Project = ProjectInfo.Load(projectFiles[0]);
-                        ProjectInfo.ResolveReferences(Globals.Project);
+                        var resolution = ProjectInfo.ResolveReferences(Globals.Project);
+
+                        // Update or verify the plugins lock file (skip for engine itself)
+                        static bool IsEngineProject(ProjectInfo project) => string.Equals(Path.GetFullPath(project.ProjectFolderPath).TrimEnd('\\', '/'), Path.GetFullPath(Globals.EngineRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+                        if (!IsEngineProject(Globals.Project))
+                        {
+                            var lockedPlugins = Configuration.LockedPlugins;
+                            if (!lockedPlugins && Globals.Project.Configuration != null && Globals.Project.Configuration.TryGetValue("LockedPlugins", out var lockedValue))
+                                bool.TryParse(lockedValue, out lockedPlugins);
+                            PluginsLock.Process(Globals.Project, resolution, lockedPlugins, IsEngineProject);
+                        }
                     }
                     else if (projectFiles.Length > 1)
                         throw new Exception("Too many project files. Don't know which to pick.");

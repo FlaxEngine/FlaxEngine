@@ -136,6 +136,12 @@ namespace Flax.Build
         public static bool StrictPluginDeps = false;
 
         /// <summary>
+        /// Fails when the plugins lock file of the project (eg. Game.flaxproj.lock) is missing or out of date, instead of updating it. Use it on build servers to ensure that builds use the same plugins as committed.
+        /// </summary>
+        [CommandLine("lockedPlugins", "Fails when the plugins lock file of the project (eg. Game.flaxproj.lock) is missing or out of date, instead of updating it.")]
+        public static bool LockedPlugins = false;
+
+        /// <summary>
         /// Outputs the Chrome Trace Event file (in Json format) with performance events for build system profiling.
         /// </summary>
         [CommandLine("traceEventFile", "<path>", "Outputs the Trace Event file (in Json format) with performance events for build system profiling.")]
