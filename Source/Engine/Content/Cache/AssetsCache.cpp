@@ -376,6 +376,105 @@ void AssetsCache::GetAllByTypeName(const StringView& typeName, Array<Guid>& resu
 
 #if ASSETS_CACHE_EDITABLE
 
+// Compares the spellings of two normalized storage paths.
+static bool CompareStoragePaths(const String& path, const String& otherPath)
+{
+#if PLATFORM_WINDOWS
+    return StringUtils::CompareIgnoreCase(path.GetText(), otherPath.GetText()) == 0;
+#else
+    return StringUtils::Compare(path.GetText(), otherPath.GetText()) == 0;
+#endif
+}
+
+// Resolves a storage path that is relative to the project folder into the full path of the asset file.
+static void ResolveProjectRelativeStoragePath(String& path)
+{
+    if (!FileSystem::IsRelative(path))
+        return;
+
+    String resolved = Globals::ProjectFolder / path;
+    StringUtils::PathRemoveRelativeParts(resolved);
+    path = resolved;
+}
+
+// Checks if one of the two paths ends with the other one, in front of a path separator (so that
+// 'Content/X.flax' does not match 'MyContent/X.flax').
+static bool IsStoragePathSuffix(const String& path, const String& otherPath)
+{
+    const int32 aLen = path.Length();
+    const int32 bLen = otherPath.Length();
+    const int32 sharedLen = Math::Min(aLen, bLen);
+    const Char* aTail = path.GetText() + (aLen - sharedLen);
+    const Char* bTail = otherPath.GetText() + (bLen - sharedLen);
+#if PLATFORM_WINDOWS
+    if (StringUtils::CompareIgnoreCase(aTail, bTail) != 0)
+#else
+    if (StringUtils::Compare(aTail, bTail) != 0)
+#endif
+        return false;
+    if (aLen == bLen)
+        return true;
+
+    const Char* longer = aLen > bLen ? path.GetText() : otherPath.GetText();
+    const Char before = longer[(Math::Max(aLen, bLen) - sharedLen) - 1];
+    return before == TEXT('/') || before == TEXT('\\');
+}
+
+// Checks whether two asset storage paths point to the same file.
+// The same file reaches the assets cache more than once, not always with the same spelling of its
+// path: the project content is registered with a full path while the cooked content registers it
+// relative to the project ('Content/Materials/X.flax' next to '/<project>/Content/Materials/X.flax'),
+// and on Windows the case of the drive letter depends on how the editor was started. A plain string
+// compare turns that into an asset ID collision, and resolving a collision rewrites the ID inside the
+// asset file (see ChangeAssetID below), which leaves the cache and the thumbnails pointing at the
+// previous ID so the asset cannot be loaded any more. This helper keeps the spellings of one path
+// from being treated as two different storages.
+static bool IsSameStoragePath(const StringView& path, const StringView& otherPath)
+{
+    String a = String(path);
+    String b = String(otherPath);
+    FileSystem::NormalizePath(a);
+    FileSystem::NormalizePath(b);
+    if (a.IsEmpty() || b.IsEmpty())
+        return false;
+
+    // Two full paths have to match as they are. Matching them by a shared tail would treat two different files as one
+    // storage (eg. the same path inside of the content of the game project and inside of the content of a plugin).
+    const bool aIsRelative = FileSystem::IsRelative(a);
+    const bool bIsRelative = FileSystem::IsRelative(b);
+    if (!aIsRelative && !bIsRelative)
+        return CompareStoragePaths(a, b);
+    // At least one of them is relative - resolve it against the project folder (the same convention as the content
+    // storage manager uses, see ContentStorageManager::FormatPath) and compare the spellings of the path.
+    ResolveProjectRelativeStoragePath(a);
+    ResolveProjectRelativeStoragePath(b);
+    if (CompareStoragePaths(a, b))
+        return true;
+
+    // A relative spelling that names a file of the project denotes that file and nothing else, so the two paths are two
+    // different storages here (eg. the same path inside of the content of the game project and inside of the content of a
+    // plugin). Only when it names no file of the project (eg. an asset of a package mounted outside of the project folder)
+    // a tail match is accepted as the only relation between the two spellings that this helper can check.
+    if ((aIsRelative && FileSystem::FileExists(a)) || (bIsRelative && FileSystem::FileExists(b)))
+        return false;
+
+    return IsStoragePathSuffix(a, b);
+}
+
+// Checks whether an asset storage is one of the throwaway copies that the editor keeps in the
+// temporary folder. A Material, Model or Animation editing window edits a copy of the asset (the log
+// shows it as '/tmp/<id>/<assetId>.flax'), and that copy gets a new asset ID. This cache is the
+// project map from an asset path to its ID, and an asset ID collision is resolved by rewriting the
+// ID inside the asset file (see ChangeAssetID below), so the entry of a copy here can take over the
+// ID of a real asset: the copy is deleted on exit, the real file keeps its own ID, and every
+// reference to the taken ID stops loading from the next launch on, with the message 'Cannot find
+// asset <id> within Asset <file>'. The copy stays registered (the editing window needs it), it just
+// never wins over the real asset.
+static bool IsTemporaryStoragePath(const StringView& path)
+{
+    return path.StartsWith(Globals::TemporaryFolder) && !path.StartsWith(Globals::ProjectFolder);
+}
+
 void AssetsCache::RegisterAssets(FlaxStorage* storage)
 {
     PROFILE_CPU();
@@ -400,6 +499,7 @@ void AssetsCache::RegisterAssets(FlaxStorage* storage)
     // Find asset IDs collisions
     AssetInfo info;
     Array<int32> duplicatedEntries;
+    Array<int32> skippedEntries;
     for (int32 i = 0; i < entries.Count(); i++)
     {
         auto& e = entries[i];
@@ -408,26 +508,45 @@ void AssetsCache::RegisterAssets(FlaxStorage* storage)
         // Check if storage contains ID which has been already registered
         if (FindAsset(e.ID, info))
         {
-#if PLATFORM_WINDOWS
-            // On Windows - if you start your project using a shortcut/VS commandline -project, and using a upper/lower drive letter, it could the cache (case doesn't matter on OS)
-            if (StringUtils::CompareIgnoreCase(storagePath.GetText(), info.Path.GetText()) != 0)
-            {
-                LOG(Warning, "Founded duplicated asset \'{0}\'. Locations: \'{1}\' and \'{2}\'", e.ID, storagePath, info.Path);
-                duplicatedEntries.Add(i);
-            }
-            else
+            // A storage path can reach this point more than once for the same file (see
+            // IsSameStoragePath above), on Windows also with a different drive letter case. That is
+            // not an asset ID collision: dropping the entry of the earlier registration keeps the
+            // original ID, so the references to this asset survive. The same goes for an asset ID
+            // that a temporary copy of the asset holds (see IsTemporaryStoragePath above) - the real
+            // file wins. Only an ID that two real files claim goes through the resolution below,
+            // which changes the ID inside the file and saves it.
+            const bool isNewTemporary = IsTemporaryStoragePath(storagePath);
+            const bool isOldTemporary = IsTemporaryStoragePath(info.Path);
+            if (IsSameStoragePath(storagePath, info.Path))
             {
                 // Remove from registry so we can add it again later with the original ID, so we don't loose relations
                 for (auto j = _registry.Begin(); j.IsNotEnd(); ++j)
                 {
-                    if (StringUtils::CompareIgnoreCase(j->Value.Info.Path.GetText(), storagePath.GetText()) == 0)
+                    if (IsSameStoragePath(j->Value.Info.Path, storagePath))
                         _registry.Remove(j);
                 }
             }
-#else
-            LOG(Warning, "Founded duplicated asset \'{0}\'. Locations: \'{1}\' and \'{2}\'", e.ID, storagePath, info.Path);
-            duplicatedEntries.Add(i);
-#endif
+            else if (isNewTemporary && !isOldTemporary)
+            {
+                // The real asset owns this ID, its throwaway copy does not get an entry
+                LOG(Info, "Skipping the registration of a temporary copy of asset \'{0}\' from \'{1}\'", e.ID, storagePath);
+                skippedEntries.Add(i);
+            }
+            else if (!isNewTemporary && isOldTemporary)
+            {
+                // Drop the entry of the copy so the real asset can be registered with its own ID
+                LOG(Info, "Removed the entry of a temporary copy of asset \'{0}\' at \'{1}\'", e.ID, info.Path);
+                for (auto j = _registry.Begin(); j.IsNotEnd(); ++j)
+                {
+                    if (IsSameStoragePath(j->Value.Info.Path, info.Path))
+                        _registry.Remove(j);
+                }
+            }
+            else
+            {
+                LOG(Warning, "Founded duplicated asset \'{0}\'. Locations: \'{1}\' and \'{2}\'", e.ID, storagePath, info.Path);
+                duplicatedEntries.Add(i);
+            }
         }
     }
 
@@ -457,6 +576,9 @@ void AssetsCache::RegisterAssets(FlaxStorage* storage)
     // Register all entries
     for (int32 i = 0; i < entries.Count(); i++)
     {
+        if (skippedEntries.Contains(i))
+            continue;
+
         auto& e = entries[i];
         LOG(Info, "Register asset {0}:{1} \'{2}\'", e.ID, e.TypeName, storagePath);
         _registry.Add(e.ID, Entry(e.ID, e.TypeName, storagePath));
@@ -609,8 +731,14 @@ void AssetsCache::RegisterAsset(const Guid& id, const String& typeName, const St
         {
             if (e.Info.Path != path)
             {
-                e.Info.Path = path;
-                _isDirty = true;
+                // Do not let a temporary copy take over the path of a real asset file (see
+                // IsTemporaryStoragePath above) - the copy is deleted when the editor exits, and
+                // references to this ID would stop resolving to the file on the next launch.
+                if (!(IsTemporaryStoragePath(path) && !IsTemporaryStoragePath(e.Info.Path)))
+                {
+                    e.Info.Path = path;
+                    _isDirty = true;
+                }
             }
             if (e.Info.TypeName != typeName)
             {
