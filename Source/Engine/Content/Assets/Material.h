@@ -27,6 +27,70 @@ public:
 
 #if USE_EDITOR
     /// <summary>
+    /// Gets the path to the custom shader source code file (HLSL) that can override the default implementation of
+    /// the selected material shader methods (see MaterialShaderHooks). Empty if not used (material graph only).
+    /// </summary>
+    API_PROPERTY() String GetCustomShaderSource() const;
+
+    /// <summary>
+    /// Sets the path to the custom shader source code file (HLSL) that can override the default implementation of
+    /// the selected material shader methods (see MaterialShaderHooks). Set to empty value to use the material graph only.
+    /// </summary>
+    /// <remarks>The material shader source code is regenerated (and recompiled) on the next asset load.</remarks>
+    API_PROPERTY() void SetCustomShaderSource(const StringView& value);
+
+    /// <summary>
+    /// Gets the material resources that the custom shader source code file of the material declares (see MaterialShaderHooks).
+    /// The engine creates a material parameter for every declared resource so the game code or the editor binds its value.
+    /// </summary>
+    /// <param name="names">Output for the names of the resources (grouped by the directive that declares them, every group in the order of its directives in the shader source code file).</param>
+    /// <param name="types">Output for the type of every resource (a value of the MaterialParameterType enumeration). It is index-aligned with the names.</param>
+    /// <param name="values">Output for the default value of every resource (only the constant resources use it). It is index-aligned with the names.</param>
+    API_FUNCTION() void GetShaderResources(API_PARAM(Out) Array<String>& names, API_PARAM(Out) Array<int32>& types, API_PARAM(Out) Array<Float4>& values) const;
+    /// <summary>
+    /// Gets the material shader methods (hooks) that the custom shader source code file of the material implements (see MaterialShaderHooks).
+    /// The engine uses the implementation of a method instead of the default (material graph based) implementation so the material graph
+    /// outputs that an implemented method provides are not used by the material (the editor marks them as inactive).
+    /// </summary>
+    /// <param name="names">Output for the names of the implemented methods (in the order of the material shader hooks).</param>
+    /// <param name="descriptions">Output for the description of every implemented method. It is index-aligned with the names.</param>
+    API_FUNCTION() void GetImplementedShaderHooks(API_PARAM(Out) Array<String>& names, API_PARAM(Out) Array<String>& descriptions) const;
+
+    /// <summary>
+    /// Gets the text with the information about the material shader hooks (the material shader methods that can be
+    /// overridden by a custom shader source code file) supported by the given material domain.
+    /// </summary>
+    /// <param name="shaderSourcePath">The path to the custom shader source code file to inspect (can be empty).</param>
+    /// <param name="domain">The material shader domain.</param>
+    /// <returns>The text with the hooks information (empty if there are no hooks for the domain).</returns>
+    API_FUNCTION() static String GetShaderHooksInfo(const StringView& shaderSourcePath, MaterialDomain domain);
+
+    /// <summary>
+    /// Creates a new custom material shader source code file (HLSL) that contains the template implementation of the
+    /// material shader hooks supported by the given material domain.
+    /// </summary>
+    /// <param name="path">The target file path.</param>
+    /// <param name="domain">The material shader domain.</param>
+    /// <returns>True if have created the file, otherwise false.</returns>
+    API_FUNCTION() static bool CreateShaderSourceTemplate(const StringView& path, MaterialDomain domain);
+
+    /// <summary>
+    /// Creates a new custom material shader source code file (HLSL) that lists all of the material shader hooks.
+    /// </summary>
+    /// <param name="path">The target file path.</param>
+    /// <returns>True if have created the file, otherwise false.</returns>
+    API_FUNCTION() static bool CreateShaderHooksTemplate(const StringView& path);
+
+    /// <summary>
+    /// Checks if the given shader source code file is marked as a material shader hooks template (a file that can be used as a custom shader source code of a material).
+    /// Such files can be turned into a material asset from the Content tree context menu.
+    /// </summary>
+    /// <returns>True if the file is marked as a material shader hooks template, otherwise false.</returns>
+    API_FUNCTION() static bool IsShaderSourceTemplate(const StringView& path);
+#endif
+
+#if USE_EDITOR
+    /// <summary>
     /// Updates the material surface (save new one, discard cached data, reload asset).
     /// </summary>
     /// <param name="data">The surface graph data.</param>
@@ -68,5 +132,35 @@ protected:
     AssetChunksFlag getChunksToPreload() const override;
 #if USE_EDITOR
     void OnDependencyModified(BinaryAsset* asset) override;
+
+    /// <summary>
+    /// Checks if the custom shader source code file has been modified after the material shader source code has been generated (uses the file timestamp stored in the asset metadata).
+    /// </summary>
+    bool IsCustomShaderSourceOutdated() const;
+
+    /// <summary>
+    /// Reads the custom shader source code file path from the asset metadata.
+    /// </summary>
+    void ReadCustomShaderSource();
+
+    /// <summary>
+    /// Writes the custom shader source code file path and its timestamp (used to check if the material shader source code has to be regenerated) to the asset metadata.
+    /// </summary>
+    /// <param name="value">The path of the shader source code file with the material shader hooks overrides (absolute path).</param>
+    /// <param name="resetSourceTime">If set to true it drops the stored source file timestamp so the material shader source code will be regenerated.</param>
+    void WriteCustomShaderSource(const StringView& value, bool resetSourceTime = true);
+
+    /// <summary>
+    /// Drops the generated material shader source code and the cached shader data so the material shader will be regenerated.
+    /// </summary>
+    void InvalidateGeneratedSource();
+#endif
+
+private:
+#if USE_EDITOR
+    // The custom material shader source code file path with the material shader hooks overrides (read from the asset metadata).
+    String _customShaderSource;
+    // The timestamp of the custom shader source code file used for the latest material shader source code generation (DateTime::MinValue if not generated with it yet).
+    DateTime _customShaderSourceTime = DateTime::MinValue();
 #endif
 };

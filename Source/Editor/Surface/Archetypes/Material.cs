@@ -1,6 +1,7 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
+using System.Collections.Generic;
 using FlaxEditor.Content.Settings;
 using FlaxEditor.Scripting;
 using FlaxEditor.Surface.Elements;
@@ -93,6 +94,12 @@ namespace FlaxEditor.Surface.Archetypes
                 if (!(Surface?.Owner is MaterialWindow materialWindow) || materialWindow.Item == null)
                     return;
 
+                UpdateBoxesFromMaterial(materialWindow);
+                UpdateBoxesFromShaderSource(materialWindow);
+            }
+
+            private void UpdateBoxesFromMaterial(MaterialWindow materialWindow)
+            {
                 // Layered material
                 if (GetBox(MaterialNodeBoxes.Layer).HasAnyConnection)
                 {
@@ -220,6 +227,106 @@ namespace FlaxEditor.Surface.Archetypes
                 }
                 default: throw new ArgumentOutOfRangeException();
                 }
+            }
+
+            /// <summary>
+            /// The tooltip that marks a material graph output that an implemented material shader method provides.
+            /// </summary>
+            private const string ShaderSourceTooltipNote = "\n\nThe value of this output comes from the custom shader source code file of the material (the material graph does not provide it).";
+
+            /// <summary>
+            /// Maps a material shader method (implemented by the custom shader source code file of the material) to the material graph
+            /// outputs that it provides. The implementation of a method replaces the default (material graph based) implementation so the
+            /// material does not use the value connected to an output that the method provides (see Material.GetImplementedShaderHooks).
+            /// </summary>
+            private static readonly Dictionary<string, MaterialNodeBoxes[]> ShaderSourceMethodOutputs = new Dictionary<string, MaterialNodeBoxes[]>
+            {
+                { "GetMaterialVS", new[] { MaterialNodeBoxes.PositionOffset, MaterialNodeBoxes.TessellationMultiplier } },
+                { "GetMaterialDS", new[] { MaterialNodeBoxes.WorldDisplacement } },
+                {
+                    "GetMaterialPS", new[]
+                    {
+                        MaterialNodeBoxes.Color,
+                        MaterialNodeBoxes.Mask,
+                        MaterialNodeBoxes.Emissive,
+                        MaterialNodeBoxes.Metalness,
+                        MaterialNodeBoxes.Specular,
+                        MaterialNodeBoxes.Roughness,
+                        MaterialNodeBoxes.AmbientOcclusion,
+                        MaterialNodeBoxes.Normal,
+                        MaterialNodeBoxes.Opacity,
+                        MaterialNodeBoxes.Refraction,
+                        MaterialNodeBoxes.SubsurfaceColor,
+                    }
+                },
+            };
+
+            /// <summary>
+            /// Checks if an implemented material shader method provides the value of some of the material graph outputs
+            /// (so the material graph does not drive them anymore - see UpdateBoxesFromShaderSource).
+            /// </summary>
+            internal static bool ProvidesMaterialGraphOutputs(string method)
+            {
+                return ShaderSourceMethodOutputs.ContainsKey(method);
+            }
+
+            /// <summary>
+            /// Marks as inactive the material graph outputs that the custom shader source code file of the material provides and shows the
+            /// overridden material shader methods in the node tooltip.
+            /// </summary>
+            private void UpdateBoxesFromShaderSource(MaterialWindow materialWindow)
+            {
+                var material = materialWindow.Asset;
+                if (material == null)
+                    return; // A window can be open for an asset that failed to load
+                material.GetImplementedShaderHooks(out var methods, out _);
+
+                // Reset the outputs that a material shader method can provide (the shader source code file or its code might have changed)
+                foreach (var outputs in ShaderSourceMethodOutputs.Values)
+                {
+                    foreach (var output in outputs)
+                    {
+                        var box = GetBox(output);
+                        if (box?.TooltipText != null && box.TooltipText.EndsWith(ShaderSourceTooltipNote))
+                            box.TooltipText = box.TooltipText.Substring(0, box.TooltipText.Length - ShaderSourceTooltipNote.Length);
+                    }
+                }
+
+                // Mark as inactive the outputs provided by an implemented material shader method
+                int methodsCount = 0;
+                if (methods != null)
+                {
+                    foreach (var method in methods)
+                    {
+                        if (!ShaderSourceMethodOutputs.TryGetValue(method, out var outputs))
+                            continue;
+
+                        foreach (var output in outputs)
+                        {
+                            var box = GetBox(output);
+                            if (box == null)
+                                continue;
+
+                            box.IsActive = false;
+                            box.TooltipText += ShaderSourceTooltipNote;
+                        }
+
+                        methodsCount++;
+                    }
+                }
+
+                // Explain the material shader methods overridden by the shader source code file of the material
+                var tooltip = string.IsNullOrEmpty(Archetype.Signature) ? Archetype.Title : Archetype.Signature;
+                if (!string.IsNullOrEmpty(Archetype.Description))
+                    tooltip += "\n" + Archetype.Description;
+                if (methods != null && methods.Length != 0)
+                {
+                    var shaderSource = System.IO.Path.GetFileNameWithoutExtension(material.CustomShaderSource);
+                    tooltip += "\n\nThe shader source code file '" + shaderSource + "' overrides:\n" + string.Join("\n", methods);
+                    if (methodsCount != 0)
+                        tooltip += "\n\nThe material graph outputs that these methods provide are not used by the material.";
+                }
+                TooltipText = tooltip;
             }
 
             /// <inheritdoc />

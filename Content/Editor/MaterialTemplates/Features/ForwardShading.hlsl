@@ -43,6 +43,7 @@ LightData GetLocalLight(uint i) { return LocalLights[i]; }
 @5// Forward Shading: Shaders
 
 // Pixel Shader function for Forward Pass
+#if !defined(MATERIAL_HOOK_PS_FORWARD)
 META_PS(USE_FORWARD, FEATURE_LEVEL_ES2)
 void PS_Forward(
 		in PixelInput input
@@ -57,6 +58,10 @@ void PS_Forward(
 
 	// Get material parameters
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Masking
 #if MATERIAL_MASKED
@@ -194,3 +199,4 @@ void PS_Forward(
 
 #endif
 }
+#endif

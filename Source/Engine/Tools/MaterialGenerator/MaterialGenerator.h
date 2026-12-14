@@ -120,6 +120,13 @@ private:
     MaterialValue _ddx, _ddy, _cameraVector;
 
 public:
+
+    /// <summary>
+    /// The optional path of the custom shader source code file (HLSL) with the material shader hooks that override the
+    /// default implementation of the material shader methods (see MaterialShaderHooks). Empty if not used (material graph only).
+    /// </summary>
+    String CustomShaderSource;
+
     MaterialGenerator();
     ~MaterialGenerator();
 

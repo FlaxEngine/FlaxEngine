@@ -142,21 +142,29 @@ float4 GetVertexColor(MaterialInput input)
 
 @8
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
 // Get material properties function (for pixel shader)
 Material GetMaterialPS(MaterialInput input)
 {
 @4
 }
+#endif
 
 // Pixel Shader function for PostFx materials rendering
+#if !defined(MATERIAL_HOOK_PS_POST_FX)
 META_PS(true, FEATURE_LEVEL_ES2)
 float4 PS_PostFx(PixelInput input) : SV_Target0
 {
 	// Get material parameters
 	MaterialInput materialInput = GetMaterialInput(input);
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	return float4(material.Emissive, material.Opacity);
 }
+#endif
 
 @9

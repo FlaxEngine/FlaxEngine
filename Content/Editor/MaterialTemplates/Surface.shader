@@ -274,26 +274,6 @@ float4 GetVertexColor(MaterialInput input)
 #endif
 }
 
-@8
-
-// Get material properties function (for vertex shader)
-Material GetMaterialVS(MaterialInput input)
-{
-@5
-}
-
-// Get material properties function (for domain shader)
-Material GetMaterialDS(MaterialInput input)
-{
-@6
-}
-
-// Get material properties function (for pixel shader)
-Material GetMaterialPS(MaterialInput input)
-{
-@4
-}
-
 // Calculates the transform matrix from mesh tangent space to local space
 float3x3 CalcTangentToLocal(ModelInput input)
 {
@@ -307,10 +287,99 @@ float3x3 CalcTangentToLocal(ModelInput input)
 float3x3 CalcTangentToWorld(float4x4 world, float3x3 tangentToLocal)
 {
 	float3x3 localToWorld = RemoveScaleFromLocalToWorld((float3x3)world);
-	return mul(tangentToLocal, localToWorld); 
+	return mul(tangentToLocal, localToWorld);
+}
+#if USE_SKINNING
+
+// Calculates the transposed transform matrix for the given bone index
+float3x4 GetBoneMatrix(uint index)
+{
+	float4 a = BoneMatrices[index * 3];
+	float4 b = BoneMatrices[index * 3 + 1];
+	float4 c = BoneMatrices[index * 3 + 2];
+	return float3x4(a, b, c);
 }
 
+// Calculates the transposed transform matrix for the given vertex (uses blending)
+float3x4 GetBoneMatrix(ModelInput_Skinned input, uint skinningOffset)
+{
+	float weightsSum = input.BlendWeights.x + input.BlendWeights.y + input.BlendWeights.z + input.BlendWeights.w;
+	float mainWeight = input.BlendWeights.x + (1.0f - weightsSum); // Re-normalize to account for 16-bit weights encoding erros
+	float3x4 boneMatrix = mainWeight * GetBoneMatrix(input.BlendIndices.x + skinningOffset);
+	boneMatrix += input.BlendWeights.y * GetBoneMatrix(input.BlendIndices.y + skinningOffset);
+	boneMatrix += input.BlendWeights.z * GetBoneMatrix(input.BlendIndices.z + skinningOffset);
+	boneMatrix += input.BlendWeights.w * GetBoneMatrix(input.BlendIndices.w + skinningOffset);
+	return boneMatrix;
+}
+
+// Transforms the vertex position by weighted sum of the skinning matrices
+float3 SkinPosition(ModelInput_Skinned input, float3x4 boneMatrix)
+{
+	return mul(boneMatrix, float4(input.Position.xyz, 1));
+}
+
+// Transforms the vertex position by weighted sum of the skinning matrices
+float3x3 SkinTangents(ModelInput_Skinned input, float3x4 boneMatrix)
+{
+	// Unpack vertex tangent frame
+	float bitangentSign = input.Tangent.w ? -1.0f : +1.0f;
+	float3 normal = input.Normal.xyz * 2.0 - 1.0;
+	float3 tangent = input.Tangent.xyz * 2.0 - 1.0;
+
+	// Apply skinning
+	tangent = normalize(mul(boneMatrix, float4(tangent, 0)));
+	normal = normalize(mul(boneMatrix, float4(normal, 0)));
+
+	float3 bitangent = normalize(cross(normal, tangent) * bitangentSign);
+	return float3x3(tangent, bitangent, normal);
+}
+#endif
+#if USE_DITHERED_LOD_TRANSITION
+
+void ClipLODTransition(MaterialInput input)
+{
+	float ditherFactor = input.Object.LODDitherFactor;
+	if (abs(ditherFactor) > 0.001)
+	{
+		float randGrid = cos(dot(floor(input.SvPosition.xy), float2(347.83452793, 3343.28371863)));
+		float randGridFrac = frac(randGrid * 1000.0);
+		half mask = (ditherFactor < 0.0) ? (ditherFactor + 1.0 > randGridFrac) : (ditherFactor < randGridFrac);
+		clip(mask - 0.001);
+	}
+}
+
+#endif
+
+
+
+@8
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_VS)
+// Get material properties function (for vertex shader)
+Material GetMaterialVS(MaterialInput input)
+{
+@5
+}
+#endif
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_DS)
+// Get material properties function (for domain shader)
+Material GetMaterialDS(MaterialInput input)
+{
+@6
+}
+#endif
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+// Get material properties function (for pixel shader)
+Material GetMaterialPS(MaterialInput input)
+{
+@4
+}
+#endif
+
 // Vertex Shader function for GBuffer Pass and Depth Pass (with full vertex data)
+#if !defined(MATERIAL_HOOK_VS)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_PERMUTATION_1(USE_INSTANCING=0)
 META_PERMUTATION_1(USE_INSTANCING=1)
@@ -389,8 +458,10 @@ VertexOutput VS(ModelInput input)
 
 	return output;
 }
+#endif
 
 // Vertex Shader function for Depth Pass
+#if !defined(MATERIAL_HOOK_VS_DEPTH)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_PERMUTATION_1(USE_INSTANCING=0)
 META_PERMUTATION_1(USE_INSTANCING=1)
@@ -411,53 +482,12 @@ float4 VS_Depth(ModelInput_PosOnly input) : SV_Position
 	float4 position = PROJECT_POINT(float4(worldPosition, 1), ViewProjectionMatrix);
 	return position;
 }
+#endif
 
 #if USE_SKINNING
 
-// Calculates the transposed transform matrix for the given bone index
-float3x4 GetBoneMatrix(uint index)
-{
-	float4 a = BoneMatrices[index * 3];
-	float4 b = BoneMatrices[index * 3 + 1];
-	float4 c = BoneMatrices[index * 3 + 2];
-	return float3x4(a, b, c);
-}
-
-// Calculates the transposed transform matrix for the given vertex (uses blending)
-float3x4 GetBoneMatrix(ModelInput_Skinned input, uint skinningOffset)
-{
-	float weightsSum = input.BlendWeights.x + input.BlendWeights.y + input.BlendWeights.z + input.BlendWeights.w;
-	float mainWeight = input.BlendWeights.x + (1.0f - weightsSum); // Re-normalize to account for 16-bit weights encoding erros
-	float3x4 boneMatrix = mainWeight * GetBoneMatrix(input.BlendIndices.x + skinningOffset);
-	boneMatrix += input.BlendWeights.y * GetBoneMatrix(input.BlendIndices.y + skinningOffset);
-	boneMatrix += input.BlendWeights.z * GetBoneMatrix(input.BlendIndices.z + skinningOffset);
-	boneMatrix += input.BlendWeights.w * GetBoneMatrix(input.BlendIndices.w + skinningOffset);
-	return boneMatrix;
-}
-
-// Transforms the vertex position by weighted sum of the skinning matrices
-float3 SkinPosition(ModelInput_Skinned input, float3x4 boneMatrix)
-{
-	return mul(boneMatrix, float4(input.Position.xyz, 1));
-}
-
-// Transforms the vertex position by weighted sum of the skinning matrices
-float3x3 SkinTangents(ModelInput_Skinned input, float3x4 boneMatrix)
-{
-	// Unpack vertex tangent frame
-	float bitangentSign = input.Tangent.w ? -1.0f : +1.0f;
-	float3 normal = input.Normal.xyz * 2.0 - 1.0;
-	float3 tangent = input.Tangent.xyz * 2.0 - 1.0;
-
-	// Apply skinning
-	tangent = normalize(mul(boneMatrix, float4(tangent, 0)));
-	normal = normalize(mul(boneMatrix, float4(normal, 0)));
-
-	float3 bitangent = normalize(cross(normal, tangent) * bitangentSign);
-	return float3x3(tangent, bitangent, normal);
-}
-
 // Vertex Shader function for GBuffers/Depth Pass (skinned mesh rendering)
+#if !defined(MATERIAL_HOOK_VS_SKINNED)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_PERMUTATION_2(USE_SKINNING=1, USE_INSTANCING=0)
 META_PERMUTATION_3(USE_SKINNING=1, USE_INSTANCING=0, PER_BONE_MOTION_BLUR=1)
@@ -545,26 +575,12 @@ VertexOutput VS_Skinned(ModelInput_Skinned input)
 
 	return output;
 }
-
 #endif
-
-#if USE_DITHERED_LOD_TRANSITION
-
-void ClipLODTransition(MaterialInput input)
-{
-	float ditherFactor = input.Object.LODDitherFactor;
-	if (abs(ditherFactor) > 0.001)
-	{
-		float randGrid = cos(dot(floor(input.SvPosition.xy), float2(347.83452793, 3343.28371863)));
-		float randGridFrac = frac(randGrid * 1000.0);
-		half mask = (ditherFactor < 0.0) ? (ditherFactor + 1.0 > randGridFrac) : (ditherFactor < randGridFrac);
-		clip(mask - 0.001);
-	}
-}
 
 #endif
 
 // Pixel Shader function for Depth Pass
+#if !defined(MATERIAL_HOOK_PS_DEPTH)
 META_PS(true, FEATURE_LEVEL_ES2)
 void PS_Depth(PixelInput input)
 {
@@ -576,6 +592,10 @@ void PS_Depth(PixelInput input)
 #if MATERIAL_MASKED || MATERIAL_BLEND != MATERIAL_BLEND_OPAQUE
 	// Get material parameters
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Perform per pixel clipping
 #if MATERIAL_MASKED
@@ -586,6 +606,7 @@ void PS_Depth(PixelInput input)
 #endif
 #endif
 }
+#endif
 
 #if _PS_QuadOverdraw
 

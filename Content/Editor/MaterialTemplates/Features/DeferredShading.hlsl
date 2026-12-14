@@ -8,6 +8,7 @@
 @5// Deferred Shading: Shaders
 
 // Pixel Shader function for GBuffer Pass
+#if !defined(MATERIAL_HOOK_PS_GBUFFER)
 META_PS(true, FEATURE_LEVEL_ES2)
 META_PERMUTATION_1(USE_LIGHTMAP=0)
 META_PERMUTATION_1(USE_LIGHTMAP=1)
@@ -33,6 +34,10 @@ void PS_GBuffer(
 
 	// Get material parameters
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Masking
 #if MATERIAL_MASKED
@@ -80,3 +85,4 @@ void PS_GBuffer(
 
 #endif
 }
+#endif

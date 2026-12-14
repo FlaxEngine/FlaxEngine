@@ -636,6 +636,8 @@ namespace FlaxEditor.Surface
                  attributes
                 );
 
+                // Let the derived editors customize the value of the parameter (eg. to provide its default value)
+                SetupParameterValue(propertyValue, p);
                 var propertyLabel = new ParameterPropertyNameLabel(name, this)
                 {
                     Tag = pIndex,
@@ -681,6 +683,16 @@ namespace FlaxEditor.Surface
                     StartParameterRenaming(index, label);
                 });
             }
+        }
+
+        /// <summary>
+        /// Called for every parameter during the layout build, before its value editor is created. Use it to customize the value of the parameter
+        /// (eg. to provide the default value used by the *Reset to default* action of its context menu).
+        /// </summary>
+        /// <param name="value">The value container of the parameter.</param>
+        /// <param name="parameter">The parameter.</param>
+        protected virtual void SetupParameterValue(CustomValueContainer value, SurfaceParameter parameter)
+        {
         }
 
         private void OnAddParameterButtonClicked(Button button)

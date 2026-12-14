@@ -390,10 +390,17 @@ public:
     /// </summary>
     API_EVENT() static Delegate<Asset*> AssetReloading;
 
+    /// <summary>
+    /// Occurs when asset is loaded and ready to be used (after it finishes loading on the main thread).
+    /// </summary>
+    API_EVENT() static Delegate<Asset*> AssetLoaded;
+
 private:
     static void WaitForTask(ContentLoadTask* loadingTask, double timeoutInMilliseconds);
     static void tryCallOnLoaded(Asset* asset);
     static void onAssetLoaded(Asset* asset);
+    // Note: onAssetLoaded only queues the asset for the main thread. The AssetLoaded event of this class is
+    // sent from Asset::onLoaded_MainThread, when the asset is fully loaded and its own events were sent.
     static void onAssetUnload(Asset* asset);
     static void onAssetChangeId(Asset* asset, const Guid& oldId, const Guid& newId);
 #if USE_EDITOR

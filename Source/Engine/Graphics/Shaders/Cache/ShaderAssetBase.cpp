@@ -109,7 +109,19 @@ bool ShaderAssetBase::SaveShaderAsset() const
     AssetInitData data;
     data.SerializedVersion = ShaderStorage::Header::Version;
     data.CustomData.Link(&_shaderHeader);
-    parent->Metadata.Release();
+
+    // The metadata of a material asset stores the custom shader source code file path (the
+    // editor-only data of that feature), so it has to be written with the asset. Keep it only for
+    // the assets that use it: this call runs while the editor loads a shader asset (it writes the
+    // generated shader data into the file), so keeping the metadata of every shader asset - the
+    // shaders and the particle emitters of the engine content - rewrites their bytes on every
+    // session and turns them into modified files in versioned content (Sparks.flax,
+    // DefaultRadialMenu.flax). It also keeps stale importer data (the ImportPath of an imported
+    // shader source) inside the saved asset. An asset with no metadata has an empty metadata, so
+    // releasing it keeps the saved file byte identical.
+    const bool keepMetadata = parent->GetTypeName() == TEXT("FlaxEngine.Material") && parent->Metadata.Length() != 0;
+    if (!keepMetadata)
+        parent->Metadata.Release();
     return parent->SaveAsset(data);
 }
 
