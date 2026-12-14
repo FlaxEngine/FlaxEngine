@@ -368,7 +368,7 @@ VkPipeline GPUPipelineStateVulkan::GetState(RenderPassVulkan* renderPass, GPUVer
     // Cache it
     _pipelines.Add(key, pipeline);
 
-#if GPU_ENABLE_DEVELOPMENT
+#if GPU_ENABLE_DEVELOPMENT && !BUILD_RELEASE
     // Check if similar PSO was precached but this one missed (eg. due to RT/Depth mismatch on load/store)
     if (!precaching && _precachedPSOs.HasItems() && CommandLine::Options.GPUDebug.IsTrue())
     {
