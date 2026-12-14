@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace FlaxEngine.Tests
 {
     /// <summary>
-    /// Tests for <see cref="FlaxEditor.ProjectInfo"/> serialization.
+    /// Tests for <see cref="FlaxEditor.ProjectInfo"/> serialization and references resolution.
     /// </summary>
     [TestFixture]
     public class TestProjectInfo
