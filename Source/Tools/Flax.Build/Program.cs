@@ -74,10 +74,12 @@ namespace Flax.Build
                         Globals.Project = ProjectInfo.Load(projectFiles[0]);
                         var resolution = ProjectInfo.ResolveReferences(Globals.Project);
 
-                        // Update or verify the plugins lock file (skip for engine itself)
+                        // Pin plugins versions (if requested) and update or verify the plugins lock file (skip for engine itself)
                         static bool IsEngineProject(ProjectInfo project) => string.Equals(Path.GetFullPath(project.ProjectFolderPath).TrimEnd('\\', '/'), Path.GetFullPath(Globals.EngineRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
                         if (!IsEngineProject(Globals.Project))
                         {
+                            if (Configuration.PinPluginVersions)
+                                PluginVersionsPinning.Pin(Globals.Project, IsEngineProject);
                             var lockedPlugins = Configuration.LockedPlugins;
                             if (!lockedPlugins && Globals.Project.Configuration != null && Globals.Project.Configuration.TryGetValue("LockedPlugins", out var lockedValue))
                                 bool.TryParse(lockedValue, out lockedPlugins);

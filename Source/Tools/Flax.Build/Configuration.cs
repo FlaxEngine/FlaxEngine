@@ -142,6 +142,12 @@ namespace Flax.Build
         public static bool LockedPlugins = false;
 
         /// <summary>
+        /// Adds the missing version constraints to the references of the project file (eg. <c>"Version": "&gt;=1.4 &lt;2.0"</c>) using the versions of the currently used projects. References with version constraints are not modified.
+        /// </summary>
+        [CommandLine("pinPluginVersions", "Adds the missing version constraints to the references of the project file (eg. \">=1.4 <2.0\") using the versions of the currently used projects.")]
+        public static bool PinPluginVersions = false;
+
+        /// <summary>
         /// Outputs the Chrome Trace Event file (in Json format) with performance events for build system profiling.
         /// </summary>
         [CommandLine("traceEventFile", "<path>", "Outputs the Trace Event file (in Json format) with performance events for build system profiling.")]

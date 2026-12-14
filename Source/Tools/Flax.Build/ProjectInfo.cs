@@ -271,6 +271,12 @@ namespace Flax.Build
         public Version Version;
 
         /// <summary>
+        /// True if the project file doesn't specify the version (then <see cref="Version"/> is set to the default 1.0).
+        /// </summary>
+        [JsonIgnore]
+        public bool IsVersionMissing;
+
+        /// <summary>
         /// The project publisher company.
         /// </summary>
         public string Company = string.Empty;
@@ -715,7 +721,10 @@ namespace Flax.Build
                 if (string.IsNullOrEmpty(project.Name))
                     throw new Exception("Missing project name.");
                 if (project.Version == null)
+                {
                     project.Version = new Version(1, 0);
+                    project.IsVersionMissing = true;
+                }
                 if (project.Version.Revision == 0)
                     project.Version = new Version(project.Version.Major, project.Version.Minor, project.Version.Build);
                 if (project.Version.Build == 0 && project.Version.Revision == -1)
