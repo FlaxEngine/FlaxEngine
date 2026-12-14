@@ -126,7 +126,10 @@ void GPUSwapChainVulkan::SetFullscreen(bool isFullscreen)
     if (!_surface)
         return;
     // TODO: support fullscreen mode on Vulkan
-    MISSING_CODE("support fullscreen mode on Vulkan");
+    // Do not use MISSING_CODE here: WindowBase calls this from InitSwapChain for a
+    // window that asks for fullscreen, and MISSING_CODE reports a fatal error - a
+    // swap chain that cannot go fullscreen should stay as it is.
+    LOG(Warning, "Cannot change the fullscreen mode of the Vulkan swap chain: not supported yet.");
 #endif
 }
 
