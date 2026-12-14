@@ -401,7 +401,7 @@ ID3D12PipelineState* GPUPipelineStateDX12::GetState(const GPUPipelineStateKeyDX1
     }
 #endif
 
-#if GPU_ENABLE_DEVELOPMENT && COMPILE_WITH_PSO_PRECACHING
+#if GPU_ENABLE_DEVELOPMENT && COMPILE_WITH_PSO_PRECACHING && !BUILD_RELEASE
     // Check if similar PSO was precached but this one missed (eg. due to RT/Depth formats mismatch)
     if (!precaching && _precachedPSOs.HasItems() && CommandLine::Options.GPUDebug.IsTrue())
     {

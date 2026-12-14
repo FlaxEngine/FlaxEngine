@@ -457,7 +457,7 @@ public:
     /// </summary>
     API_FUNCTION(Attributes="DebugCommand") static void DumpResources();
 
-#if COMPILE_WITH_PSO_PRECACHING && !BUILD_RELEASE
+#if COMPILE_WITH_PSO_PRECACHING && GPU_ENABLE_DEVELOPMENT
     /// <summary>
     /// Dumps shaders and PSOs cache information to the log. Useful when profiling GPU driver hitches on DirectX 12 or Vulkan.
     /// </summary>
