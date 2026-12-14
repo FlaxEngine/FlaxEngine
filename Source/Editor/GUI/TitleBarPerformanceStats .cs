@@ -25,6 +25,8 @@ namespace FlaxEditor.GUI
         private Float2 _dragStartMouse;
         private Float2 _dragStartWindowPosition;
 
+        private bool showTitleBarPerformanceStats => Editor.Instance.Options.Options.Interface.TitleBarPerformanceStats != InterfaceOptions.EditorPerformanceStats.None;
+
         /// <summary>
         /// Optional callback used to start the owning title bar drag action.
         /// </summary>
@@ -52,7 +54,7 @@ namespace FlaxEditor.GUI
             _refreshTimer = 0.4f;
 
             var options = Editor.Instance.Options.Options.Interface;
-            _enabledByOptions = options.ShowTitleBarPerformanceStats && options.TitleBarPerformanceStats != InterfaceOptions.EditorPerformanceStats.None;
+            _enabledByOptions = showTitleBarPerformanceStats && options.TitleBarPerformanceStats != InterfaceOptions.EditorPerformanceStats.None;
             Visible = _enabledByOptions;
             if (!_enabledByOptions)
                 return;
@@ -223,7 +225,8 @@ namespace FlaxEditor.GUI
                 menu.AddButton("Hide performance stats", () =>
                 {
                     var options = Editor.Instance.Options;
-                    options.Options.Interface.ShowTitleBarPerformanceStats = false;
+                    options.Options.Interface.TitleBarPerformanceStats = InterfaceOptions.EditorPerformanceStats.None;
+                    Editor.Log("You can re-enable the performance stats in the Interface Editor Options.");
                     options.Apply(options.Options);
                 });
                 menu.Show(this, location);
