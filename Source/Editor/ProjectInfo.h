@@ -37,6 +37,11 @@ public:
         /// The referenced project.
         /// </summary>
         ProjectInfo* Project;
+
+        /// <summary>
+        /// The optional version constraint of the referenced project (eg. ">=1.2 <2.0"). Validated by the build tool.
+        /// </summary>
+        String Version;
     };
 
 public:
@@ -154,4 +159,35 @@ public:
     /// <param name="path">The path.</param>
     /// <returns>The loaded project.</returns>
     static ProjectInfo* Load(const String& path);
+
+    /// <summary>
+    /// The information about a project found at more than one location while resolving the project references.
+    /// </summary>
+    struct DuplicateProject
+    {
+        /// <summary>
+        /// The project instance that is used.
+        /// </summary>
+        ProjectInfo* Used;
+
+        /// <summary>
+        /// The project instance with the same name that is ignored (located at a different path).
+        /// </summary>
+        ProjectInfo* Ignored;
+
+        /// <summary>
+        /// The project that referenced the ignored instance.
+        /// </summary>
+        ProjectInfo* ReferencedBy;
+    };
+
+    /// <summary>
+    /// Resolves the references graph of the root project so that each project name maps to a single project instance.
+    /// When the same project (eg. plugin) is found at multiple locations, the one nearest to the root project wins (fewest reference hops) and all references are redirected to it.
+    /// Among instances at the same distance, the highest version that satisfies the references version constraints is picked (then declaration order).
+    /// Matches the build tool behavior so the editor uses the same projects as the compiled scripts.
+    /// </summary>
+    /// <param name="root">The root project.</param>
+    /// <param name="duplicates">The output list of found duplicates (one entry per ignored project instance).</param>
+    static void ResolveReferences(ProjectInfo* root, Array<DuplicateProject>& duplicates);
 };

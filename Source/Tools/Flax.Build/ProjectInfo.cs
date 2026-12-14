@@ -235,6 +235,12 @@ namespace Flax.Build
             [JsonIgnore]
             public ProjectInfo Project;
 
+            /// <summary>
+            /// The optional version constraint of the referenced project (eg. <c>&gt;=1.2 &lt;2.0</c>). See <see cref="VersionRange"/> for the format.
+            /// </summary>
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string Version;
+
             /// <inheritdoc />
             public override string ToString()
             {
@@ -423,6 +429,251 @@ namespace Flax.Build
             result.Add(this);
             foreach (var reference in References)
                 reference.Project.GetAllProjects(result);
+        }
+
+        /// <summary>
+        /// The information about a project found at more than one location while resolving the project references.
+        /// </summary>
+        public sealed class DuplicateProject
+        {
+            /// <summary>
+            /// The project instance used by the build.
+            /// </summary>
+            public ProjectInfo Used;
+
+            /// <summary>
+            /// The project instance with the same name that is ignored (located at a different path).
+            /// </summary>
+            public ProjectInfo Ignored;
+
+            /// <summary>
+            /// The project that referenced the ignored instance.
+            /// </summary>
+            public ProjectInfo ReferencedBy;
+        }
+
+        /// <summary>
+        /// The information about a project reference with a version constraint (see <see cref="Reference.Version"/>) that is not satisfied by the resolved project.
+        /// </summary>
+        public sealed class UnmetVersionConstraint
+        {
+            /// <summary>
+            /// The project that contains the reference.
+            /// </summary>
+            public ProjectInfo ReferencedBy;
+
+            /// <summary>
+            /// The reference with the version constraint.
+            /// </summary>
+            public Reference Reference;
+
+            /// <summary>
+            /// The project instance used by the build.
+            /// </summary>
+            public ProjectInfo Used;
+
+            /// <summary>
+            /// The chain of project names from the root project to the referenced project (eg. <c>Game -> PluginA -> Shared</c>).
+            /// </summary>
+            public string Chain;
+        }
+
+        /// <summary>
+        /// The result of the project references resolution.
+        /// </summary>
+        public sealed class ReferencesResolution
+        {
+            /// <summary>
+            /// The projects found at more than one location.
+            /// </summary>
+            public readonly List<DuplicateProject> Duplicates = new List<DuplicateProject>();
+
+            /// <summary>
+            /// The references with version constraints not satisfied by the resolved projects.
+            /// </summary>
+            public readonly List<UnmetVersionConstraint> UnmetConstraints = new List<UnmetVersionConstraint>();
+        }
+
+        /// <summary>
+        /// Resolves the references graph of the root project so that each project name maps to a single project instance and validates references version constraints.
+        /// When the same project (eg. plugin) is found at multiple locations, the one nearest to the root project wins (fewest reference hops) and all references are redirected to it.
+        /// Among instances at the same distance, the highest version that satisfies the references version constraints is picked (then declaration order).
+        /// Uses <see cref="global::Flax.Build.Configuration.StrictPluginVersions"/> or the root project configuration entry <c>StrictPluginVersions</c> to decide whether version issues are errors.
+        /// </summary>
+        /// <param name="root">The root project.</param>
+        /// <returns>The resolution result.</returns>
+        public static ReferencesResolution ResolveReferences(ProjectInfo root)
+        {
+            var strictVersions = global::Flax.Build.Configuration.StrictPluginVersions;
+            if (!strictVersions && root?.Configuration != null && root.Configuration.TryGetValue("StrictPluginVersions", out var strictValue))
+                bool.TryParse(strictValue, out strictVersions);
+            return ResolveReferences(root, strictVersions);
+        }
+
+        /// <summary>
+        /// Resolves the references graph of the root project so that each project name maps to a single project instance and validates references version constraints.
+        /// When the same project (eg. plugin) is found at multiple locations, the one nearest to the root project wins (fewest reference hops) and all references are redirected to it.
+        /// Among instances at the same distance, the highest version that satisfies the references version constraints is picked (then declaration order).
+        /// </summary>
+        /// <param name="root">The root project.</param>
+        /// <param name="strictVersions">If true, duplicates with different major versions and unmet version constraints fail the resolution with an exception, otherwise they are reported as warnings.</param>
+        /// <returns>The resolution result.</returns>
+        public static ReferencesResolution ResolveReferences(ProjectInfo root, bool strictVersions)
+        {
+            var result = new ReferencesResolution();
+            if (root == null)
+                return result;
+
+            // Level-by-level breadth-first traversal so the project closest to the root is picked first
+            var resolved = new Dictionary<string, ProjectInfo>(StringComparer.Ordinal) { { root.Name, root } };
+            var parents = new Dictionary<ProjectInfo, ProjectInfo>(ReferenceEqualityComparer.Instance);
+            var order = new List<ProjectInfo> { root };
+            var level = new List<ProjectInfo> { root };
+            while (level.Count != 0)
+            {
+                // Collect references to projects not resolved yet (grouped by name, in declaration order)
+                var candidates = new Dictionary<string, List<(ProjectInfo Project, Reference Reference)>>(StringComparer.Ordinal);
+                var candidatesOrder = new List<string>();
+                foreach (var project in level)
+                {
+                    foreach (var reference in project.References)
+                    {
+                        var referenced = reference.Project;
+                        if (referenced == null)
+                            continue;
+                        if (resolved.TryGetValue(referenced.Name, out var used))
+                        {
+                            if (!ReferenceEquals(used, referenced))
+                            {
+                                // Redirect reference to the already resolved instance
+                                result.Duplicates.Add(new DuplicateProject { Used = used, Ignored = referenced, ReferencedBy = project });
+                                reference.Project = used;
+                            }
+                            continue;
+                        }
+                        if (!candidates.TryGetValue(referenced.Name, out var list))
+                        {
+                            list = new List<(ProjectInfo, Reference)>();
+                            candidates.Add(referenced.Name, list);
+                            candidatesOrder.Add(referenced.Name);
+                        }
+                        list.Add((project, reference));
+                    }
+                }
+
+                // Pick a single instance of each project found at this level
+                var nextLevel = new List<ProjectInfo>();
+                foreach (var name in candidatesOrder)
+                {
+                    var references = candidates[name];
+                    var used = SelectProject(references.Select(x => x.Reference).ToList());
+                    resolved.Add(name, used);
+                    order.Add(used);
+                    nextLevel.Add(used);
+                    foreach (var (project, reference) in references)
+                    {
+                        if (ReferenceEquals(reference.Project, used))
+                        {
+                            parents.TryAdd(used, project);
+                            continue;
+                        }
+
+                        // Redirect reference to the selected instance
+                        result.Duplicates.Add(new DuplicateProject { Used = used, Ignored = reference.Project, ReferencedBy = project });
+                        reference.Project = used;
+                    }
+                }
+                level = nextLevel;
+            }
+
+            // Validate version constraints against the projects that will be used
+            foreach (var project in order)
+            {
+                foreach (var reference in project.References)
+                {
+                    if (reference.Project == null || string.IsNullOrWhiteSpace(reference.Version))
+                        continue;
+                    if (!VersionRange.TryParse(reference.Version, out var range))
+                    {
+                        Log.Warning($"Invalid version constraint '{reference.Version}' of reference {reference.Name} in project {project.Name}. Expected format: '>=1.2 <2.0'.");
+                    }
+                    else if (!range.Contains(reference.Project.Version))
+                    {
+                        var chain = new List<string> { reference.Project.Name };
+                        for (var p = project; p != null; parents.TryGetValue(p, out p))
+                            chain.Add(p.Name);
+                        chain.Reverse();
+                        result.UnmetConstraints.Add(new UnmetVersionConstraint { ReferencedBy = project, Reference = reference, Used = reference.Project, Chain = string.Join(" -> ", chain) });
+                    }
+                }
+            }
+
+            // Report issues
+            var errors = new List<string>();
+            var reported = new HashSet<ProjectInfo>(ReferenceEqualityComparer.Instance);
+            foreach (var duplicate in result.Duplicates)
+            {
+                if (!reported.Add(duplicate.Ignored))
+                    continue;
+                var used = duplicate.Used;
+                var ignored = duplicate.Ignored;
+                var usedVersion = used.Version?.ToString() ?? "unknown";
+                var ignoredVersion = ignored.Version?.ToString() ?? "unknown";
+                var message = $"Project {used.Name} is referenced from multiple locations. Using {used.ProjectPath} (version {usedVersion}), ignoring {ignored.ProjectPath} (version {ignoredVersion}) referenced by project {duplicate.ReferencedBy.Name}.";
+                if (Equals(used.Version, ignored.Version))
+                    Log.Verbose(message);
+                else if (used.Version != null && ignored.Version != null && used.Version.Major != ignored.Version.Major)
+                    errors.Add(message + " Major versions differ which may cause compilation or runtime errors.");
+                else
+                    Log.Warning(message);
+            }
+            foreach (var constraint in result.UnmetConstraints)
+            {
+                var usedVersion = constraint.Used.Version?.ToString() ?? "unknown";
+                errors.Add($"Project {constraint.ReferencedBy.Name} requires {constraint.Used.Name} version '{constraint.Reference.Version}' (references chain: {constraint.Chain}), but version {usedVersion} from {constraint.Used.ProjectPath} is used.");
+            }
+            foreach (var error in errors)
+            {
+                if (strictVersions)
+                    Log.Error(error);
+                else
+                    Log.Warning(error);
+            }
+            if (strictVersions && errors.Count != 0)
+                throw new BuildException(errors[0]);
+
+            return result;
+        }
+
+        /// <summary>
+        /// Selects the instance of a project referenced from multiple locations at the same distance from the root project.
+        /// Picks the highest version that satisfies all the version constraints of the references, or the highest version if none satisfies them. Ties are resolved by the declaration order.
+        /// </summary>
+        /// <param name="references">The references to the project (in declaration order).</param>
+        /// <returns>The selected project instance.</returns>
+        private static ProjectInfo SelectProject(List<Reference> references)
+        {
+            var ranges = new List<VersionRange>();
+            foreach (var reference in references)
+            {
+                if (!string.IsNullOrWhiteSpace(reference.Version) && VersionRange.TryParse(reference.Version, out var range))
+                    ranges.Add(range);
+            }
+            ProjectInfo best = null;
+            var bestSatisfies = false;
+            foreach (var reference in references)
+            {
+                var project = reference.Project;
+                if (ReferenceEquals(project, best))
+                    continue;
+                var satisfies = ranges.TrueForAll(x => x.Contains(project.Version));
+                if (best == null || (satisfies && !bestSatisfies) || (satisfies == bestSatisfies && VersionRange.Compare(project.Version, best.Version) > 0))
+                {
+                    best = project;
+                    bestSatisfies = satisfies;
+                }
+            }
+            return best;
         }
 
         /// <summary>

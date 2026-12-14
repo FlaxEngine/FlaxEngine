@@ -233,7 +233,7 @@ namespace FlaxEditor.Windows
         {
             var popup = new ContextMenuBase
             {
-                Size = new Float2(300, 125),
+                Size = new Float2(300, 155),
                 ClipChildren = false,
                 CullChildren = false,
             };
@@ -308,6 +308,29 @@ namespace FlaxEditor.Windows
             gitPathTextBox.LocalY += 60;
             gitPathTextBox.LocalX += 10;
 
+            var dependencyLabel = new Label
+            {
+                Parent = popup,
+                AnchorPreset = AnchorPresets.TopLeft,
+                AutoWidth = true,
+                Text = "Dependency",
+                HorizontalAlignment = TextAlignment.Near,
+            };
+            dependencyLabel.LocalX += 10;
+            dependencyLabel.LocalY += 90;
+
+            var dependencyDropdown = new Dropdown
+            {
+                Parent = popup,
+                AnchorPreset = AnchorPresets.TopLeft,
+                Items = { "Private", "Public" },
+                SelectedIndex = 0,
+                Width = 190,
+                TooltipText = "How the plugin modules are added to the game module dependencies (Game.Build.cs).\nPrivate: only the game module uses the plugin (recommended).\nPublic: the plugin is also exposed to modules that depend on the game module (use when game module public headers use plugin types).",
+            };
+            dependencyDropdown.LocalX += 100;
+            dependencyDropdown.LocalY += 90;
+
             var submitButton = new Button
             {
                 Parent = popup,
@@ -316,7 +339,7 @@ namespace FlaxEditor.Windows
                 Width = 70,
             };
             submitButton.LocalX += 300 * 0.5f - submitButton.Width - 10;
-            submitButton.LocalY += 90;
+            submitButton.LocalY += 120;
 
             submitButton.Clicked += () =>
             {
@@ -325,7 +348,7 @@ namespace FlaxEditor.Windows
                     Editor.LogWarning("Cannot create plugin due to name conflict.");
                     return;
                 }
-                OnCloneButtonClicked(nameTextBox.Text, gitPathTextBox.Text);
+                OnCloneButtonClicked(nameTextBox.Text, gitPathTextBox.Text, dependencyDropdown.SelectedIndex == 1);
                 nameTextBox.Clear();
                 gitPathTextBox.Clear();
                 popup.Hide();
@@ -339,7 +362,7 @@ namespace FlaxEditor.Windows
                 Width = 70,
             };
             cancelButton.LocalX += 300 * 0.5f + 10;
-            cancelButton.LocalY += 90;
+            cancelButton.LocalY += 120;
 
             cancelButton.Clicked += () =>
             {
@@ -354,7 +377,7 @@ namespace FlaxEditor.Windows
                 gitPathTextBox.Text = clipboardText.Trim();
         }
 
-        private async void OnCloneButtonClicked(string pluginName, string gitPath)
+        private async void OnCloneButtonClicked(string pluginName, string gitPath, bool publicDependency)
         {
             if (string.IsNullOrEmpty(gitPath))
             {
@@ -466,7 +489,7 @@ namespace FlaxEditor.Windows
                 return;
             }
 
-            await AddModuleReferencesInGameModule(clonePath);
+            await AddModuleReferencesInGameModule(clonePath, publicDependency);
             await AddReferenceToProject(pluginName, pluginProjectName);
 
             if (Editor.Options.Options.SourceCode.AutoGenerateScriptsProjectFiles)
@@ -792,7 +815,7 @@ namespace FlaxEditor.Windows
             MessageBox.Show($"{pluginName} has been successfully created. Restart editor for changes to take effect.", "Plugin Project Created", MessageBoxButtons.OK);
         }
 
-        private async Task AddModuleReferencesInGameModule(string pluginFolderPath)
+        private async Task AddModuleReferencesInGameModule(string pluginFolderPath, bool publicDependency)
         {
             // Common game build script location
             var gameScript = Path.Combine(Globals.ProjectFolder, "Source/Game/Game.Build.cs");
@@ -804,6 +827,7 @@ namespace FlaxEditor.Windows
                 {
                     insertLocation += 20;
                     var modifiedAny = false;
+                    var dependencies = publicDependency ? "PublicDependencies" : "PrivateDependencies";
 
                     // Find all code modules in a plugin to auto-reference them in game build script
                     foreach (var subDir in Directory.GetDirectories(Path.Combine(pluginFolderPath, "Source")))
@@ -815,7 +839,7 @@ namespace FlaxEditor.Windows
                             var text = await File.ReadAllTextAsync(pluginModuleScriptPath);
                             if (!text.Contains("GameEditorModule", StringComparison.OrdinalIgnoreCase))
                             {
-                                gameScriptContents = gameScriptContents.Insert(insertLocation, $"\n        options.PublicDependencies.Add(\"{pluginModuleName}\");");
+                                gameScriptContents = gameScriptContents.Insert(insertLocation, $"\n        options.{dependencies}.Add(\"{pluginModuleName}\");");
                                 modifiedAny = true;
                             }
                         }

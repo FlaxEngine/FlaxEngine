@@ -158,6 +158,7 @@ namespace Flax.Build
             {
                 // Find source files
                 var files = new List<string>();
+                var fileProjects = new Dictionary<string, ProjectInfo>(StringComparer.OrdinalIgnoreCase);
                 using (new ProfileEventScope("FindRules"))
                 {
                     // Use rules from any of the included projects workspace
@@ -168,7 +169,12 @@ namespace Flax.Build
                         {
                             var sourceFolder = Path.Combine(project.ProjectFolderPath, "Source");
                             if (Directory.Exists(sourceFolder))
+                            {
+                                var start = files.Count;
                                 FindRules(sourceFolder, files);
+                                for (int i = start; i < files.Count; i++)
+                                    fileProjects[files[i]] = project;
+                            }
                         }
                     }
                 }
@@ -249,6 +255,7 @@ namespace Flax.Build
                                 }
                             }
                             module.FolderPath = Path.GetDirectoryName(module.FilePath);
+                            fileProjects.TryGetValue(module.FilePath, out module.Project);
                             module.Init();
                             moduleObjects.Add(module);
                         }
@@ -266,6 +273,58 @@ namespace Flax.Build
             }
 
             return _rules;
+        }
+
+        private static readonly HashSet<(Module, Module)> _reportedDependencies = new HashSet<(Module, Module)>();
+
+        /// <summary>
+        /// Checks if the module can depend on the given module. A module can use modules from its own project, from the projects directly referenced by its project and from the engine.
+        /// </summary>
+        /// <param name="module">The module.</param>
+        /// <param name="dependency">The dependency module.</param>
+        /// <param name="engineProject">The engine project.</param>
+        /// <returns>True if dependency is allowed, otherwise false.</returns>
+        public static bool IsDependencyVisible(Module module, Module dependency, ProjectInfo engineProject)
+        {
+            var project = module.Project;
+            var dependencyProject = dependency.Project;
+            if (project == null || dependencyProject == null || ReferenceEquals(project, dependencyProject) || ReferenceEquals(dependencyProject, engineProject))
+                return true;
+            foreach (var reference in project.References)
+            {
+                if (ReferenceEquals(reference.Project, dependencyProject))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Validates the dependency between modules (see <see cref="IsDependencyVisible"/>). Logs a warning (once per modules pair) or fails the build in strict mode (see <see cref="Configuration.StrictPluginDeps"/>).
+        /// </summary>
+        /// <param name="module">The module.</param>
+        /// <param name="dependency">The dependency module.</param>
+        /// <param name="canFail">True if strict mode can fail the operation (eg. building), false to only log a warning (eg. project files generation).</param>
+        internal static void CheckDependencyVisibility(Module module, Module dependency, bool canFail)
+        {
+            if (IsDependencyVisible(module, dependency, EngineTarget.EngineProject))
+                return;
+
+            var project = module.Project;
+            var message = $"Module {module.Name} from project {project.Name} depends on module {dependency.Name} from project {dependency.Project.Name}, which is not referenced by project {project.Name}. Add a reference to {dependency.Project.Name} in {Path.GetFileName(project.ProjectPath)}.";
+            var strict = Configuration.StrictPluginDeps;
+            if (!strict && Globals.Project?.Configuration != null && Globals.Project.Configuration.TryGetValue("StrictPluginDeps", out var strictValue))
+                bool.TryParse(strictValue, out strict);
+            if (strict && canFail)
+            {
+                Log.Error(message);
+                throw new BuildException(message);
+            }
+            lock (_reportedDependencies)
+            {
+                if (!_reportedDependencies.Add((module, dependency)))
+                    return;
+            }
+            Log.Warning(message);
         }
 
         private static void FindRules(string directory, List<string> result)

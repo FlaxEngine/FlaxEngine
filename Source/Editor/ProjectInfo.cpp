@@ -3,6 +3,8 @@
 #include "ProjectInfo.h"
 #include "Engine/Platform/FileSystem.h"
 #include "Engine/Platform/File.h"
+#include "Engine/Core/Collections/Dictionary.h"
+#include "Engine/Core/Types/Pair.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Engine/Globals.h"
 #include "Engine/Core/Math/Quaternion.h"
@@ -120,6 +122,11 @@ bool ProjectInfo::SaveProject()
             stream.StartObject();
             stream.JKEY("Name");
             stream.String(reference.Name);
+            if (reference.Version.HasChars())
+            {
+                stream.JKEY("Version");
+                stream.String(reference.Version);
+            }
             stream.EndObject();
         }
         stream.EndArray();
@@ -210,6 +217,7 @@ bool ProjectInfo::LoadProject(const String& projectPath)
             auto& reference = References[i];
             auto& value = references[i];
             reference.Name = JsonTools::GetString(value, "Name", String::Empty);
+            reference.Version = JsonTools::GetString(value, "Version", String::Empty);
 
             String referencePath;
             if (reference.Name.StartsWith(TEXT("$(EnginePath)")))
@@ -316,6 +324,221 @@ bool ProjectInfo::LoadOldProject(const String& projectPath)
     }
 
     return false;
+}
+
+namespace
+{
+    struct VersionComparator
+    {
+        // 0 '=', 1 '>', 2 '>=', 3 '<', 4 '<='
+        int32 Operator;
+        ::Version Value;
+    };
+
+    ::Version NormalizeVersion(const ::Version& version)
+    {
+        return ::Version(version.Major(), version.Minor(), Math::Max(version.Build(), 0), Math::Max(version.Revision(), 0));
+    }
+
+    // Parses the version range constraint (the same format as used by the build tool, eg. ">=1.2 <2.0")
+    bool ParseVersionRange(const String& text, Array<VersionComparator>& result)
+    {
+        result.Clear();
+        const int32 length = text.Length();
+        int32 i = 0;
+        while (true)
+        {
+            while (i < length && (StringUtils::IsWhitespace(text[i]) || text[i] == ','))
+                i++;
+            if (i >= length)
+                break;
+            int32 op = 2;
+            if (text[i] == '>')
+            {
+                op = 1;
+                if (++i < length && text[i] == '=')
+                {
+                    op = 2;
+                    i++;
+                }
+            }
+            else if (text[i] == '<')
+            {
+                op = 3;
+                if (++i < length && text[i] == '=')
+                {
+                    op = 4;
+                    i++;
+                }
+            }
+            else if (text[i] == '=')
+            {
+                op = 0;
+                i++;
+            }
+            while (i < length && StringUtils::IsWhitespace(text[i]))
+                i++;
+            const int32 start = i;
+            int32 dots = 0;
+            while (i < length && (StringUtils::IsDigit(text[i]) || text[i] == '.'))
+            {
+                if (text[i] == '.')
+                    dots++;
+                i++;
+            }
+            if (i == start || dots > 3 || (i < length && !StringUtils::IsWhitespace(text[i]) && text[i] != ','))
+                return false;
+            String versionText = text.Substring(start, i - start);
+            if (dots == 0)
+                versionText += TEXT(".0");
+            ::Version version;
+            if (::Version::Parse(versionText, &version))
+                return false;
+            result.Add({ op, NormalizeVersion(version) });
+        }
+        return result.HasItems();
+    }
+
+    bool VersionRangeContains(const Array<VersionComparator>& range, const ::Version& version)
+    {
+        const ::Version value = NormalizeVersion(version);
+        for (const auto& e : range)
+        {
+            const int32 compare = value.CompareTo(e.Value);
+            bool result;
+            switch (e.Operator)
+            {
+            case 0:
+                result = compare == 0;
+                break;
+            case 1:
+                result = compare > 0;
+                break;
+            case 2:
+                result = compare >= 0;
+                break;
+            case 3:
+                result = compare < 0;
+                break;
+            default:
+                result = compare <= 0;
+                break;
+            }
+            if (!result)
+                return false;
+        }
+        return true;
+    }
+
+    // Picks the highest version that satisfies all the version constraints (or the highest version if none satisfies them), then the first declared
+    ProjectInfo* SelectProject(const Array<ProjectInfo::Reference*>& references)
+    {
+        Array<Array<VersionComparator>> ranges;
+        Array<VersionComparator> range;
+        for (const ProjectInfo::Reference* reference : references)
+        {
+            if (reference->Version.HasChars() && ParseVersionRange(reference->Version, range))
+                ranges.Add(range);
+        }
+        ProjectInfo* best = nullptr;
+        bool bestSatisfies = false;
+        for (const ProjectInfo::Reference* reference : references)
+        {
+            ProjectInfo* project = reference->Project;
+            if (project == best)
+                continue;
+            bool satisfies = true;
+            for (const auto& e : ranges)
+            {
+                if (!VersionRangeContains(e, project->Version))
+                {
+                    satisfies = false;
+                    break;
+                }
+            }
+            if (!best || (satisfies && !bestSatisfies) || (satisfies == bestSatisfies && NormalizeVersion(project->Version) > NormalizeVersion(best->Version)))
+            {
+                best = project;
+                bestSatisfies = satisfies;
+            }
+        }
+        return best;
+    }
+}
+
+void ProjectInfo::ResolveReferences(ProjectInfo* root, Array<DuplicateProject>& duplicates)
+{
+    if (!root)
+        return;
+    HashSet<ProjectInfo*> reported;
+    auto addDuplicate = [&](ProjectInfo* used, ProjectInfo* ignored, ProjectInfo* referencedBy)
+    {
+        if (reported.Contains(ignored))
+            return;
+        reported.Add(ignored);
+        duplicates.Add({ used, ignored, referencedBy });
+    };
+
+    // Level-by-level breadth-first traversal so the project closest to the root is picked first
+    Dictionary<String, ProjectInfo*> resolved;
+    resolved.Add(root->Name, root);
+    Array<ProjectInfo*> level, nextLevel;
+    level.Add(root);
+    Dictionary<String, Array<Pair<ProjectInfo*, Reference*>>> candidates;
+    Array<String> candidatesOrder;
+    Array<Reference*> references;
+    while (level.HasItems())
+    {
+        // Collect references to projects not resolved yet (grouped by name, in declaration order)
+        candidates.Clear();
+        candidatesOrder.Clear();
+        for (ProjectInfo* project : level)
+        {
+            for (auto& reference : project->References)
+            {
+                ProjectInfo* referenced = reference.Project;
+                if (!referenced)
+                    continue;
+                ProjectInfo* used;
+                if (resolved.TryGet(referenced->Name, used))
+                {
+                    if (used != referenced)
+                    {
+                        // Redirect reference to the already resolved instance
+                        reference.Project = used;
+                        addDuplicate(used, referenced, project);
+                    }
+                    continue;
+                }
+                if (!candidates.ContainsKey(referenced->Name))
+                    candidatesOrder.Add(referenced->Name);
+                candidates[referenced->Name].Add(Pair<ProjectInfo*, Reference*>(project, &reference));
+            }
+        }
+
+        // Pick a single instance of each project found at this level
+        nextLevel.Clear();
+        for (const String& name : candidatesOrder)
+        {
+            auto& list = candidates[name];
+            references.Clear();
+            for (const auto& e : list)
+                references.Add(e.Second);
+            ProjectInfo* used = SelectProject(references);
+            resolved.Add(name, used);
+            nextLevel.Add(used);
+            for (const auto& e : list)
+            {
+                if (e.Second->Project == used)
+                    continue;
+
+                // Redirect reference to the selected instance
+                addDuplicate(used, e.Second->Project, e.First);
+                e.Second->Project = used;
+            }
+        }
+        level = nextLevel;
+    }
 }
 
 ProjectInfo* ProjectInfo::Load(const String& path)

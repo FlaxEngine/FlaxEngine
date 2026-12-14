@@ -29,6 +29,7 @@
 namespace EditorImpl
 {
     bool IsOldProjectXmlFormat = false;
+    Array<ProjectInfo::DuplicateProject> DuplicateProjects;
     bool HasFocus = false;
     SplashScreen* Splash = nullptr;
 
@@ -625,6 +626,10 @@ int32 Editor::LoadProduct()
         }
     }
 
+    // Use a single instance of each referenced project (eg. plugin nested in other plugins)
+    // Note: logging is not initialized yet so duplicates are reported later in Init
+    ProjectInfo::ResolveReferences(Project, EditorImpl::DuplicateProjects);
+
     HashSet<ProjectInfo*> projects;
     Project->GetAllProjects(projects);
 
@@ -692,6 +697,16 @@ bool Editor::Init()
     }
     PROFILE_CPU();
     PROFILE_MEM(Editor);
+
+    // Report projects referenced from multiple locations (detected when loading project, before logging was initialized)
+    for (const auto& e : EditorImpl::DuplicateProjects)
+    {
+        if (e.Used->Version == e.Ignored->Version)
+            LOG(Info, "Project {0} is referenced from multiple locations. Using {1}, ignoring {2} referenced by project {3}.", e.Used->Name, e.Used->ProjectPath, e.Ignored->ProjectPath, e.ReferencedBy->Name);
+        else
+            LOG(Warning, "Project {0} is referenced from multiple locations. Using {1} (version {2}), ignoring {3} (version {4}) referenced by project {5}.", e.Used->Name, e.Used->ProjectPath, e.Used->Version.ToString(), e.Ignored->ProjectPath, e.Ignored->Version.ToString(), e.ReferencedBy->Name);
+    }
+    EditorImpl::DuplicateProjects.Resize(0);
 
     // If during last lightmaps baking engine crashed we could try to restore the progress
     ShadowsOfMordor::Builder::Instance()->CheckIfRestoreState();

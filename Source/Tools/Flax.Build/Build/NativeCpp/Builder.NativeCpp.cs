@@ -246,6 +246,7 @@ namespace Flax.Build
                     var dependencyModule = buildData.Rules.GetModule(moduleName);
                     if (dependencyModule != null)
                     {
+                        CheckDependencyVisibility(module, dependencyModule, !buildData.TargetOptions.Flags.HasFlag(BuildFlags.GenerateProject));
                         var dependencyOptions = CollectModules(buildData, dependencyModule, withApi);
 
                         foreach (var e in dependencyOptions.PublicDefinitions)
@@ -265,6 +266,7 @@ namespace Flax.Build
                     var dependencyModule = buildData.Rules.GetModule(moduleName);
                     if (dependencyModule != null)
                     {
+                        CheckDependencyVisibility(module, dependencyModule, !buildData.TargetOptions.Flags.HasFlag(BuildFlags.GenerateProject));
                         var dependencyOptions = CollectModules(buildData, dependencyModule, withApi);
 
                         foreach (var e in dependencyOptions.PublicDefinitions)

@@ -124,6 +124,18 @@ namespace Flax.Build
         public static bool PerformanceInfo = false;
 
         /// <summary>
+        /// Fails when the same project (eg. plugin) is referenced from multiple locations with different major versions, instead of logging a warning.
+        /// </summary>
+        [CommandLine("strictPluginVersions", "Fails when the same project (eg. plugin) is referenced from multiple locations with different major versions, instead of logging a warning.")]
+        public static bool StrictPluginVersions = false;
+
+        /// <summary>
+        /// Fails when a module depends on a module from a project that is not directly referenced by its own project (eg. a plugin reachable only through another plugin), instead of logging a warning.
+        /// </summary>
+        [CommandLine("strictPluginDeps", "Fails when a module depends on a module from a project that is not directly referenced by its own project (eg. a plugin reachable only through another plugin), instead of logging a warning.")]
+        public static bool StrictPluginDeps = false;
+
+        /// <summary>
         /// Outputs the Chrome Trace Event file (in Json format) with performance events for build system profiling.
         /// </summary>
         [CommandLine("traceEventFile", "<path>", "Outputs the Trace Event file (in Json format) with performance events for build system profiling.")]

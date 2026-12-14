@@ -70,7 +70,10 @@ namespace Flax.Build
                 {
                     var projectFiles = Directory.GetFiles(Globals.Root, "*.flaxproj", SearchOption.TopDirectoryOnly);
                     if (projectFiles.Length == 1)
+                    {
                         Globals.Project = ProjectInfo.Load(projectFiles[0]);
+                        ProjectInfo.ResolveReferences(Globals.Project);
+                    }
                     else if (projectFiles.Length > 1)
                         throw new Exception("Too many project files. Don't know which to pick.");
                     else if (!Configuration.LogMessagesOnly)

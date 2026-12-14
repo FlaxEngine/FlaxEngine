@@ -5,6 +5,7 @@ using System.IO;
 using System.Collections.Generic;
 using FlaxEngine;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace FlaxEditor
 {
@@ -109,6 +110,14 @@ namespace FlaxEditor
         private static List<ProjectInfo> _projectsCache;
 
         /// <summary>
+        /// The other project properties not used by the editor (eg. build tool Configuration), preserved when saving the project file.
+        /// </summary>
+#pragma warning disable CS0169 // Used via reflection by the serializer
+        [JsonExtensionData]
+        private IDictionary<string, JToken> _extraData;
+#pragma warning restore CS0169
+
+        /// <summary>
         /// The project reference.
         /// </summary>
         public class Reference
@@ -123,6 +132,20 @@ namespace FlaxEditor
             /// </summary>
             [NonSerialized]
             public ProjectInfo Project;
+
+            /// <summary>
+            /// The optional version constraint of the referenced project (eg. <c>&gt;=1.2 &lt;2.0</c>). Validated by the build tool.
+            /// </summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public string Version;
+
+            /// <summary>
+            /// The other reference properties not used by the editor (preserved when saving the project file).
+            /// </summary>
+#pragma warning disable CS0169 // Used via reflection by the serializer
+            [JsonExtensionData]
+            private IDictionary<string, JToken> _extraData;
+#pragma warning restore CS0169
 
             /// <inheritdoc />
             public override string ToString()
@@ -223,6 +246,168 @@ namespace FlaxEditor
         {
             var contents = FlaxEngine.Json.JsonSerializer.Serialize(this);
             File.WriteAllText(ProjectPath, contents);
+        }
+
+        /// <summary>
+        /// Resolves the references graph of the root project so that each project name maps to a single project instance.
+        /// When the same project (eg. plugin) is found at multiple locations, the one nearest to the root project wins (fewest reference hops) and all references are redirected to it.
+        /// Among instances at the same distance, the highest version that satisfies the references version constraints is picked (then declaration order).
+        /// Matches the build tool behavior so the editor uses the same projects as the compiled scripts. Duplicates are reported by the native editor which resolves its own projects graph in the same way.
+        /// </summary>
+        /// <param name="root">The root project.</param>
+        public static void ResolveReferences(ProjectInfo root)
+        {
+            if (root == null)
+                return;
+
+            // Level-by-level breadth-first traversal so the project closest to the root is picked first
+            var resolved = new Dictionary<string, ProjectInfo>(StringComparer.Ordinal) { { root.Name, root } };
+            var level = new List<ProjectInfo> { root };
+            while (level.Count != 0)
+            {
+                // Collect references to projects not resolved yet (grouped by name, in declaration order)
+                var candidates = new Dictionary<string, List<Reference>>(StringComparer.Ordinal);
+                var candidatesOrder = new List<string>();
+                foreach (var project in level)
+                {
+                    foreach (var reference in project.References)
+                    {
+                        var referenced = reference.Project;
+                        if (referenced == null)
+                            continue;
+                        if (resolved.TryGetValue(referenced.Name, out var used))
+                        {
+                            // Redirect reference to the already resolved instance
+                            reference.Project = used;
+                            continue;
+                        }
+                        if (!candidates.TryGetValue(referenced.Name, out var list))
+                        {
+                            list = new List<Reference>();
+                            candidates.Add(referenced.Name, list);
+                            candidatesOrder.Add(referenced.Name);
+                        }
+                        list.Add(reference);
+                    }
+                }
+
+                // Pick a single instance of each project found at this level
+                var nextLevel = new List<ProjectInfo>();
+                foreach (var name in candidatesOrder)
+                {
+                    var references = candidates[name];
+                    var used = SelectProject(references);
+                    resolved.Add(name, used);
+                    nextLevel.Add(used);
+                    foreach (var reference in references)
+                        reference.Project = used;
+                }
+                level = nextLevel;
+            }
+        }
+
+        private static ProjectInfo SelectProject(List<Reference> references)
+        {
+            // Pick the highest version that satisfies all the version constraints (or the highest version if none satisfies them), then the first declared
+            var ranges = new List<List<(int, Version)>>();
+            foreach (var reference in references)
+            {
+                if (VersionRange.TryParse(reference.Version, out var range))
+                    ranges.Add(range);
+            }
+            ProjectInfo best = null;
+            var bestSatisfies = false;
+            foreach (var reference in references)
+            {
+                var project = reference.Project;
+                if (ReferenceEquals(project, best))
+                    continue;
+                var satisfies = ranges.TrueForAll(x => VersionRange.Contains(x, project.Version));
+                if (best == null || (satisfies && !bestSatisfies) || (satisfies == bestSatisfies && VersionRange.Compare(project.Version, best.Version) > 0))
+                {
+                    best = project;
+                    bestSatisfies = satisfies;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Version range constraint utilities (the same format as used by the build tool, eg. <c>&gt;=1.2 &lt;2.0</c>).
+        /// </summary>
+        private static class VersionRange
+        {
+            // Operators: 0 '=', 1 '>', 2 '>=', 3 '<', 4 '<='
+            private static readonly System.Text.RegularExpressions.Regex ComparatorRegex = new System.Text.RegularExpressions.Regex(@"\G[\s,]*(>=|<=|>|<|=)?\s*(\d+(?:\.\d+){0,3})[\s,]*");
+
+            public static bool TryParse(string text, out List<(int, Version)> range)
+            {
+                range = null;
+                if (string.IsNullOrWhiteSpace(text))
+                    return false;
+                var result = new List<(int, Version)>();
+                var position = 0;
+                while (position < text.Length)
+                {
+                    var match = ComparatorRegex.Match(text, position);
+                    if (!match.Success || match.Length == 0)
+                        return false;
+                    position += match.Length;
+                    int op;
+                    switch (match.Groups[1].Value)
+                    {
+                    case "=": op = 0; break;
+                    case ">": op = 1; break;
+                    case "<": op = 3; break;
+                    case "<=": op = 4; break;
+                    default: op = 2; break;
+                    }
+                    var versionText = match.Groups[2].Value;
+                    if (!versionText.Contains('.'))
+                        versionText += ".0";
+                    if (!Version.TryParse(versionText, out var version))
+                        return false;
+                    result.Add((op, Normalize(version)));
+                }
+                if (result.Count == 0)
+                    return false;
+                range = result;
+                return true;
+            }
+
+            public static bool Contains(List<(int, Version)> range, Version version)
+            {
+                if (version == null)
+                    return false;
+                version = Normalize(version);
+                foreach (var (op, value) in range)
+                {
+                    var compare = version.CompareTo(value);
+                    var ok = op switch
+                    {
+                        0 => compare == 0,
+                        1 => compare > 0,
+                        2 => compare >= 0,
+                        3 => compare < 0,
+                        _ => compare <= 0,
+                    };
+                    if (!ok)
+                        return false;
+                }
+                return true;
+            }
+
+            public static int Compare(Version a, Version b)
+            {
+                if (a == null || b == null)
+                    return (a == null ? 0 : 1) - (b == null ? 0 : 1);
+                return Normalize(a).CompareTo(Normalize(b));
+            }
+
+            private static Version Normalize(Version version)
+            {
+                return new Version(version.Major, version.Minor, Math.Max(version.Build, 0), Math.Max(version.Revision, 0));
+            }
         }
 
         /// <summary>
