@@ -29,7 +29,9 @@ bool LinuxFileSystem::ShowOpenFileDialog(Window* parentWindow, const StringView&
     StringBuilder fileFilter;
     Array<String> fileFilterEntries;
     Platform::GetEnvironmentVariable(TEXT("XDG_CURRENT_DESKTOP"), xdgCurrentDesktop);
-    StringUtils::GetZZString(filter.Get()).Split('\0', fileFilterEntries);
+    // The file filter is optional and uses the zero-separated pairs format so skip it when it is not provided
+    if (filter.HasChars())
+        StringUtils::GetZZString(filter.Get()).Split((Char)0, fileFilterEntries);
 
     const bool zenitySupported = FileSystem::FileExists(TEXT("/usr/bin/zenity"));
     const bool kdialogSupported = FileSystem::FileExists(TEXT("/usr/bin/kdialog"));

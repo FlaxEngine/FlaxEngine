@@ -576,6 +576,8 @@ String StringUtils::ToString(double value)
 
 String StringUtils::GetZZString(const Char* str)
 {
+    if (str == nullptr)
+        return String::Empty;
     const Char* end = str;
     while (*end != '\0')
     {
