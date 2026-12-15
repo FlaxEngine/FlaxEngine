@@ -1,8 +1,5 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using FlaxEditor.Actions;
 using FlaxEditor.Content;
 using FlaxEditor.GUI;
@@ -16,6 +13,10 @@ using FlaxEditor.Windows.Assets;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Utilities;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static FlaxEngine.VisualScript;
 
 namespace FlaxEditor.SceneGraph.GUI
 {
@@ -58,6 +59,42 @@ namespace FlaxEditor.SceneGraph.GUI
         : base(true)
         {
             ChildrenIndent = 16.0f;
+            Button1Visible = true;
+            Button2Visible = true;
+            ButtonSpritesOpacity = 0.45f;
+        }
+
+        /// <inheritdoc />
+        protected override void OnButton1Clicked()
+        {
+            if (Actor != null)
+                Actor.IsActive = !Actor.IsActive;
+            UpdateButtons();
+        }
+
+        /// <inheritdoc />
+        protected override void OnButton2Clicked()
+        {
+            if (Actor != null)
+                Actor.HideFlags ^= HideFlags.DontSelect;
+            UpdateButtons();
+        }
+
+        private void UpdateButtons()
+        {
+            var icons = Editor.Instance.Icons;
+
+            // Only show icons for non-standard states and when hovered.
+            var mousePosition = PointFromWindow(Root?.MousePosition ?? Float2.Zero);
+            bool isSelected = ParentTree?.Selection.Contains(this) ?? false;
+            bool actorIsActive = ActorNode.Actor != null && ActorNode.Actor.IsActive;
+            bool actorIsSelectable = ActorNode.Actor != null && ActorNode.Actor.HideFlags.HasFlag(HideFlags.DontSelect);
+
+            bool mouseOverButton1 = Button1Rect.Contains(mousePosition);
+            bool mouseOverButton2 = Button2Rect.Contains(mousePosition);
+
+            Button1Sprite = actorIsActive ? (isSelected || mouseOverButton1 ? icons.Visject_DotSolid : SpriteHandle.Invalid) : icons.Visject_Dot;
+            Button2Sprite = actorIsSelectable ? icons.UI_Canvas : (isSelected || mouseOverButton2 ? icons.UI_Button : SpriteHandle.Invalid);
         }
 
         internal virtual void LinkNode(ActorNode node)
@@ -82,6 +119,7 @@ namespace FlaxEditor.SceneGraph.GUI
             }
 
             UpdateText();
+            UpdateButtons();
         }
 
         internal void OnParentChanged(Actor actor, ActorNode parentNode)
@@ -341,6 +379,8 @@ namespace FlaxEditor.SceneGraph.GUI
             {
                 Visible = (actor.HideFlags & HideFlags.HideInHierarchy) == 0;
             }
+
+            UpdateButtons();
 
             base.Update(deltaTime);
         }
