@@ -1,5 +1,8 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+// Enables global search from all tabs isnetad of per-tab search
+#define SEARCH_ALL_TABS
+
 using System;
 using System.Collections.Generic;
 using FlaxEditor.CustomEditors;
@@ -27,6 +30,10 @@ namespace FlaxEditor.Windows
         private readonly Undo _undo;
         private readonly List<Tab> _customTabs = new List<Tab>();
         private SearchBox _searchBox;
+#if SEARCH_ALL_TABS
+        private List<KeyValuePair<Tab, CustomEditorPresenter>> _presenters = new();
+        private VerticalPanel _searchResultsPanel;
+#endif
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EditorOptionsWindow"/> class.
@@ -64,7 +71,28 @@ namespace FlaxEditor.Windows
                 UseScroll = true,
                 Parent = this
             };
+#if !SEARCH_ALL_TABS
             _tabs.SelectedTabChanged += OnSelectedTabChanged;
+#endif
+
+#if SEARCH_ALL_TABS
+            var searchResultsScrollPanel = new Panel(ScrollBars.Vertical)
+            {
+                AnchorPreset = AnchorPresets.StretchAll,
+                Offsets = _tabs.Offsets,
+                Parent = this
+            };
+            _searchResultsPanel = new VerticalPanel
+            {
+                AnchorPreset = AnchorPresets.HorizontalStretchTop,
+                Offsets = Margin.Zero,
+                Pivot = Float2.Zero,
+                IsScrollable = true,
+                AutoSize = true,
+                Spacing = Utilities.Constants.UIMargin,
+                Parent = searchResultsScrollPanel,
+            };
+#endif
 
             CreateTab("General", () => _options.General);
             CreateTab("Interface", () => _options.Interface);
@@ -102,6 +130,9 @@ namespace FlaxEditor.Windows
             settings.Panel.Parent = panel;
             settings.Panel.Tag = getValue;
             settings.Modified += MarkAsEdited;
+#if SEARCH_ALL_TABS
+            _presenters.Add(new KeyValuePair<Tab, CustomEditorPresenter>(tab, settings));
+#else
             settings.AfterLayout += layout =>
             {
                 if (_tabs.SelectedTab == tab)
@@ -109,6 +140,7 @@ namespace FlaxEditor.Windows
                     ApplySearchFilter();
                 }
             };
+#endif
 
             return tab;
         }
@@ -296,12 +328,14 @@ namespace FlaxEditor.Windows
             return base.OnClosing(reason);
         }
 
+#if !SEARCH_ALL_TABS
         private void OnSelectedTabChanged(Tabs tabs)
         {
             if (IsDisposing)
                 return;
             ApplySearchFilter();
         }
+#endif
 
         private CustomEditorPresenter GetTabPresenter(Tab tab)
         {
@@ -314,8 +348,30 @@ namespace FlaxEditor.Windows
 
         private void ApplySearchFilter()
         {
+#if SEARCH_ALL_TABS
+            bool noSearch = string.IsNullOrEmpty(_searchBox.Text);
+            _tabs.Visible = noSearch;
+            _searchResultsPanel.Visible = !noSearch;
+            foreach (var e in _presenters)
+            {
+                e.Value.ApplySearchFilter(_searchBox.Text);
+                if (noSearch)
+                {
+                    // Move properties back to the tab
+                    e.Value.Panel.AnchorPreset = AnchorPresets.StretchAll;
+                    e.Value.Panel.Parent = e.Key.GetChild<Panel>();
+                }
+                else
+                {
+                    // Show all presenters stacked together
+                    e.Value.Panel.AnchorPreset = AnchorPresets.TopLeft;
+                    e.Value.Panel.Parent = _searchResultsPanel;
+                }
+            }
+#else
             var presenter = GetTabPresenter(_tabs.SelectedTab);
             presenter?.ApplySearchFilter(_searchBox.Text);
+#endif
         }
     }
 }
