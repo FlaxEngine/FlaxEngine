@@ -715,7 +715,7 @@ namespace FlaxEditor.Modules
             _menuCreateParentForSelectedActors = cm.AddButton("Parent to new Actor", inputOptions.GroupSelectedActors, Editor.SceneEditing.CreateParentForSelectedActors);
             _menuEditFind = cm.AddButton("Find", inputOptions.Search, Editor.Windows.SceneWin.Search);
             cm.AddSeparator();
-            cm.AddButton("Game Settings", () => Editor.ContentEditing.Open(Editor.ContentDatabase.Find(GameSettings.GameSettingsAssetPath)));
+            cm.AddButton("Game Settings", OpenGameSettings);
             cm.AddButton("Editor Options", inputOptions.EditorOptionsWindow, () => Editor.Windows.EditorOptionsWin.Show());
 
             // Scene
@@ -929,7 +929,8 @@ namespace FlaxEditor.Modules
             _toolStripBuildScenes = ToolStrip.AddButton(icons.Generic_Build, Editor.BuildScenesOrCancel).LinkTooltip("Build scenes data - CSG, navmesh, static lighting, env probes - configurable via Build Actions in editor options", ref inputOptions.BuildScenesData);
 
             // Cook and run
-            _toolStripCook = ToolStrip.AddButton(icons.Generic_ShipIt, Editor.Windows.GameCookerWin.BuildAndRun).LinkTooltip("Cook & Run - build game for the current platform and run it locally", ref inputOptions.CookAndRun);
+            _toolStripCook = ToolStrip.AddButton(icons.Generic_ShipIt, Editor.Windows.GameCookerWin.BuildAndRun);
+            _toolStripCook.LinkTooltip("Cook & Run - build game for the current platform and run it locally. Right-click to configure.", ref inputOptions.CookAndRun);
             _toolStripCook.ContextMenu = new ContextMenu();
             {
                 _toolStripCook.ContextMenu.AddButton("Run cooked game", Editor.Windows.GameCookerWin.RunCooked);
@@ -961,8 +962,20 @@ namespace FlaxEditor.Modules
                 _toolStripCookNumberOfClients.AddItemsToContextMenu(numberOfClientsMenu.ContextMenu);
             }
 
+            // Settings
+            {
+                var button = ToolStrip.AddButton(icons.Generic_Settings2);
+                button.LinkTooltip("Shows menu with list of different settings to open");
+                button.SecondaryAsPrimary = true;
+                button.ContextMenu = new ContextMenu();
+                button.ContextMenu.AddButton("Game Settings", OpenGameSettings).Icon = icons.General_Settings;
+                button.ContextMenu.AddButton("Graphics Quality", Editor.Windows.GraphicsQualityWin.FocusOrShow);
+                button.ContextMenu.AddButton("Editor Options", Editor.Windows.EditorOptionsWin.FocusOrShow);
+            }
+
             // Play
-            _toolStripPlay = ToolStrip.AddButton(icons.Generic_Play, Editor.Simulation.DelegatePlayOrStopPlayInEditor).LinkTooltip("Play In Editor", ref inputOptions.Play);
+            _toolStripPlay = ToolStrip.AddButton(icons.Generic_Play, Editor.Simulation.DelegatePlayOrStopPlayInEditor);
+            _toolStripPlay.LinkTooltip("Play game in editor. Right-click to configure.", ref inputOptions.Play);
             _toolStripPlay.ContextMenu = new ContextMenu();
             {
                 var playSubMenu = _toolStripPlay.ContextMenu.AddChildMenu("Play button action");
@@ -1232,6 +1245,11 @@ namespace FlaxEditor.Modules
         private void OnApplyLayoutButtonClicked(ContextMenuButton button)
         {
             Editor.Windows.LoadLayout((string)button.Tag);
+        }
+
+        private void OpenGameSettings()
+        {
+            Editor.ContentEditing.Open(Editor.ContentDatabase.Find(GameSettings.GameSettingsAssetPath));
         }
 
         internal void AlignViewportWithActor()

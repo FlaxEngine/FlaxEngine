@@ -206,6 +206,7 @@ namespace FlaxEditor
         public SpriteHandle Files_Mask;
         public SpriteHandle File_Function;
         public SpriteHandle Visject_Bar;
+        public SpriteHandle Generic_Settings2;
 
         // To add new icon:
         // 1) Import texture to 'Content\Editor\Icons' folder
