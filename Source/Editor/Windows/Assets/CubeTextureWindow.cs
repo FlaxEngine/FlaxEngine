@@ -1,14 +1,15 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System.IO;
-using System.Xml;
 using FlaxEditor.Content;
 using FlaxEditor.Content.Import;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.CustomEditors.Editors;
+using FlaxEditor.GUI;
 using FlaxEditor.Viewport.Previews;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System.IO;
+using System.Xml;
 
 namespace FlaxEditor.Windows.Assets
 {
@@ -58,7 +59,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var pathGroup = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem);
+                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
 
                     pathGroup.Space(5);
                     var reimportButton = pathGroup.Button("Reimport");
@@ -117,7 +118,7 @@ namespace FlaxEditor.Windows.Assets
         private readonly SplitPanel _split;
         private readonly CubeTexturePreview _preview;
         private readonly CustomEditorPresenter _propertiesEditor;
-
+        private readonly ToolStripButton _reimportButton;
         private readonly PropertiesProxy _properties;
         private bool _isWaitingForLoad, _isWaitingForTexture;
 
@@ -147,7 +148,7 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
             _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
         }

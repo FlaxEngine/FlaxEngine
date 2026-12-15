@@ -408,10 +408,19 @@ namespace FlaxEditor.Utilities
         /// </summary>
         /// <param name="parentLayout">The parent layout element.</param>
         /// <param name="assetItem">The asset item to get the import path of.</param>
-        public static void CreateImportPathUI(CustomEditors.LayoutElementsContainer parentLayout, Content.BinaryAssetItem assetItem)
+        /// <param name="reimportButton">Optional toolstrip button to link reimport path as tooltip.</param>
+        public static void CreateImportPathUI(CustomEditors.LayoutElementsContainer parentLayout, Content.BinaryAssetItem assetItem, GUI.ToolStripButton reimportButton = null)
         {
             assetItem.GetImportPath(out var path);
             CreateImportPathUI(parentLayout, path);
+            if (reimportButton != null)
+            {
+                reimportButton.TooltipText = "Reimport asset";
+                if (!string.IsNullOrEmpty(path))
+                {
+                    reimportButton.TooltipText += $"\n({path})";
+                }
+            }
         }
 
         /// <summary>

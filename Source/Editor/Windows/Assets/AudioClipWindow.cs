@@ -104,7 +104,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var pathGroup = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem);
+                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
 
                     layout.Space(5);
                     var reimportButton = layout.Button("Reimport");
@@ -170,6 +170,7 @@ namespace FlaxEditor.Windows.Assets
         private readonly CustomEditorPresenter _propertiesEditor;
         private readonly ToolStripButton _playButton;
         private readonly ToolStripButton _pauseButton;
+        private readonly ToolStripButton _reimportButton;
         private EditorScene _previewScene;
         private AudioSource _previewSource;
 
@@ -205,7 +206,7 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
             _playButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Generic_Play, OnPlay).LinkTooltip("Play/stop audio (F5)");
             _pauseButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Generic_Pause, OnPause).LinkTooltip("Pause audio (F6)");

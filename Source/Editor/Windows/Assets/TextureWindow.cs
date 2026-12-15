@@ -148,7 +148,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var group = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(group, proxy._window.Item as BinaryAssetItem);
+                    Utilities.Utils.CreateImportPathUI(group, proxy._window.Item as BinaryAssetItem, proxy._window._reimportButton);
 
                     // Reimport
                     layout.Space(5);
@@ -229,6 +229,7 @@ namespace FlaxEditor.Windows.Assets
             }
         }
         private readonly SplitPanel _split;
+        private readonly ToolStripButton _reimportButton;
         private bool _isWaitingForLoad;
 
         /// <summary>
@@ -280,7 +281,7 @@ namespace FlaxEditor.Windows.Assets
             _tabs.AddTab(new ImportTab(this));
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
             _toolstrip.AddButton(Editor.Icons.Generic_CenterView, _preview.CenterView).LinkTooltip("Center view", ref editor.Options.Options.Input.ShowEditorContents);
 
