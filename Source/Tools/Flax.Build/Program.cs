@@ -78,8 +78,12 @@ namespace Flax.Build
                         static bool IsEngineProject(ProjectInfo project) => string.Equals(Path.GetFullPath(project.ProjectFolderPath).TrimEnd('\\', '/'), Path.GetFullPath(Globals.EngineRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
                         if (!IsEngineProject(Globals.Project))
                         {
-                            if (Configuration.PinPluginVersions)
-                                PluginVersionsPinning.Pin(Globals.Project, IsEngineProject);
+                            if (Configuration.PinPluginVersions != null)
+                            {
+                                if (!PluginVersionsPinning.TryParseMode(Configuration.PinPluginVersions, out var pinRange))
+                                    throw new Exception($"Invalid value '{Configuration.PinPluginVersions}' of -pinPluginVersions option. Use 'minimum' or 'range'.");
+                                PluginVersionsPinning.Pin(Globals.Project, IsEngineProject, pinRange);
+                            }
                             var lockedPlugins = Configuration.LockedPlugins;
                             if (!lockedPlugins && Globals.Project.Configuration != null && Globals.Project.Configuration.TryGetValue("LockedPlugins", out var lockedValue))
                                 bool.TryParse(lockedValue, out lockedPlugins);

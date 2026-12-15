@@ -30,13 +30,37 @@ namespace Flax.Build.Tests
         [Test]
         public void TestDefaultConstraint()
         {
-            Assert.AreEqual(">=1.4 <2.0", PluginVersionsPinning.GetDefaultConstraint(new Version(1, 4)));
-            Assert.AreEqual(">=2.0 <3.0", PluginVersionsPinning.GetDefaultConstraint(new Version(2, 0, 7)));
-            Assert.AreEqual(">=0.3 <1.0", PluginVersionsPinning.GetDefaultConstraint(new Version(0, 3, 2, 1)));
-            Assert.IsTrue(VersionRange.TryParse(PluginVersionsPinning.GetDefaultConstraint(new Version(1, 4, 2)), out var range));
+            // Minimum version (default)
+            Assert.AreEqual("1.4", PluginVersionsPinning.GetDefaultConstraint(new Version(1, 4)));
+            Assert.AreEqual("2.0", PluginVersionsPinning.GetDefaultConstraint(new Version(2, 0, 7)));
+            Assert.AreEqual("0.3", PluginVersionsPinning.GetDefaultConstraint(new Version(0, 3, 2, 1)));
+            Assert.IsTrue(VersionRange.TryParse(PluginVersionsPinning.GetDefaultConstraint(new Version(1, 4, 2)), out var minimum));
+            Assert.IsTrue(minimum.Contains(new Version(1, 4, 2)));
+            Assert.IsTrue(minimum.Contains(new Version(2, 0)));
+            Assert.IsFalse(minimum.Contains(new Version(1, 3)));
+
+            // Range up to the next major version
+            Assert.AreEqual(">=1.4 <2.0", PluginVersionsPinning.GetDefaultConstraint(new Version(1, 4), true));
+            Assert.AreEqual(">=2.0 <3.0", PluginVersionsPinning.GetDefaultConstraint(new Version(2, 0, 7), true));
+            Assert.AreEqual(">=0.3 <1.0", PluginVersionsPinning.GetDefaultConstraint(new Version(0, 3, 2, 1), true));
+            Assert.IsTrue(VersionRange.TryParse(PluginVersionsPinning.GetDefaultConstraint(new Version(1, 4, 2), true), out var range));
             Assert.IsTrue(range.Contains(new Version(1, 4, 2)));
             Assert.IsTrue(range.Contains(new Version(1, 9)));
             Assert.IsFalse(range.Contains(new Version(2, 0)));
+        }
+
+        [Test]
+        public void TestParseMode()
+        {
+            Assert.IsTrue(PluginVersionsPinning.TryParseMode("", out var range));
+            Assert.IsFalse(range);
+            Assert.IsTrue(PluginVersionsPinning.TryParseMode(null, out range));
+            Assert.IsFalse(range);
+            Assert.IsTrue(PluginVersionsPinning.TryParseMode("minimum", out range));
+            Assert.IsFalse(range);
+            Assert.IsTrue(PluginVersionsPinning.TryParseMode("Range", out range));
+            Assert.IsTrue(range);
+            Assert.IsFalse(PluginVersionsPinning.TryParseMode("exact", out _));
         }
 
         [Test]
@@ -70,8 +94,9 @@ namespace Flax.Build.Tests
             Assert.AreEqual(json.Replace("A.flaxproj\"\r\n", "A.flaxproj\",\r\n\t\t\t\"Version\": \">=1.4 <2.0\"\r\n"), result);
         }
 
-        [Test]
-        public void TestPin()
+        [TestCase(false, "1.4")]
+        [TestCase(true, ">=1.4 <2.0")]
+        public void TestPin(bool range, string expected)
         {
             var engine = new ProjectInfo { Name = "Flax", ProjectPath = Path.Combine(_folder, "Engine", "Flax.flaxproj"), ProjectFolderPath = Path.Combine(_folder, "Engine"), Version = new Version(1, 13) };
             var pluginA = new ProjectInfo { Name = "PluginA", ProjectPath = "A.flaxproj", Version = new Version(1, 4, 2) };
@@ -94,22 +119,22 @@ namespace Flax.Build.Tests
             };
 
             // Only PluginA is pinned: engine is excluded, PluginB has constraint, PluginC doesn't specify version
-            Assert.AreEqual(1, PluginVersionsPinning.Pin(game, x => x == engine));
-            Assert.AreEqual(">=1.4 <2.0", game.References[1].Version);
+            Assert.AreEqual(1, PluginVersionsPinning.Pin(game, x => x == engine, range));
+            Assert.AreEqual(expected, game.References[1].Version);
             Assert.AreEqual(">=1.0", game.References[2].Version);
             Assert.IsNull(game.References[3].Version);
             using (var document = JsonDocument.Parse(File.ReadAllText(path)))
             {
                 var references = document.RootElement.GetProperty("References");
                 Assert.IsFalse(references[0].TryGetProperty("Version", out _));
-                Assert.AreEqual(">=1.4 <2.0", references[1].GetProperty("Version").GetString());
+                Assert.AreEqual(expected, references[1].GetProperty("Version").GetString());
                 Assert.AreEqual(">=1.0", references[2].GetProperty("Version").GetString());
                 Assert.IsFalse(references[3].TryGetProperty("Version", out _));
             }
 
             // Second run doesn't modify anything
             var contents = File.ReadAllText(path);
-            Assert.AreEqual(0, PluginVersionsPinning.Pin(game, x => x == engine));
+            Assert.AreEqual(0, PluginVersionsPinning.Pin(game, x => x == engine, range));
             Assert.AreEqual(contents, File.ReadAllText(path));
         }
 

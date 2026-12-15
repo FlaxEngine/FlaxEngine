@@ -466,7 +466,7 @@ namespace FlaxEditor.Windows
                 return;
             }
 
-            // Add version constraint to the reference so updates to the next major version (with possibly breaking changes) are reported by the build tool
+            // Add minimum version constraint to the reference so using an older version of the plugin is reported by the build tool
             string versionConstraint = null;
             try
             {

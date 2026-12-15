@@ -18,13 +18,28 @@ namespace Flax.Build
         private static readonly JsonSerializerOptions _stringOptions = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         /// <summary>
-        /// Gets the default version constraint for the given project version: allows newer minor versions but not the next major version (eg. <c>&gt;=1.4 &lt;2.0</c>).
+        /// Gets the default version constraint for the given project version.
         /// </summary>
         /// <param name="version">The project version.</param>
+        /// <param name="range">If true, the constraint allows newer minor versions but not the next major version (eg. <c>&gt;=1.4 &lt;2.0</c>), otherwise it specifies only the minimum version (eg. <c>1.4</c>).</param>
         /// <returns>The version constraint.</returns>
-        public static string GetDefaultConstraint(Version version)
+        public static string GetDefaultConstraint(Version version, bool range = false)
         {
-            return $">={version.Major}.{version.Minor} <{version.Major + 1}.0";
+            if (range)
+                return $">={version.Major}.{version.Minor} <{version.Major + 1}.0";
+            return $"{version.Major}.{version.Minor}";
+        }
+
+        /// <summary>
+        /// Parses the value of the <see cref="Configuration.PinPluginVersions"/> option.
+        /// </summary>
+        /// <param name="value">The option value: empty or <c>minimum</c> for minimum version constraints, <c>range</c> for versions range constraints.</param>
+        /// <param name="range">The result: true for versions range constraints.</param>
+        /// <returns>True if value is valid, otherwise false.</returns>
+        public static bool TryParseMode(string value, out bool range)
+        {
+            range = string.Equals(value, "range", StringComparison.OrdinalIgnoreCase);
+            return range || string.IsNullOrEmpty(value) || string.Equals(value, "minimum", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -103,8 +118,9 @@ namespace Flax.Build
         /// </summary>
         /// <param name="root">The root project (with resolved references).</param>
         /// <param name="isExcluded">The optional filter for references to skip (eg. engine).</param>
+        /// <param name="range">If true, adds versions range constraints (eg. <c>&gt;=1.4 &lt;2.0</c>), otherwise minimum version constraints (eg. <c>1.4</c>). See <see cref="GetDefaultConstraint"/>.</param>
         /// <returns>The number of modified references.</returns>
-        public static int Pin(ProjectInfo root, Func<ProjectInfo, bool> isExcluded = null)
+        public static int Pin(ProjectInfo root, Func<ProjectInfo, bool> isExcluded = null, bool range = false)
         {
             var constraints = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var reference in root.References)
@@ -117,7 +133,7 @@ namespace Flax.Build
                     Log.Warning($"Cannot add version constraint for project {project.Name} because it doesn't specify a version in {project.ProjectPath}.");
                     continue;
                 }
-                constraints[reference.Name] = GetDefaultConstraint(project.Version);
+                constraints[reference.Name] = GetDefaultConstraint(project.Version, range);
             }
             if (constraints.Count == 0)
             {

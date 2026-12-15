@@ -101,8 +101,8 @@ namespace FlaxEngine.Tests
         [Test]
         public void TestDefaultVersionConstraint()
         {
-            Assert.AreEqual(">=1.4 <2.0", FlaxEditor.ProjectInfo.GetDefaultVersionConstraint(new System.Version(1, 4, 2)));
-            Assert.AreEqual(">=0.3 <1.0", FlaxEditor.ProjectInfo.GetDefaultVersionConstraint(new System.Version(0, 3)));
+            Assert.AreEqual("1.4", FlaxEditor.ProjectInfo.GetDefaultVersionConstraint(new System.Version(1, 4, 2)));
+            Assert.AreEqual("0.3", FlaxEditor.ProjectInfo.GetDefaultVersionConstraint(new System.Version(0, 3)));
         }
     }
 }

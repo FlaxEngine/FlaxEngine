@@ -249,13 +249,13 @@ namespace FlaxEditor
         }
 
         /// <summary>
-        /// Gets the default version constraint for the reference to the project with the given version: allows newer minor versions but not the next major version (eg. <c>&gt;=1.4 &lt;2.0</c>). Matches the build tool -pinPluginVersions option.
+        /// Gets the default version constraint for the reference to the project with the given version: the minimum version (eg. <c>1.4</c>). Matches the build tool -pinPluginVersions option default.
         /// </summary>
         /// <param name="version">The project version.</param>
         /// <returns>The version constraint.</returns>
         internal static string GetDefaultVersionConstraint(Version version)
         {
-            return $">={version.Major}.{version.Minor} <{version.Major + 1}.0";
+            return $"{version.Major}.{version.Minor}";
         }
 
         /// <summary>
