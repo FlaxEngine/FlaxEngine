@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Flax.Build.NativeCpp;
 
 namespace Flax.Build
@@ -190,6 +191,18 @@ namespace Flax.Build
                     }
                 }
 
+                // Detect modules and targets with the same name in different projects (eg. renamed fork of the plugin) to report it instead of compilation errors
+                using (new ProfileEventScope("CheckDuplicatedRules"))
+                {
+                    var duplicates = FindDuplicatedRules(fileProjects, File.ReadAllText);
+                    if (duplicates.Count != 0)
+                    {
+                        foreach (var e in duplicates)
+                            Log.Error(e);
+                        throw new BuildException(duplicates[0]);
+                    }
+                }
+
                 // Compile code
                 Assembly assembly;
                 using (new ProfileEventScope("CompileRules"))
@@ -273,6 +286,47 @@ namespace Flax.Build
             }
 
             return _rules;
+        }
+
+        private static readonly Regex _rulesClassRegex = new Regex(@"(?:^|[;{}])[ \t]*(?:(?:public|internal|sealed|abstract|static|partial)\s+)*class\s+(\w+)", RegexOptions.Multiline | RegexOptions.Compiled);
+        private static readonly Regex _namespaceRegex = new Regex(@"^[ \t]*namespace\s+[\w.]+", RegexOptions.Multiline | RegexOptions.Compiled);
+
+        /// <summary>
+        /// Finds the build rules classes (modules and targets) with the same name defined in different projects. All build scripts are compiled into a single assembly, so such classes conflict (eg. a fork of the plugin with a different project name but the same module names).
+        /// Projects with the same name are deduplicated earlier (see <see cref="ProjectInfo.ResolveReferences(ProjectInfo)"/>). Classes declared within a namespace and partial classes are skipped.
+        /// </summary>
+        /// <param name="fileProjects">The build scripts mapped to the projects that contain them.</param>
+        /// <param name="readFile">The function to read the build script contents.</param>
+        /// <returns>The error messages (one per duplicated class).</returns>
+        public static List<string> FindDuplicatedRules(IReadOnlyDictionary<string, ProjectInfo> fileProjects, Func<string, string> readFile)
+        {
+            var classes = new Dictionary<string, List<(ProjectInfo Project, string File)>>(StringComparer.Ordinal);
+            foreach (var e in fileProjects.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                var contents = readFile(e.Key);
+                if (_namespaceRegex.IsMatch(contents))
+                    continue;
+                foreach (Match match in _rulesClassRegex.Matches(contents))
+                {
+                    if (match.Value.Contains("partial"))
+                        continue;
+                    var name = match.Groups[1].Value;
+                    if (!classes.TryGetValue(name, out var list))
+                        classes.Add(name, list = new List<(ProjectInfo, string)>());
+                    list.Add((e.Value, e.Key));
+                }
+            }
+
+            var result = new List<string>();
+            foreach (var e in classes.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                var projects = e.Value.GroupBy(x => x.Project, ReferenceEqualityComparer.Instance).Select(x => x.First()).ToList();
+                if (projects.Count < 2)
+                    continue;
+                var locations = string.Join(", ", projects.Select(x => $"{x.Project.Name} ({x.File})"));
+                result.Add($"Module or target {e.Key} is defined in multiple projects: {locations}. Build scripts of all projects are compiled together so their class names must be unique. If one project is a fork of the other, keep the same project name to use only one of them, otherwise rename the module (or target) in one of the projects.");
+            }
+            return result;
         }
 
         private static readonly HashSet<(Module, Module)> _reportedDependencies = new HashSet<(Module, Module)>();
