@@ -349,6 +349,7 @@ namespace FlaxEditor.Windows
         private void ApplySearchFilter()
         {
 #if SEARCH_ALL_TABS
+            LockChildrenRecursive();
             bool noSearch = string.IsNullOrEmpty(_searchBox.Text);
             _tabs.Visible = noSearch;
             _searchResultsPanel.Visible = !noSearch;
@@ -368,6 +369,8 @@ namespace FlaxEditor.Windows
                     e.Value.Panel.Parent = _searchResultsPanel;
                 }
             }
+            UnlockChildrenRecursive();
+            PerformLayout();
 #else
             var presenter = GetTabPresenter(_tabs.SelectedTab);
             presenter?.ApplySearchFilter(_searchBox.Text);
