@@ -36,6 +36,34 @@ namespace FlaxEngine.Tests
             Assert.IsNull(output["_extraData"]);
         }
 
+        /// <summary>
+        /// Test that saving a project file keeps the CompatibleSince version (and doesn't write it when it's not specified).
+        /// </summary>
+        [Test]
+        public void TestRoundTripCompatibleSince()
+        {
+            // Read from file contents
+            var json = "{\"Name\":\"Shared\",\"Version\":\"1.5.3\",\"CompatibleSince\":\"1.5\",\"References\":[]}";
+            var project = JsonSerializer.Deserialize<FlaxEditor.ProjectInfo>(json);
+            Assert.AreEqual(new System.Version(1, 5), project.CompatibleSince);
+
+            // Saved and loaded back
+            var output = JsonSerializer.Serialize(project, typeof(FlaxEditor.ProjectInfo));
+            Assert.IsNotNull(JObject.Parse(output)["CompatibleSince"]);
+            var loaded = JsonSerializer.Deserialize<FlaxEditor.ProjectInfo>(output);
+            Assert.AreEqual(new System.Version(1, 5), loaded.CompatibleSince);
+            Assert.AreEqual(new System.Version(1, 5, 3), loaded.Version);
+
+            // Changed in the editor
+            loaded.CompatibleSince = new System.Version(1, 5, 2);
+            Assert.AreEqual(new System.Version(1, 5, 2), JsonSerializer.Deserialize<FlaxEditor.ProjectInfo>(JsonSerializer.Serialize(loaded, typeof(FlaxEditor.ProjectInfo))).CompatibleSince);
+
+            // Not specified
+            project = JsonSerializer.Deserialize<FlaxEditor.ProjectInfo>("{\"Name\":\"Other\",\"Version\":\"1.0\",\"References\":[]}");
+            Assert.IsNull(project.CompatibleSince);
+            Assert.IsNull(JObject.Parse(JsonSerializer.Serialize(project, typeof(FlaxEditor.ProjectInfo)))["CompatibleSince"]);
+        }
+
         private static FlaxEditor.ProjectInfo Project(string name, string path, params FlaxEditor.ProjectInfo[] references)
         {
             var references2 = new FlaxEditor.ProjectInfo.Reference[references.Length];
