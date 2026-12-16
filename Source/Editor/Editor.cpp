@@ -767,8 +767,12 @@ bool Editor::Init()
     // Report projects referenced from multiple locations (detected when loading project, before logging was initialized)
     for (const auto& e : EditorImpl::DuplicateProjects)
     {
+        ::Version compatibleSince;
         if (e.Used->Version == e.Ignored->Version)
             LOG(Info, "Project {0} is referenced from multiple locations. Using {1}, ignoring {2} referenced by project {3}.", e.Used->Name, e.Used->ProjectPath, e.Ignored->ProjectPath, e.ReferencedBy->Name);
+        else if (!ProjectInfo::AreVersionsCompatible(e.Used, e.Ignored, &compatibleSince))
+            LOG(Warning, "Project {0} is referenced from multiple locations. Using {1} (version {2}), ignoring {3} (version {4}) referenced by project {5}. {6} which may cause compilation or runtime errors.", e.Used->Name, e.Used->ProjectPath, e.Used->Version.ToString(), e.Ignored->ProjectPath, e.Ignored->Version.ToString(), e.ReferencedBy->Name,
+                compatibleSince.Major() != 0 || compatibleSince.Minor() != 0 ? String::Format(TEXT("Versions before {0} are not compatible (CompatibleSince)"), compatibleSince.ToString()) : String(TEXT("Major versions differ")));
         else
             LOG(Warning, "Project {0} is referenced from multiple locations. Using {1} (version {2}), ignoring {3} (version {4}) referenced by project {5}.", e.Used->Name, e.Used->ProjectPath, e.Used->Version.ToString(), e.Ignored->ProjectPath, e.Ignored->Version.ToString(), e.ReferencedBy->Name);
     }

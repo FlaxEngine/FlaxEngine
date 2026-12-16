@@ -109,6 +109,23 @@ namespace Flax.Build
         }
 
         /// <summary>
+        /// Gets the minimum version allowed by this range (the highest lower bound of <c>&gt;=</c>, <c>&gt;</c>, <c>=</c> and plain version comparators). Null if range has no lower bound (eg. <c>&lt;2.0</c>).
+        /// </summary>
+        public Version Minimum
+        {
+            get
+            {
+                Version result = null;
+                foreach (var (op, value) in _comparators)
+                {
+                    if ((op == Operator.GreaterOrEqual || op == Operator.Greater || op == Operator.Equal) && (result == null || value.CompareTo(result) > 0))
+                        result = value;
+                }
+                return result;
+            }
+        }
+
+        /// <summary>
         /// Compares two versions treating missing components as zero (eg. <c>1.2</c> equals <c>1.2.0</c>). Null version is lower than any other version.
         /// </summary>
         /// <param name="a">The first version.</param>

@@ -67,6 +67,11 @@ public:
     ::Version Version;
 
     /// <summary>
+    /// The optional oldest version that this version of the project is compatible with (eg. 1.5 if version 1.5.3 contains breaking changes compared to 1.4). Versions before it are treated as incompatible, the same as a different major version. Zero if not specified.
+    /// </summary>
+    ::Version CompatibleSince;
+
+    /// <summary>
     /// The project publisher company.
     /// </summary>
     String Company;
@@ -190,4 +195,13 @@ public:
     /// <param name="root">The root project.</param>
     /// <param name="duplicates">The output list of found duplicates (one entry per ignored project instance).</param>
     static void ResolveReferences(ProjectInfo* root, Array<DuplicateProject>& duplicates);
+
+    /// <summary>
+    /// Checks if two versions of the same project are compatible. The older version must not be lower than CompatibleSince of the newer version, or if it's not specified (or higher than its version), both versions must have the same major version. Matches the build tool behavior.
+    /// </summary>
+    /// <param name="a">The first project instance.</param>
+    /// <param name="b">The second project instance.</param>
+    /// <param name="compatibleSince">The output oldest compatible version of the newer version (zero if not specified).</param>
+    /// <returns>True if versions are compatible, otherwise false.</returns>
+    static bool AreVersionsCompatible(const ProjectInfo* a, const ProjectInfo* b, ::Version* compatibleSince = nullptr);
 };

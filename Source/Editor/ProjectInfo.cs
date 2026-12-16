@@ -177,6 +177,12 @@ namespace FlaxEditor
         public Version Version;
 
         /// <summary>
+        /// The optional oldest version that this version of the project is compatible with (eg. 1.5 if version 1.5.3 contains breaking changes compared to 1.4). Versions before it are treated as incompatible, the same as a different major version. Validated by the build tool.
+        /// </summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public Version CompatibleSince;
+
+        /// <summary>
         /// The project publisher company.
         /// </summary>
         public string Company = string.Empty;

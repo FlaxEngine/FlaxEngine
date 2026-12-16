@@ -103,6 +103,12 @@ bool ProjectInfo::SaveProject()
         stream.JKEY("Version");
         stream.String(Version.ToString());
 
+        if (CompatibleSince.Major() != 0 || CompatibleSince.Minor() != 0 || CompatibleSince.Build() > 0 || CompatibleSince.Revision() > 0)
+        {
+            stream.JKEY("CompatibleSince");
+            stream.String(CompatibleSince.ToString());
+        }
+
         stream.JKEY("Company");
         stream.String(Company);
 
@@ -181,23 +187,28 @@ bool ProjectInfo::LoadProject(const String& projectPath)
     Name = JsonTools::GetString(document, "Name", String::Empty);
     ProjectPath = projectPath;
     ProjectFolderPath = StringUtils::GetDirectoryName(projectPath);
-    const auto versionMember = document.FindMember("Version");
-    if (versionMember != document.MemberEnd())
+    const auto parseVersion = [&document](const char* name, ::Version& result)
     {
-        auto& version = versionMember->value;
-        if (version.IsString())
+        const auto versionMember = document.FindMember(name);
+        if (versionMember != document.MemberEnd())
         {
-            Version::Parse(version.GetText(), &Version);
+            auto& version = versionMember->value;
+            if (version.IsString())
+            {
+                ::Version::Parse(version.GetText(), &result);
+            }
+            else if (version.IsObject())
+            {
+                result = ::Version(
+                    JsonTools::GetInt(version, "Major", 0),
+                    JsonTools::GetInt(version, "Minor", 0),
+                    JsonTools::GetInt(version, "Build", -1),
+                    JsonTools::GetInt(version, "Revision", -1));
+            }
         }
-        else if (version.IsObject())
-        {
-            Version = ::Version(
-                JsonTools::GetInt(version, "Major", 0),
-                JsonTools::GetInt(version, "Minor", 0),
-                JsonTools::GetInt(version, "Build", -1),
-                JsonTools::GetInt(version, "Revision", -1));
-        }
-    }
+    };
+    parseVersion("Version", Version);
+    parseVersion("CompatibleSince", CompatibleSince);
     if (Version.Revision() == 0)
         Version = ::Version(Version.Major(), Version.Minor(), Version.Build());
     if (Version.Build() == 0 && Version.Revision() == -1)
@@ -464,6 +475,19 @@ namespace
         }
         return best;
     }
+}
+
+bool ProjectInfo::AreVersionsCompatible(const ProjectInfo* a, const ProjectInfo* b, ::Version* compatibleSince)
+{
+    const ProjectInfo* newer = NormalizeVersion(a->Version) >= NormalizeVersion(b->Version) ? a : b;
+    const ProjectInfo* older = newer == a ? b : a;
+    ::Version boundary = NormalizeVersion(newer->CompatibleSince);
+    const bool hasCompatibleSince = boundary > ::Version(0, 0, 0, 0) && boundary <= NormalizeVersion(newer->Version);
+    if (compatibleSince)
+        *compatibleSince = hasCompatibleSince ? newer->CompatibleSince : ::Version();
+    if (!hasCompatibleSince)
+        boundary = ::Version(newer->Version.Major(), 0, 0, 0);
+    return NormalizeVersion(older->Version) >= boundary;
 }
 
 void ProjectInfo::ResolveReferences(ProjectInfo* root, Array<DuplicateProject>& duplicates)

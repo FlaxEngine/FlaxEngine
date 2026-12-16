@@ -277,6 +277,13 @@ namespace Flax.Build
         public bool IsVersionMissing;
 
         /// <summary>
+        /// The optional oldest version that this version of the project is compatible with (eg. <c>1.5</c> if version <c>1.5.3</c> contains breaking changes compared to <c>1.4</c>). Versions before it are treated as incompatible, the same as a different major version.
+        /// If not specified, versions with the same major version are compatible. Used to report incompatible duplicates and references that may require older versions (see <see cref="AreVersionsCompatible"/>).
+        /// </summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public Version CompatibleSince;
+
+        /// <summary>
         /// The project publisher company.
         /// </summary>
         public string Company = string.Empty;
@@ -482,6 +489,11 @@ namespace Flax.Build
             /// The chain of project names from the root project to the referenced project (eg. <c>Game -> PluginA -> Shared</c>).
             /// </summary>
             public string Chain;
+
+            /// <summary>
+            /// True if the used version satisfies the constraint but it's not compatible with the minimum version allowed by the constraint (see <see cref="ProjectInfo.CompatibleSince"/>).
+            /// </summary>
+            public bool Incompatible;
         }
 
         /// <summary>
@@ -595,6 +607,8 @@ namespace Flax.Build
             // Validate version constraints against the projects that will be used
             foreach (var project in order)
             {
+                if (project.CompatibleSince != null && GetCompatibleSince(project) == null)
+                    Log.Warning($"Invalid CompatibleSince version {project.CompatibleSince} of project {project.Name} ({project.ProjectPath}). It cannot be higher than the project version {project.Version}.");
                 foreach (var reference in project.References)
                 {
                     if (reference.Project == null || string.IsNullOrWhiteSpace(reference.Version))
@@ -603,13 +617,20 @@ namespace Flax.Build
                     {
                         Log.Warning($"Invalid version constraint '{reference.Version}' of reference {reference.Name} in project {project.Name}. Expected format: '>=1.2 <2.0'.");
                     }
-                    else if (!range.Contains(reference.Project.Version))
+                    else
                     {
-                        var chain = new List<string> { reference.Project.Name };
-                        for (var p = project; p != null; parents.TryGetValue(p, out p))
-                            chain.Add(p.Name);
-                        chain.Reverse();
-                        result.UnmetConstraints.Add(new UnmetVersionConstraint { ReferencedBy = project, Reference = reference, Used = reference.Project, Chain = string.Join(" -> ", chain) });
+                        // Constraint is not met if used version is out of range or it's not compatible with the minimum version allowed by the constraint (reference may rely on older version)
+                        var compatibleSince = GetCompatibleSince(reference.Project);
+                        var minimum = range.Minimum;
+                        var incompatible = range.Contains(reference.Project.Version) && compatibleSince != null && minimum != null && VersionRange.Compare(minimum, compatibleSince) < 0;
+                        if (incompatible || !range.Contains(reference.Project.Version))
+                        {
+                            var chain = new List<string> { reference.Project.Name };
+                            for (var p = project; p != null; parents.TryGetValue(p, out p))
+                                chain.Add(p.Name);
+                            chain.Reverse();
+                            result.UnmetConstraints.Add(new UnmetVersionConstraint { ReferencedBy = project, Reference = reference, Used = reference.Project, Chain = string.Join(" -> ", chain), Incompatible = incompatible });
+                        }
                     }
                 }
             }
@@ -628,15 +649,25 @@ namespace Flax.Build
                 var message = $"Project {used.Name} is referenced from multiple locations. Using {used.ProjectPath} (version {usedVersion}), ignoring {ignored.ProjectPath} (version {ignoredVersion}) referenced by project {duplicate.ReferencedBy.Name}.";
                 if (Equals(used.Version, ignored.Version))
                     Log.Verbose(message);
-                else if (used.Version != null && ignored.Version != null && used.Version.Major != ignored.Version.Major)
-                    errors.Add(message + " Major versions differ which may cause compilation or runtime errors.");
+                else if (!AreVersionsCompatible(used, ignored))
+                {
+                    var newer = VersionRange.Compare(used.Version, ignored.Version) >= 0 ? used : ignored;
+                    var compatibleSince = GetCompatibleSince(newer);
+                    if (compatibleSince != null)
+                        errors.Add(message + $" Version {newer.Version} is not compatible with versions before {compatibleSince} (CompatibleSince in {Path.GetFileName(newer.ProjectPath)}) which may cause compilation or runtime errors.");
+                    else
+                        errors.Add(message + " Major versions differ which may cause compilation or runtime errors.");
+                }
                 else
                     Log.Warning(message);
             }
             foreach (var constraint in result.UnmetConstraints)
             {
                 var usedVersion = constraint.Used.Version?.ToString() ?? "unknown";
-                errors.Add($"Project {constraint.ReferencedBy.Name} requires {constraint.Used.Name} version '{constraint.Reference.Version}' (references chain: {constraint.Chain}), but version {usedVersion} from {constraint.Used.ProjectPath} is used.");
+                if (constraint.Incompatible)
+                    errors.Add($"Project {constraint.ReferencedBy.Name} requires {constraint.Used.Name} version '{constraint.Reference.Version}' (references chain: {constraint.Chain}), but version {usedVersion} from {constraint.Used.ProjectPath} is used which is not compatible with versions before {GetCompatibleSince(constraint.Used)} (CompatibleSince in {Path.GetFileName(constraint.Used.ProjectPath)}). Update the version constraint once {constraint.ReferencedBy.Name} supports it.");
+                else
+                    errors.Add($"Project {constraint.ReferencedBy.Name} requires {constraint.Used.Name} version '{constraint.Reference.Version}' (references chain: {constraint.Chain}), but version {usedVersion} from {constraint.Used.ProjectPath} is used.");
             }
             foreach (var error in errors)
             {
@@ -649,6 +680,35 @@ namespace Flax.Build
                 throw new BuildException(errors[0]);
 
             return result;
+        }
+
+        /// <summary>
+        /// Gets the valid <see cref="CompatibleSince"/> version of the project (null if not specified or higher than the project version).
+        /// </summary>
+        /// <param name="project">The project.</param>
+        /// <returns>The oldest compatible version or null.</returns>
+        public static Version GetCompatibleSince(ProjectInfo project)
+        {
+            var compatibleSince = project?.CompatibleSince;
+            if (compatibleSince == null || project.Version == null || VersionRange.Compare(compatibleSince, project.Version) > 0)
+                return null;
+            return compatibleSince;
+        }
+
+        /// <summary>
+        /// Checks if two versions of the same project are compatible. The older version must not be lower than <see cref="CompatibleSince"/> of the newer version, or if it's not specified, both versions must have the same major version.
+        /// </summary>
+        /// <param name="a">The first project instance.</param>
+        /// <param name="b">The second project instance.</param>
+        /// <returns>True if versions are compatible (or unknown), otherwise false.</returns>
+        public static bool AreVersionsCompatible(ProjectInfo a, ProjectInfo b)
+        {
+            if (a?.Version == null || b?.Version == null)
+                return true;
+            var newer = VersionRange.Compare(a.Version, b.Version) >= 0 ? a : b;
+            var older = ReferenceEquals(newer, a) ? b : a;
+            var boundary = GetCompatibleSince(newer) ?? new Version(newer.Version.Major, 0);
+            return VersionRange.Compare(older.Version, boundary) >= 0;
         }
 
         /// <summary>
