@@ -10,7 +10,7 @@ using DockWindow = FlaxEditor.GUI.Docking.DockWindow;
 namespace FlaxEditor.Windows
 {
     /// <summary>
-    ///  Base class for all windows in Editor.
+    /// Base class for all windows in Editor.
     /// </summary>
     /// <seealso cref="DockWindow" />
     public abstract class EditorWindow : DockWindow
