@@ -13,6 +13,10 @@
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Engine/Globals.h"
 #include "FlaxEngine.Gen.h"
+#if !PLATFORM_WINDOWS
+#include <stdlib.h>
+#include <limits.h>
+#endif
 #if ASSETS_CACHE_EDITABLE
 #include "Engine/Content/Storage/ContentStorageManager.h"
 #include "Engine/Content/Storage/JsonStorageProxy.h"
@@ -20,6 +24,40 @@
 #define ASSETS_CACHE_LOCK() ScopeLock lock(_locker)
 #else
 #define ASSETS_CACHE_LOCK()
+#endif
+
+#if !PLATFORM_WINDOWS
+// Two different path strings (e.g. reached through a symlink, or a case-differing parent
+// directory) can point at the same physical file. The asset cache must treat those as the
+// same location, not as an ID collision: resolving a "collision" calls ChangeAssetID with a
+// fresh GUID and rewrites the package, which orphans every stored reference (scene slots,
+// material instances) under the previous ID. Hence the realpath comparison below.
+static bool IsSameFilePath(const String& a, const String& b)
+{
+	char ra[PATH_MAX];
+	char rb[PATH_MAX];
+	// Flax strings are UTF-16; realpath needs a char path. Project/asset paths are ASCII in
+	// practice; anything non-ASCII is treated as "not the same file" (conservative).
+	size_t la = a.Length();
+	size_t lb = b.Length();
+	if (la + 1 > PATH_MAX || lb + 1 > PATH_MAX)
+		return false;
+	for (size_t i = 0; i < la; i++)
+		if (a.GetText()[i] > 127)
+			return false;
+	for (size_t i = 0; i < lb; i++)
+		if (b.GetText()[i] > 127)
+			return false;
+	for (size_t i = 0; i < la; i++)
+		ra[i] = (char)a.GetText()[i];
+	for (size_t i = 0; i < lb; i++)
+		rb[i] = (char)b.GetText()[i];
+	ra[la] = 0;
+	rb[lb] = 0;
+	if (realpath(ra, ra) && realpath(rb, rb))
+		return strcmp(ra, rb) == 0;
+	return false;
+}
 #endif
 
 int32 AssetsCache::Size() const
@@ -407,26 +445,24 @@ void AssetsCache::RegisterAssets(FlaxStorage* storage)
         // Check if storage contains ID which has been already registered
         if (FindAsset(e.ID, info))
         {
-#if PLATFORM_WINDOWS
-            // On Windows - if you start your project using a shortcut/VS commandline -project, and using a upper/lower drive letter, it could the cache (case doesn't matter on OS)
-            if (StringUtils::CompareIgnoreCase(storagePath.GetText(), info.Path.GetText()) != 0)
+            bool sameFile = StringUtils::CompareIgnoreCase(storagePath.GetText(), info.Path.GetText()) == 0;
+#if !PLATFORM_WINDOWS
+            // Symlink / case-aliased paths to the same physical file are not a real collision.
+            if (!sameFile)
+                sameFile = IsSameFilePath(storagePath, info.Path);
+#endif
+            if (sameFile)
+            {
+                // Same physical file reached through a different path string: keep the original
+                // registration (original ID and path) untouched; the registration loop below
+                // skips IDs that are already in the registry. Removing entries here would either
+                // drop the only registration or re-add a duplicate key (assert).
+            }
+            else
             {
                 LOG(Warning, "Founded duplicated asset \'{0}\'. Locations: \'{1}\' and \'{2}\'", e.ID, storagePath, info.Path);
                 duplicatedEntries.Add(i);
             }
-            else
-            {
-                // Remove from registry so we can add it again later with the original ID, so we don't loose relations
-                for (auto j = _registry.Begin(); j.IsNotEnd(); ++j)
-                {
-                    if (StringUtils::CompareIgnoreCase(j->Value.Info.Path.GetText(), storagePath.GetText()) == 0)
-                        _registry.Remove(j);
-                }
-            }
-#else
-            LOG(Warning, "Founded duplicated asset \'{0}\'. Locations: \'{1}\' and \'{2}\'", e.ID, storagePath, info.Path);
-            duplicatedEntries.Add(i);
-#endif
         }
     }
 
@@ -457,6 +493,10 @@ void AssetsCache::RegisterAssets(FlaxStorage* storage)
     for (int32 i = 0; i < entries.Count(); i++)
     {
         auto& e = entries[i];
+
+        AssetInfo alreadyRegistered;
+        if (FindAsset(e.ID, alreadyRegistered))
+            continue; // same-file alias: original registration stays authoritative
 
         // Send info
         LOG(Info, "Register asset {0}:{1} \'{2}\'", e.ID, e.TypeName, storagePath);
