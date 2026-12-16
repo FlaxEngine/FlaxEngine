@@ -335,7 +335,6 @@ namespace FlaxEditor.Windows
                 return;
             ApplySearchFilter();
         }
-#endif
 
         private CustomEditorPresenter GetTabPresenter(Tab tab)
         {
@@ -345,6 +344,7 @@ namespace FlaxEditor.Windows
             var settingsPanel = panel?.GetChild<CustomEditorPresenter.PresenterPanel>();
             return settingsPanel?.Presenter;
         }
+#endif
 
         private void ApplySearchFilter()
         {

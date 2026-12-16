@@ -124,7 +124,7 @@ namespace FlaxEditor.GUI.Tabs
                 // Draw icon
                 if (Tab.Icon.IsValid)
                 {
-                    Render2D.DrawSprite(Tab.Icon, iconRect, style.Foreground);
+                    Render2D.DrawSprite(Tab.Icon, iconRect, Tab.IconTint * style.Foreground);
                 }
 
                 // Draw text

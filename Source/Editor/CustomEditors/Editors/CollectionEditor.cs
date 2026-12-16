@@ -680,6 +680,10 @@ namespace FlaxEditor.CustomEditors.Editors
                 };
             }
 
+            // Auto-expand
+            if (attributes != null && attributes.Any(x => x is ExpandGroupsAttribute) && Layout is GroupElement group)
+                group.Panel.Open();
+
             Layout.ContainerControl.SizeChanged += OnLayoutSizeChanged;
         }
         

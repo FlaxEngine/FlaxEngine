@@ -26,6 +26,11 @@ namespace FlaxEditor.GUI.Tabs
         public SpriteHandle Icon;
 
         /// <summary>
+        /// Gets or sets the icon tint colot.
+        /// </summary>
+        public Color IconTint = Color.White;
+
+        /// <summary>
         /// Occurs when tab gets selected.
         /// </summary>
         public event Action<Tab> Selected;

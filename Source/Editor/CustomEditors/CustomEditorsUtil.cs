@@ -191,6 +191,18 @@ namespace FlaxEditor.CustomEditors
             };
         }
 
+        internal static void BuildGroupsBar(ContainerControl parent, Panel propertiesPanel, CustomEditorPresenter presenter)
+        {
+            var margin = Utilities.Constants.UIMargin;
+            var tilesPanel = new GroupsBar(presenter, propertiesPanel)
+            {
+                AnchorPreset = AnchorPresets.HorizontalStretchTop,
+                Visible = false,
+                Parent = propertiesPanel.Parent,
+                Bounds = new Rectangle(margin, margin, propertiesPanel.Parent.Width - margin * 2, 0.0f),
+            };
+        }
+
         /// <summary>
         /// Gets the type name for UI. Handles in-build types like System.Single and returns float.
         /// </summary>
