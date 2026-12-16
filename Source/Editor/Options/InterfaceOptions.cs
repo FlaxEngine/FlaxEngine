@@ -374,17 +374,10 @@ namespace FlaxEditor.Options
         public bool ScrollToScriptOnAdd { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets whether compact performance statistics are visible beside the window controls.
-        /// </summary>
-        [DefaultValue(true)]
-        [EditorDisplay("Interface", "Title Bar Performance Stats"), EditorOrder(400)]
-        public bool ShowTitleBarPerformanceStats { get; set; } = true;
-
-        /// <summary>
         /// Gets or sets the statistics shown in the editor title bar.
         /// </summary>
         [DefaultValue(EditorPerformanceStats.Default)]
-        [EditorDisplay("Interface", "Displayed Performance Stats"), EditorOrder(401), VisibleIf(nameof(ShowTitleBarPerformanceStats))]
+        [EditorDisplay("Interface", "Displayed Performance Stats"), EditorOrder(400)]
         public EditorPerformanceStats TitleBarPerformanceStats { get; set; } = EditorPerformanceStats.Default;
 
 #if PLATFORM_SDL || PLATFORM_MAC
