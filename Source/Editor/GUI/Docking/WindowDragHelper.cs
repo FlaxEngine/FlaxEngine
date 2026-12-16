@@ -20,6 +20,8 @@ namespace FlaxEditor.GUI.Docking
         private DockPanel _toDock;
         private Window _dragSourceWindow;
 
+        private Window.MouseMoveDelegate _unmaximizeWindowDelegate;
+
         private Rectangle _rLeft, _rRight, _rBottom, _rUpper, _rCenter, _rTabs;
         private Control _dockHintDown, _dockHintUp, _dockHintLeft, _dockHintRight, _dockHintCenter, _dockHintTabs;
 
@@ -47,15 +49,6 @@ namespace FlaxEditor.GUI.Docking
             var window = toMove.Window.Window;
             var mousePos = Platform.MousePosition;
 
-            // Check if window is maximized and restore window for correct dragging
-            if (window.IsMaximized)
-            {
-                var windowMousePos = mousePos - window.Position;
-                var previousSize = window.Size;
-                window.Restore();
-                window.Position = mousePos - windowMousePos * window.Size / previousSize;
-            }
-
             // When drag starts from a tabs the window might not be shown yet
             if (!window.IsVisible)
             {
@@ -66,6 +59,8 @@ namespace FlaxEditor.GUI.Docking
             // Bind events
             FlaxEngine.Scripting.Update += OnUpdate;
             window.MouseUp += OnMouseUp;
+            _unmaximizeWindowDelegate = (ref Float2 _) => UnmaximizeWindowOnDrag(window, mousePos);
+            window.MouseMove += _unmaximizeWindowDelegate;
 #if !PLATFORM_SDL
             window.StartTrackingMouse(false);
 #endif
@@ -102,6 +97,23 @@ namespace FlaxEditor.GUI.Docking
             }
         }
 
+        private void UnmaximizeWindowOnDrag(Window window, Float2 mousePos)
+        {
+            // Check if window is maximized and restore window for correct dragging
+            if (window.IsMaximized)
+            {
+                var maximizedPosition = window.Position;
+                var maximizedSize = window.Size;
+                var mouseOffset = mousePos - maximizedPosition;
+
+                window.Restore();
+                var restoredSize = window.Size;
+
+                _dragOffset = new Float2(mouseOffset.X * restoredSize.X / maximizedSize.X, mouseOffset.Y);
+                window.Position = mousePos - _dragOffset;
+            }
+        }
+
         /// <summary>
         /// Releases unmanaged and - optionally - managed resources.
         /// </summary>
@@ -117,6 +129,8 @@ namespace FlaxEditor.GUI.Docking
             if (window != null)
             {
                 window.MouseUp -= OnMouseUp;
+                window.MouseMove -= _unmaximizeWindowDelegate;
+                _unmaximizeWindowDelegate = null;
 #if !PLATFORM_SDL
                 window.EndTrackingMouse();
 #endif
