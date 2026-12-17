@@ -3,6 +3,12 @@
 #include "Material.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Types/DataContainer.h"
+#include "Engine/Debug/Exceptions/JsonParseException.h"
+#include "Engine/Engine/Globals.h"
+#include "Engine/Graphics/Materials/MaterialShaderHooks.h"
+#include "Engine/Serialization/JsonTools.h"
+#include "Engine/Serialization/JsonWriters.h"
+#include "Engine/Platform/FileSystem.h"
 #include "Engine/Content/Deprecated.h"
 #include "Engine/Content/Upgraders/ShaderAssetUpgrader.h"
 #include "Engine/Content/Factories/BinaryAssetFactory.h"
@@ -28,6 +34,16 @@
 /// Enable/disable automatic material shader source code generation (if missing)
 /// </summary>
 #define MATERIAL_AUTO_GENERATE_MISSING_SOURCE (USE_EDITOR)
+
+/// <summary>
+/// The asset metadata key used to store the path of the custom material shader source code file.
+/// </summary>
+#define MATERIAL_CUSTOM_SHADER_SOURCE_METADATA_KEY "CustomShaderSource"
+
+/// <summary>
+/// The asset metadata key used to store the timestamp of the custom material shader source code file used for the latest material shader source code generation.
+/// </summary>
+#define MATERIAL_CUSTOM_SHADER_SOURCE_TIME_METADATA_KEY "CustomShaderSourceTime"
 
 REGISTER_BINARY_ASSET_WITH_UPGRADER(Material, "FlaxEngine.Material", ShaderAssetUpgrader, false);
 
@@ -170,6 +186,11 @@ Asset::LoadResult Material::load()
     ASSERT(_materialShader == nullptr);
     FlaxChunk* materialParamsChunk;
 
+#if USE_EDITOR
+    // Read the custom material shader source code file path (used to override the default material shader methods)
+    ReadCustomShaderSource();
+#endif
+
     // Wait for the GPU Device to be ready (eg. case when loading material before GPU init)
     if (WaitForInitGraphics())
         return LoadResult::CannotLoadData;
@@ -187,6 +208,10 @@ Asset::LoadResult Material::load()
         || !HasChunk(SHADER_FILE_CHUNK_SOURCE)
 #endif
         || HasDependenciesModified()
+#if USE_EDITOR
+        // Regenerate the shader source code if the custom shader source code file has been modified (the shader hooks overrides might have changed)
+        || IsCustomShaderSourceOutdated()
+#endif
 #if COMPILE_WITH_DEV_ENV
         // Set to true to enable force GPU shader regeneration (don't commit it)
         || false
@@ -200,6 +225,9 @@ Asset::LoadResult Material::load()
         const String name = ToString();
         MaterialGenerator generator;
         generator.Error.Bind(&OnGeneratorError);
+#if USE_EDITOR
+        generator.CustomShaderSource = _customShaderSource;
+#endif
         if (_shaderHeader.Material.GraphVersion != MATERIAL_GRAPH_VERSION)
         {
             LOG(Info, "Converting material \'{0}\', from version {1} to {2}...", name, _shaderHeader.Material.GraphVersion, MATERIAL_GRAPH_VERSION);
@@ -342,6 +370,15 @@ Asset::LoadResult Material::load()
         _shaderHeader.Material.GraphVersion = MATERIAL_GRAPH_VERSION;
         _shaderHeader.Material.Info = info;
 
+#if USE_EDITOR
+        // Remember the custom shader source code file timestamp used for this generation (see IsCustomShaderSourceOutdated)
+        if (_customShaderSource.HasChars())
+        {
+            _customShaderSourceTime = FileSystem::GetFileLastEditTime(_customShaderSource);
+            WriteCustomShaderSource(_customShaderSource, false);
+        }
+#endif
+
         // Save to file
 #if USE_EDITOR
         if (SaveShaderAsset())
@@ -377,27 +414,12 @@ Asset::LoadResult Material::load()
     else if (LoadShaderCache(shaderCache))
     {
         LOG(Error, "Cannot load \'{0}\' shader cache.", ToString());
-#if 1
-        return LoadResult::Failed;
-#else
-        // Custom path: don't fail asset loading but use dummy material instead (surface and parameters will be available for editing)
-        LOG(Error, "Using dummy material shader for \'{0}\'.", ToString());
-        MemoryWriteStream dummyShader(64);
-        {
-            dummyShader.WriteInt32(6);
-            dummyShader.WriteInt32(0);
-            dummyShader.WriteInt32(0);
-            dummyShader.WriteByte(0);
-            dummyShader.WriteByte(0);
-        }
-        MemoryReadStream shaderCacheStream(dummyShader.GetHandle(), dummyShader.GetPosition());
-        _materialShader = MaterialShader::CreateDummy(shaderCacheStream, _shaderHeader.Material.Info);
-        if (_materialShader == nullptr)
-        {
-            LOG(Warning, "Cannot load material.");
-            return LoadResult::Failed;
-        }
+#if USE_EDITOR
+        // Point the user to the custom shader source code file used to generate the material shader source code
+        if (!_customShaderSource.IsEmpty())
+            LOG(Error, "Fix the errors in the custom shader source code file \'{0}\' and save it to recompile the material.", _customShaderSource);
 #endif
+        return LoadResult::Failed;
     }
     else
     {
@@ -671,6 +693,237 @@ bool Material::SaveSurface(const BytesContainer& data, const MaterialInfo& info)
 #endif
 
     return false;
+}
+
+String Material::GetCustomShaderSource() const
+{
+    return _customShaderSource;
+}
+
+void Material::SetCustomShaderSource(const StringView& value)
+{
+    const String oldSource = _customShaderSource;
+
+    WriteCustomShaderSource(value);
+
+    if (oldSource == _customShaderSource)
+        return;
+
+    // The generated material shader source code depends on the custom shader source code file so it has to be
+    // regenerated (also when the file is not used anymore).
+    InvalidateGeneratedSource();
+}
+
+void Material::InvalidateGeneratedSource()
+{
+    ScopeLock lock(Locker);
+
+    // Drop the generated material shader source code and the cached shader data (keep the material parameters and
+    // the Visject surface data). It forces the material shader regeneration when the asset is loaded again.
+    for (int32 chunkIndex = 1; chunkIndex < ASSET_FILE_DATA_CHUNKS; chunkIndex++)
+    {
+        if (chunkIndex != SHADER_FILE_CHUNK_VISJECT_SURFACE)
+            ReleaseChunk(chunkIndex);
+    }
+
+#if COMPILE_WITH_SHADER_CACHE_MANAGER
+    // Invalidate shader cache
+    ShaderCacheManager::RemoveCache(GetID());
+#endif
+}
+
+void Material::ReadCustomShaderSource()
+{
+    _customShaderSource = String::Empty;
+    _customShaderSourceTime = DateTime::MinValue();
+
+    if (Metadata.IsInvalid())
+        return;
+
+    // Parse the asset metadata and search for the custom shader source code file path
+    rapidjson_flax::Document document;
+    document.Parse((const char*)Metadata.Get(), Metadata.Length());
+    if (document.HasParseError())
+    {
+        Log::JsonParseException(document.GetParseError(), document.GetErrorOffset(), GetPath());
+        return;
+    }
+
+    String path = JsonTools::GetString(document, MATERIAL_CUSTOM_SHADER_SOURCE_METADATA_KEY);
+    if (path.HasChars() && FileSystem::IsRelative(path))
+    {
+        // Convert path back to the absolute format (eg. if stored in relative format)
+        path = Globals::ProjectFolder / path;
+        StringUtils::PathRemoveRelativeParts(path);
+    }
+
+    _customShaderSource = path;
+
+    // Read the source file timestamp of the shader source code used for the latest material shader source code generation
+    _customShaderSourceTime = path.HasChars() ? JsonTools::GetDateTime(document, MATERIAL_CUSTOM_SHADER_SOURCE_TIME_METADATA_KEY, DateTime::MinValue()) : DateTime::MinValue();
+}
+
+void Material::WriteCustomShaderSource(const StringView& value, bool resetSourceTime)
+{
+    if (resetSourceTime)
+    {
+        // Drop the source file timestamp so the material shader source code will be regenerated using this shader source code file
+        _customShaderSourceTime = DateTime::MinValue();
+    }
+
+    String path(value);
+    StringUtils::PathRemoveRelativeParts(path);
+
+    // Store the path in the relative format (if possible) to keep the asset portable
+    if (path.HasChars() && !FileSystem::IsRelative(path) && path.StartsWith(Globals::ProjectFolder))
+        path = FileSystem::ConvertAbsolutePathToRelative(Globals::ProjectFolder, path);
+
+    // Load the stored metadata to keep the values that the material does not own (the import data of the assets
+    // created by an importer and the metadata written by the plugins). Only the material shader source code keys
+    // of the asset get updated here.
+    rapidjson_flax::Document document;
+    if (!Metadata.IsInvalid() && Metadata.Length() > 0)
+    {
+        document.Parse((const char*)Metadata.Get(), Metadata.Length());
+        if (document.HasParseError())
+        {
+            LOG(Warning, "Cannot parse the metadata of the asset '{0}' while updating the material shader source code. The metadata will be overwritten.", GetPath());
+            document.SetObject();
+        }
+    }
+    else
+    {
+        document.SetObject();
+    }
+
+    // Drop the previously stored material shader source code (the new values are added below, if any)
+    document.RemoveMember(MATERIAL_CUSTOM_SHADER_SOURCE_METADATA_KEY);
+    document.RemoveMember(MATERIAL_CUSTOM_SHADER_SOURCE_TIME_METADATA_KEY);
+
+    if (!path.IsEmpty())
+    {
+        auto& allocator = document.GetAllocator();
+        document.AddMember(
+            rapidjson_flax::Value(MATERIAL_CUSTOM_SHADER_SOURCE_METADATA_KEY, allocator),
+            rapidjson_flax::Value(StringAnsi(path).Get(), allocator),
+            allocator);
+
+        if (_customShaderSourceTime != DateTime::MinValue())
+        {
+            // Store the source file timestamp used for the material shader source code generation (editor-only, see IsCustomShaderSourceOutdated)
+            rapidjson_flax::Value timeValue;
+            timeValue.SetInt64(static_cast<int64_t>(_customShaderSourceTime.Ticks));
+            rapidjson_flax::Value timeKey(MATERIAL_CUSTOM_SHADER_SOURCE_TIME_METADATA_KEY, allocator);
+            document.AddMember(timeKey, timeValue, allocator);
+        }
+    }
+
+    if (document.MemberCount() == 0)
+    {
+        // No metadata to store
+        Metadata.Release();
+    }
+    else
+    {
+        rapidjson_flax::StringBuffer buffer;
+        CompactJsonWriter jsonWriter(buffer);
+        document.Accept(jsonWriter.GetWriter());
+        Metadata.Copy((const byte*)buffer.GetString(), (uint32)buffer.GetSize());
+    }
+
+    // Update the currently used path (resolved from the stored metadata)
+    ReadCustomShaderSource();
+}
+
+bool Material::IsCustomShaderSourceOutdated() const
+{
+    if (_customShaderSource.IsEmpty())
+        return false;
+
+    // Check if the shader source code file has been modified since the material shader source code has been generated
+    // (uses the file timestamp stored in the asset metadata when the generation was done - see Material::load)
+    if (!FileSystem::FileExists(_customShaderSource))
+    {
+        // The shader source code file is missing (removed or not synced with the project). Treat it as outdated so
+        // the material shader source code generation reports it instead of keeping the cached shader source code.
+        LOG(Warning, "Missing material shader source code file '{0}' (used by the asset '{1}').", _customShaderSource, GetPath());
+        return true;
+    }
+
+    const DateTime sourceTime = FileSystem::GetFileLastEditTime(_customShaderSource);
+    if (sourceTime == DateTime::MinValue())
+        return false;
+
+    return sourceTime != _customShaderSourceTime;
+}
+
+String Material::GetShaderHooksInfo(const StringView& shaderSourcePath, MaterialDomain domain)
+{
+    return MaterialShaderHooks::GetHooksInfo(String(shaderSourcePath), domain);
+}
+
+bool Material::CreateShaderSourceTemplate(const StringView& path, MaterialDomain domain)
+{
+    // MaterialShaderHooks::Create* returns true if failed, this API returns true if the file was created
+    return !MaterialShaderHooks::CreateShaderSourceTemplate(String(path), domain);
+}
+
+bool Material::CreateShaderHooksTemplate(const StringView& path)
+{
+    // MaterialShaderHooks::Create* returns true if failed, this API returns true if the file was created
+    return !MaterialShaderHooks::CreateShaderHooksTemplate(String(path));
+}
+
+bool Material::IsShaderSourceTemplate(const StringView& path)
+{
+    return MaterialShaderHooks::IsShaderSourceTemplate(path);
+}
+
+void Material::GetShaderResources(Array<String>& names, Array<int32>& types, Array<Float4>& values) const
+{
+    if (_customShaderSource.IsEmpty())
+        return;
+
+    // Read the resources declared by the shader source code file of the material (see MaterialShaderHooks)
+    Array<MaterialShaderResourceInfo> resources;
+    Array<String> warnings;
+    String error;
+    if (MaterialShaderHooks::ScanResources(_customShaderSource, resources, warnings, error))
+        return;
+
+    names.Resize(resources.Count());
+    types.Resize(resources.Count());
+    values.Resize(resources.Count());
+    for (int32 i = 0; i < resources.Count(); i++)
+    {
+        const MaterialShaderResourceInfo& resource = resources[i];
+        names[i] = resource.Name;
+        types[i] = (int32)resource.Type;
+        values[i] = resource.Value;
+    }
+}
+
+void Material::GetImplementedShaderHooks(Array<String>& names, Array<String>& descriptions) const
+{
+    if (_customShaderSource.IsEmpty())
+        return;
+
+    // Search the shader source code file of the material for the methods that override the material shader hooks (see MaterialShaderHooks)
+    Array<int32> overridden;
+    Array<int32> invalid;
+    Array<String> foundSignatures;
+    String error;
+    if (MaterialShaderHooks::ScanFile(_customShaderSource, overridden, invalid, foundSignatures, error))
+        return;
+
+    names.Resize(overridden.Count());
+    descriptions.Resize(overridden.Count());
+    for (int32 i = 0; i < overridden.Count(); i++)
+    {
+        const MaterialShaderHookInfo& hook = MaterialShaderHooks::GetHookInfo(overridden[i]);
+        names[i] = String(hook.Name);
+        descriptions[i] = String(hook.Description);
+    }
 }
 
 #endif

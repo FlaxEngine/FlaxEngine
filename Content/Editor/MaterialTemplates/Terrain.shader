@@ -261,26 +261,6 @@ float4 GetVertexColor(MaterialInput input)
 	return 1;
 }
 
-@8
-
-// Get material properties function (for vertex shader)
-Material GetMaterialVS(MaterialInput input)
-{
-@5
-}
-
-// Get material properties function (for domain shader)
-Material GetMaterialDS(MaterialInput input)
-{
-@6
-}
-
-// Get material properties function (for pixel shader)
-Material GetMaterialPS(MaterialInput input)
-{
-@4
-}
-
 // Calculates LOD value (with fractional part for blending)
 float CalcLOD(float2 xy, float4 morph)
 {
@@ -323,8 +303,35 @@ struct TerrainVertexInput
 	float2 TexCoord : TEXCOORD0;
 	float4 Morph : TEXCOORD1;
 };
+@8
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_VS)
+// Get material properties function (for vertex shader)
+Material GetMaterialVS(MaterialInput input)
+{
+@5
+}
+#endif
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_DS)
+// Get material properties function (for domain shader)
+Material GetMaterialDS(MaterialInput input)
+{
+@6
+}
+#endif
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+// Get material properties function (for pixel shader)
+Material GetMaterialPS(MaterialInput input)
+{
+@4
+}
+#endif
+
 
 // Vertex Shader function for terrain rendering
+#if !defined(MATERIAL_HOOK_VS)
 META_VS(true, FEATURE_LEVEL_ES2)
 VertexOutput VS(TerrainVertexInput input)
 {
@@ -451,8 +458,10 @@ VertexOutput VS(TerrainVertexInput input)
 
 	return output;
 }
+#endif
 
 // Pixel Shader function for Depth Pass
+#if !defined(MATERIAL_HOOK_PS_DEPTH)
 META_PS(true, FEATURE_LEVEL_ES2)
 void PS_Depth(PixelInput input)
 {
@@ -460,9 +469,14 @@ void PS_Depth(PixelInput input)
 	// Perform per pixel clipping if material requries it
 	MaterialInput materialInput = GetMaterialInput(input);
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 	clip(material.Mask - MATERIAL_MASK_THRESHOLD);
 #endif
 }
+#endif
 
 #if _PS_QuadOverdraw
 

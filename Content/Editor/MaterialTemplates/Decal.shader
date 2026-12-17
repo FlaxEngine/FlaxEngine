@@ -164,14 +164,6 @@ float4 GetVertexColor(MaterialInput input)
 	return 1;
 }
 
-@8
-
-// Get material properties function (for pixel shader)
-Material GetMaterialPS(MaterialInput input)
-{
-@4
-}
-
 // Input macro specified by the material: DECAL_BLEND_MODE
 #define DECAL_BLEND_MODE_TRANSLUCENT 0
 #define DECAL_BLEND_MODE_STAIN       1
@@ -185,7 +177,18 @@ struct VS2PS
     float3 VertexPosition : TEXCOORD0;
 };
 
+@8
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+// Get material properties function (for pixel shader)
+Material GetMaterialPS(MaterialInput input)
+{
+@4
+}
+#endif
+
 // Vertex Shader function for decals rendering
+#if !defined(MATERIAL_HOOK_VS_DECAL)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_VS_IN_ELEMENT(POSITION, 0, R32G32B32_FLOAT, 0, 0, PER_VERTEX, 0, true)
 void VS_Decal(in float3 Position : POSITION0, out VS2PS output)
@@ -198,8 +201,10 @@ void VS_Decal(in float3 Position : POSITION0, out VS2PS output)
     // Compute clip space position
     output.SvPosition = PROJECT_POINT(float4(worldPosition, 1), ViewProjectionMatrix);
 }
+#endif
 
 // Pixel Shader function for decals rendering
+#if !defined(MATERIAL_HOOK_PS_DECAL)
 META_PS(true, FEATURE_LEVEL_ES2)
 void PS_Decal(
 	in VS2PS input
@@ -253,6 +258,10 @@ void PS_Decal(
 
 	// Sample material
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Masking
 #if MATERIAL_MASKED
@@ -286,5 +295,6 @@ void PS_Decal(
 	#error "Invalid decal blending mode"
 #endif
 }
+#endif
 
 @9

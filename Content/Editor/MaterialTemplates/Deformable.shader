@@ -250,23 +250,29 @@ float3 SampleLightmap(Material material, MaterialInput materialInput)
 
 @8
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_VS)
 // Get material properties function (for vertex shader)
 Material GetMaterialVS(MaterialInput input)
 {
 @5
 }
+#endif
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_DS)
 // Get material properties function (for domain shader)
 Material GetMaterialDS(MaterialInput input)
 {
 @6
 }
+#endif
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
 // Get material properties function (for pixel shader)
 Material GetMaterialPS(MaterialInput input)
 {
 @4
 }
+#endif
 
 // Calculates the transform matrix from mesh tangent space to local space
 float3x3 CalcTangentToLocal(ModelInput input)
@@ -362,6 +368,7 @@ void ClipLODTransition(PixelInput input)
 #endif
 
 // Pixel Shader function for Depth Pass
+#if !defined(MATERIAL_HOOK_PS_DEPTH)
 META_PS(true, FEATURE_LEVEL_ES2)
 void PS_Depth(PixelInput input)
 {
@@ -369,6 +376,10 @@ void PS_Depth(PixelInput input)
 	// Get material parameters
 	MaterialInput materialInput = GetMaterialInput(input);
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Perform per pixel clipping
 #if MATERIAL_MASKED
@@ -379,6 +390,7 @@ void PS_Depth(PixelInput input)
 #endif
 #endif
 }
+#endif
 
 #if _PS_QuadOverdraw
 

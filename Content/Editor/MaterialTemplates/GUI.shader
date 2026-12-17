@@ -201,19 +201,24 @@ float4 GetVertexColor(MaterialInput input)
 
 @8
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_VS)
 // Get material properties function (for vertex shader)
 Material GetMaterialVS(MaterialInput input)
 {
 @5
 }
+#endif
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
 // Get material properties function (for pixel shader)
 Material GetMaterialPS(MaterialInput input)
 {
 @4
 }
+#endif
 
 // Vertex Shader function for GUI materials rendering
+#if !defined(MATERIAL_HOOK_VS_GUI)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_VS_IN_ELEMENT(POSITION, 0, R32G32_FLOAT,       0, ALIGN, PER_VERTEX, 0, true)
 META_VS_IN_ELEMENT(TEXCOORD, 0, R16G16_FLOAT,       0, ALIGN, PER_VERTEX, 0, true)
@@ -252,8 +257,10 @@ VertexOutput VS_GUI(Render2DVertex input)
 
 	return output;
 }
+#endif
 
 // Pixel Shader function for GUI materials rendering
+#if !defined(MATERIAL_HOOK_PS_GUI)
 META_PS(true, FEATURE_LEVEL_ES2)
 float4 PS_GUI(PixelInput input) : SV_Target0
 {
@@ -263,6 +270,10 @@ float4 PS_GUI(PixelInput input) : SV_Target0
 	// Get material parameters
 	MaterialInput materialInput = GetMaterialInput(input);
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Masking
 #if MATERIAL_MASKED
@@ -273,5 +284,6 @@ float4 PS_GUI(PixelInput input) : SV_Target0
     color = OutputPixelColorGUI(color, input.CustomData);
     return color;
 }
+#endif
 
 @9

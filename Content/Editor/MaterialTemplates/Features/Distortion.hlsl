@@ -9,6 +9,7 @@
 #if USE_DISTORTION
 
 // Pixel Shader function for Distortion Pass
+#if !defined(MATERIAL_HOOK_PS_DISTORTION)
 META_PS(USE_DISTORTION, FEATURE_LEVEL_ES2)
 float4 PS_Distortion(PixelInput input) : SV_Target0
 {
@@ -19,6 +20,10 @@ float4 PS_Distortion(PixelInput input) : SV_Target0
 
 	// Get material parameters
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Masking
 #if MATERIAL_MASKED
@@ -45,5 +50,6 @@ float4 PS_Distortion(PixelInput input) : SV_Target0
 	float2 subOffset = abs(min(distortion, 0));
 	return float4(addOffset.x, addOffset.y, subOffset.x, subOffset.y);
 }
+#endif
 
 #endif

@@ -184,6 +184,12 @@ namespace FlaxEditor.Windows
                     cm.AddButton("Rename", () => Rename(item));
                 }
 
+                // Create a material asset that uses this shader source code file (see Material.CustomShaderSource)
+                AddMaterialFromShaderSourceMenu(cm, item);
+
+                // Create a material shader hooks template file for this material (the hooks of the material domain)
+                AddShaderSourceTemplateForMaterialMenu(cm, item);
+
                 cm.AddButton("Copy name to Clipboard", () => Clipboard.Text = item.NamePath);
                 cm.AddButton("Copy path to Clipboard", () => Clipboard.Text = item.Path);
             }

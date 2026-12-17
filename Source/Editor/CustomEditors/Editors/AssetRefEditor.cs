@@ -325,9 +325,14 @@ namespace FlaxEditor.CustomEditors.Editors
         private void OnShowPicker()
         {
             if (_validator.AssetType != ScriptType.Null)
+            {
                 AssetSearchPopup.Show(_textBox, _textBox.BottomLeft, _validator.IsValid, SetPickerPath);
+            }
             else
-                ContentSearchPopup.Show(_textBox, _textBox.BottomLeft, _validator.IsValid, SetPickerPath);
+            {
+                // A file extension filter can also be used to pick a file from the project source code folders (eg. a shader source code file)
+                ContentSearchPopup.Show(_textBox, _textBox.BottomLeft, _validator.IsValid, SetPickerPath, _validator.FileExtension != null);
+            }
         }
 
         private void SetPickerPath(ContentItem item)
