@@ -1516,7 +1516,14 @@ bool VulkanPlatformBase::SaveCache(const String& folder, const Char* filename, c
 {
     String path = folder / filename;
     LOG(Info, "Saving Vulkan cache to file '{}' ({} kB)", path, data.Count() / 1024);
-    return File::WriteAllBytes(path, data);
+    // Write to a temporary file and move it into place: a crash or kill mid-write would
+    // otherwise leave a truncated cache behind, which can make subsequent launches fail at
+    // device level (the corrupt blob is then fed to vkCreatePipelineCache on every start).
+    String tempPath = path + TEXT(".tmp");
+    if (!File::WriteAllBytes(tempPath, data))
+        return false;
+    FileSystem::DeleteFile(path);
+    return FileSystem::MoveFile(tempPath, path);
 }
 
 #if USE_EDITOR
@@ -2077,11 +2084,31 @@ bool GPUDeviceVulkan::Init()
     {
         Array<uint8> data;
         VulkanPlatform::LoadCache(CACHE_FOLDER, TEXT("VulkanPipeline.cache"), data);
+        // Only trust the blob when it carries a valid Vulkan pipeline cache header: a
+        // truncated or corrupt file can make the driver lose the device when pipelines are
+        // later compiled from it (launch-time VK_ERROR_DEVICE_LOST that repeats until the
+        // cache file is deleted by hand).
+        bool blobValid = data.Count() >= 20;
+        if (blobValid)
+        {
+            uint32 magic = *(uint32*)data.Get();
+            // VkPipelineCacheHeaderVersionOne magic 0x01cd5eace, legacy Khronos header 0x042cdabe
+            blobValid = (magic == 0x01cd5eaceu || magic == 0x042cdabeu);
+            if (!blobValid)
+                LOG(Warning, "Discarding corrupt Vulkan pipeline cache (bad header)");
+        }
         VkPipelineCacheCreateInfo pipelineCacheCreateInfo;
         RenderToolsVulkan::ZeroStruct(pipelineCacheCreateInfo, VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO);
-        pipelineCacheCreateInfo.initialDataSize = data.Count();
-        pipelineCacheCreateInfo.pInitialData = data.Count() > 0 ? data.Get() : nullptr;
-        const VkResult result = vkCreatePipelineCache(Device, &pipelineCacheCreateInfo, nullptr, &PipelineCache);
+        pipelineCacheCreateInfo.initialDataSize = blobValid ? data.Count() : 0;
+        pipelineCacheCreateInfo.pInitialData = blobValid ? data.Get() : nullptr;
+        VkResult result = vkCreatePipelineCache(Device, &pipelineCacheCreateInfo, nullptr, &PipelineCache);
+        if (result != VK_SUCCESS && blobValid)
+        {
+            LOG(Warning, "Pipeline cache rejected ({}), retrying with an empty cache", (int32)result);
+            PipelineCache = VK_NULL_HANDLE;
+            RenderToolsVulkan::ZeroStruct(pipelineCacheCreateInfo, VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO);
+            result = vkCreatePipelineCache(Device, &pipelineCacheCreateInfo, nullptr, &PipelineCache);
+        }
         LOG_VULKAN_RESULT(result);
         PipelineCacheSaveTime = Platform::GetTimeSeconds();
     }
