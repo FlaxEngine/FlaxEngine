@@ -96,7 +96,7 @@ namespace FlaxEditor.Modules
 
         private Label _progressLabel;
         private ProgressBar _progressBar;
-        private Button _outputLogButton;
+        private Button _consoleButton;
         private List<Status> _statusMessages;
         private int _statusID = 1;
         private ContentStats _contentStats;
@@ -497,12 +497,12 @@ namespace FlaxEditor.Modules
             _progressFailed = true;
             StatusBar.StatusColor = Style.Current.Statusbar.Failed;
             StatusBar.Text = message;
-            _outputLogButton.Visible = true;
+            _consoleButton.Visible = true;
         }
 
         internal void ResetProgressFailure()
         {
-            _outputLogButton.Visible = false;
+            _consoleButton.Visible = false;
             _progressFailed = false;
             UpdateStatusBar();
         }
@@ -788,7 +788,7 @@ namespace FlaxEditor.Modules
             cm.AddButton("Game", inputOptions.GameWindow, Editor.Windows.GameWin.FocusOrShow);
             cm.AddButton("Editor", inputOptions.EditorWindow, Editor.Windows.EditWin.FocusOrShow);
             cm.AddButton("Debug Log", inputOptions.DebugLogWindow, Editor.Windows.DebugLogWin.FocusOrShow);
-            cm.AddButton("Output Log", inputOptions.OutputLogWindow, Editor.Windows.OutputLogWin.FocusOrShow);
+            cm.AddButton("Console", inputOptions.ConsoleWindow, Editor.Windows.ConsoleWin.FocusOrShow);
             cm.AddButton("Graphics Quality", inputOptions.GraphicsQualityWindow, Editor.Windows.GraphicsQualityWin.FocusOrShow);
             cm.AddButton("Game Cooker", inputOptions.GameCookerWindow, Editor.Windows.GameCookerWin.FocusOrShow);
             cm.AddButton("Profiler", inputOptions.ProfilerWindow, Editor.Windows.ProfilerWin.FocusOrShow);
@@ -1016,15 +1016,15 @@ namespace FlaxEditor.Modules
                 Offsets = new Margin(0, 0, -StatusBar.DefaultHeight, StatusBar.DefaultHeight),
             };
 
-            // Output Log button
-            _outputLogButton = new Button()
+            // Console button
+            _consoleButton = new Button()
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = StatusBar,
                 Visible = false,
                 Text = "",
                 Width = 200,
-                TooltipText = "Opens or shows the Output Log window.",
+                TooltipText = "Opens or shows the Console window.",
                 BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
                 BackgroundColorHighlighted = Color.Transparent,
@@ -1032,11 +1032,11 @@ namespace FlaxEditor.Modules
                 BorderColorHighlighted = Color.Transparent,
                 BorderColorSelected = Color.Transparent,
             };
-            _outputLogButton.LocalY -= 2;
+            _consoleButton.LocalY -= 2;
             var defaultTextColor = StatusBar.TextColor;
-            _outputLogButton.HoverBegin += () => StatusBar.TextColor = Style.Current.BackgroundSelected;
-            _outputLogButton.HoverEnd += () => StatusBar.TextColor = defaultTextColor;
-            _outputLogButton.Clicked += () => { Editor.Windows.OutputLogWin.FocusOrShow(); };
+            _consoleButton.HoverBegin += () => StatusBar.TextColor = Style.Current.BackgroundSelected;
+            _consoleButton.HoverEnd += () => StatusBar.TextColor = defaultTextColor;
+            _consoleButton.Clicked += () => { Editor.Windows.ConsoleWin.FocusOrShow(); };
 
             // Progress bar with label
             const float progressBarWidth = 120.0f;

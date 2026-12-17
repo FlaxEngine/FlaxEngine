@@ -86,10 +86,10 @@ namespace FlaxEditor.Windows
                 if (InputOptions.WindowShortcutsAvailable)
                     Editor.Windows.DebugLogWin.FocusOrShow();
             });
-            InputActions.Add(options => options.OutputLogWindow, () => 
+            InputActions.Add(options => options.ConsoleWindow, () => 
             { 
                 if (InputOptions.WindowShortcutsAvailable)
-                    Editor.Windows.OutputLogWin.FocusOrShow();
+                    Editor.Windows.ConsoleWin.FocusOrShow();
             });
             InputActions.Add(options => options.GraphicsQualityWindow, () => 
             { 

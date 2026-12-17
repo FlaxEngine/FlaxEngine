@@ -457,72 +457,72 @@ namespace FlaxEditor.Options
         public TabCloseButtonVisibility ShowTabCloseButton { get; set; } = TabCloseButtonVisibility.SelectedTab;
 
         /// <summary>
-        /// Gets or sets the timestamps prefix mode for output log messages.
+        /// Gets or sets the timestamps prefix mode for Debug Log messages.
         /// </summary>
         [DefaultValue(TimestampsFormats.None)]
-        [EditorDisplay("Debug Log"), EditorOrder(350), Tooltip("The timestamps prefix mode for debug log messages.")]
+        [EditorDisplay("Debug Log"), EditorOrder(350), Tooltip("The timestamps prefix mode for Debug Log messages.")]
         public TimestampsFormats DebugLogTimestampsFormat { get; set; } = TimestampsFormats.None;
 
         /// <summary>
-        /// Gets or sets the clear on play for debug log messages.
+        /// Gets or sets the clear on play for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log", "Clear on Play"), EditorOrder(360), Tooltip("Clears all log entries on enter playmode.")]
         public bool DebugLogClearOnPlay { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the collapse mode for debug log messages.
+        /// Gets or sets the collapse mode for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log"), EditorOrder(361), Tooltip("Collapses similar or repeating log entries.")]
         public bool DebugLogCollapse { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(false)]
         [EditorDisplay("Debug Log", "Pause on Error"), EditorOrder(362), Tooltip("Performs auto pause on error.")]
         public bool DebugLogPauseOnError { get; set; } = false;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log", "Show Error Messages"), EditorOrder(370), Tooltip("Shows/hides error messages.")]
         public bool DebugLogShowErrorMessages { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log", "Show Warning Messages"), EditorOrder(371), Tooltip("Shows/hides warning messages.")]
         public bool DebugLogShowWarningMessages { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log", "Show Info messages"), EditorOrder(372), Tooltip("Shows/hides info messages.")]
         public bool DebugLogShowInfoMessages { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the timestamps prefix mode for output log messages.
+        /// Gets or sets the timestamps prefix mode for Console messages.
         /// </summary>
         [DefaultValue(TimestampsFormats.TimeSinceStartup)]
-        [EditorDisplay("Output Log", "Timestamps Format"), EditorOrder(400), Tooltip("The timestamps prefix mode for output log messages.")]
+        [EditorDisplay("Console", "Timestamps Format"), EditorOrder(400), Tooltip("The timestamps prefix mode for Console messages.")]
         public TimestampsFormats OutputLogTimestampsFormat { get; set; } = TimestampsFormats.TimeSinceStartup;
 
         /// <summary>
-        /// Gets or sets the log type prefix mode for output log messages.
+        /// Gets or sets the log type prefix mode for Console messages.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Show Log Type"), EditorOrder(410), Tooltip("Determines whether show log type prefix in output log messages.")]
+        [EditorDisplay("Console", "Show Log Type"), EditorOrder(410), Tooltip("Determines whether show log type prefix in Console messages.")]
         public bool OutputLogShowLogType { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the output log text font.
+        /// Gets or sets the Console text font.
         /// </summary>
-        [EditorDisplay("Output Log", "Text Font"), EditorOrder(420), Tooltip("The output log text font.")]
+        [EditorDisplay("Console", "Text Font"), EditorOrder(420), Tooltip("Console text font.")]
         public FontReference OutputLogTextFont
         {
             get => _outputLogFont;
@@ -538,17 +538,17 @@ namespace FlaxEditor.Options
         }
 
         /// <summary>
-        /// Gets or sets the output log text shadow color.
+        /// Gets or sets the Console text shadow color.
         /// </summary>
         [DefaultValue(typeof(Color), "0,0,0,0.5")]
-        [EditorDisplay("Output Log", "Text Shadow Color"), EditorOrder(440), Tooltip("The output log text shadow color.")]
+        [EditorDisplay("Console", "Text Shadow Color"), EditorOrder(440), Tooltip("Console text shadow color.")]
         public Color OutputLogTextShadowColor { get; set; } = new Color(0, 0, 0, 0.5f);
 
         /// <summary>
-        /// Gets or sets the output log text shadow offset. Set to 0 to disable this feature.
+        /// Gets or sets the Console text shadow offset. Set to 0 to disable this feature.
         /// </summary>
         [DefaultValue(typeof(Float2), "1,1")]
-        [EditorDisplay("Output Log", "Text Shadow Offset"), EditorOrder(445), Tooltip("The output log text shadow offset. Set to 0 to disable this feature.")]
+        [EditorDisplay("Console", "Text Shadow Offset"), EditorOrder(445), Tooltip("Console text shadow offset. Set to 0 to disable this feature.")]
         public Float2 OutputLogTextShadowOffset { get; set; } = new Float2(1);
 
         // [Deprecated in v1.10]
@@ -564,24 +564,24 @@ namespace FlaxEditor.Options
         }
 
         /// <summary>
-        /// Gets or sets a value indicating whether auto-focus output log window on code compilation error.
+        /// Gets or sets a value indicating whether auto-focus Console window on code compilation error.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Focus Output Log On Compilation Error"), EditorOrder(450), Tooltip("Determines whether auto-focus output log window on code compilation error.")]
+        [EditorDisplay("Console", "Focus Console On Compilation Error"), EditorOrder(450), Tooltip("Determines whether auto-focus Console window on code compilation error.")]
         public bool FocusOutputLogOnCompilationError { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets a value indicating whether auto-focus output log window on game build error.
+        /// Gets or sets a value indicating whether auto-focus Console window on game build error.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Focus Output Log On Game Build Error"), EditorOrder(460), Tooltip("Determines whether auto-focus output log window on game build error.")]
+        [EditorDisplay("Console", "Focus Console On Game Build Error"), EditorOrder(460), Tooltip("Determines whether auto-focus Console window on game build error.")]
         public bool FocusOutputLogOnGameBuildError { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the value for automatic scroll to bottom in output log.
+        /// Gets or sets the value for automatic scroll to bottom in Console.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Scroll To Bottom"), EditorOrder(470), Tooltip("Scroll the output log view to bottom automatically after new lines are added.")]
+        [EditorDisplay("Console", "Scroll To Bottom"), EditorOrder(470), Tooltip("Scroll the Console view to bottom automatically after new lines are added.")]
         public bool OutputLogScrollToBottom { get; set; } = true;
 
         /// <summary>

@@ -18,10 +18,10 @@ using FlaxEngine.GUI;
 namespace FlaxEditor.Windows
 {
     /// <summary>
-    /// Editor window used to show engine output logs.
+    /// Editor window used to show engine output logs and input commands (<see cref="DebugCommands"/>).
     /// </summary>
     /// <seealso cref="FlaxEditor.Windows.EditorWindow" />
-    public sealed class OutputLogWindow : EditorWindow
+    public sealed class ConsoleWindow : EditorWindow
     {
         /// <summary>
         /// The single log message entry.
@@ -57,7 +57,7 @@ namespace FlaxEditor.Windows
         }
 
         /// <summary>
-        /// The output log textbox.
+        /// The console textbox.
         /// </summary>
         /// <seealso cref="FlaxEngine.GUI.RichTextBoxBase" />
         private sealed class OutputTextBox : RichTextBoxBase
@@ -65,7 +65,7 @@ namespace FlaxEditor.Windows
             /// <summary>
             /// The parent window.
             /// </summary>
-            public OutputLogWindow Window;
+            public ConsoleWindow Window;
 
             /// <summary>
             /// The default text style.
@@ -225,12 +225,12 @@ namespace FlaxEditor.Windows
                 }
             }
 
-            private OutputLogWindow _window;
+            private ConsoleWindow _window;
             private ItemsListContextMenu _searchPopup;
             private ItemsListContextMenu _historyPopup;
             private bool _isSettingText;
 
-            public CommandLineBox(float x, float y, float width, OutputLogWindow window)
+            public CommandLineBox(float x, float y, float width, ConsoleWindow window)
             : base(false, x, y, width)
             {
                 WatermarkText = ">";
@@ -535,10 +535,10 @@ namespace FlaxEditor.Windows
         /// Initializes a new instance of the <see cref="DebugLogWindow"/> class.
         /// </summary>
         /// <param name="editor">The editor.</param>
-        public OutputLogWindow(Editor editor)
+        public ConsoleWindow(Editor editor)
         : base(editor, true, ScrollBars.None)
         {
-            Title = "Output Log";
+            Title = "Console";
             Icon = editor.Icons.General_OutputLog;
             ClipChildren = false;
             FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
@@ -546,7 +546,7 @@ namespace FlaxEditor.Windows
             // Setup UI
             _viewDropdown = new Button(2, 2, 40.0f, TextBoxBase.DefaultHeight)
             {
-                TooltipText = "Change output log view options",
+                TooltipText = "Change console view options",
                 Text = "View",
                 Parent = this,
             };
@@ -890,7 +890,7 @@ namespace FlaxEditor.Windows
         }
 
         /// <summary>
-        /// Focus the debug command line and ensure that the output log window is visible.
+        /// Focus the debug command line and ensure that the console window is visible.
         /// </summary>
         public void FocusCommand()
         {

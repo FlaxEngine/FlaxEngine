@@ -509,7 +509,7 @@ namespace FlaxEditor.Windows
                     return;
                 Editor.Instance.SceneEditing.Delete();
             });
-            InputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.OutputLogWin.FocusCommand());
+            InputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.ConsoleWin.FocusCommand());
         }
 
         private void ChangeViewportRatio(UIModule.ViewportScaleOption v)

@@ -656,7 +656,7 @@ namespace FlaxEditor.Options
 
         [DefaultValue(typeof(InputBinding), "None")]
         [EditorDisplay("Windows"), EditorOrder(3080)]
-        public InputBinding OutputLogWindow = new InputBinding(KeyboardKeys.C, KeyboardKeys.Control, KeyboardKeys.Shift);
+        public InputBinding ConsoleWindow = new InputBinding(KeyboardKeys.C, KeyboardKeys.Control, KeyboardKeys.Shift);
 
         [DefaultValue(typeof(InputBinding), "None")]
         [EditorDisplay("Windows"), EditorOrder(3090)]

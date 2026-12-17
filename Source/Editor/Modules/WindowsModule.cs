@@ -101,9 +101,9 @@ namespace FlaxEditor.Modules
         public DebugLogWindow DebugLogWin;
 
         /// <summary>
-        /// The output log window.
+        /// The console window.
         /// </summary>
-        public OutputLogWindow OutputLogWin;
+        public ConsoleWindow ConsoleWin;
 
         /// <summary>
         /// The toolbox window.
@@ -795,7 +795,7 @@ namespace FlaxEditor.Modules
             PropertiesWin = new PropertiesWindow(Editor);
             SceneWin = new SceneTreeWindow(Editor);
             DebugLogWin = new DebugLogWindow(Editor);
-            OutputLogWin = new OutputLogWindow(Editor);
+            ConsoleWin = new ConsoleWindow(Editor);
             ToolboxWin = new ToolboxWindow(Editor);
             GraphicsQualityWin = new GraphicsQualityWindow(Editor);
             GameCookerWin = new GameCookerWindow(Editor);
