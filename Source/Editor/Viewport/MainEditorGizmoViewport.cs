@@ -150,6 +150,11 @@ namespace FlaxEditor.Viewport
         public bool DrawDebugDraw = true;
 
         /// <summary>
+        /// Gets or sets a value indicating if the user can rubberband select.
+        /// </summary>
+        public bool AllowRubberbandSelection = true;
+
+        /// <summary>
         /// Gets the debug draw data for the viewport.
         /// </summary>
         public ViewportDebugDrawData DebugDrawData => _debugDrawData;
@@ -714,7 +719,7 @@ namespace FlaxEditor.Viewport
         {
             base.OnLeftMouseButtonDown();
 
-            if (!IsAltKeyDown && !_directionGizmo.IsMouseOver)
+            if (AllowRubberbandSelection && !IsAltKeyDown && !_directionGizmo.IsMouseOver)
                 _rubberBandSelector.TryStartingRubberBandSelection(_viewMousePos);
         }
 
