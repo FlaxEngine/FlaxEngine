@@ -37,7 +37,6 @@ void WindowsGame::InitMainWindowSettings(CreateWindowSettings& settings)
 
     // Windowed mode
     settings.HasBorder = windowMode == GameWindowMode::Windowed || windowMode == GameWindowMode::Fullscreen;
-    // Minimizebox should be enabled in windowed mode
     settings.AllowMinimize = windowMode == GameWindowMode::Windowed || windowMode == GameWindowMode::Borderless;
 }
 
