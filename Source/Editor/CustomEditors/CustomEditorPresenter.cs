@@ -440,6 +440,7 @@ namespace FlaxEditor.CustomEditors
         public virtual void BuildLayout()
         {
             // Clear layout
+            var firstInit = !_initialized;
             var panel = Panel.Parent as Panel;
             var parentScrollV = panel?.VScrollBar?.Value ?? -1;
             Panel.IsLayoutLocked = true;
@@ -458,7 +459,10 @@ namespace FlaxEditor.CustomEditors
                 panel.VScrollBar.Value = parentScrollV;
             if (_readOnly)
                 UpdateReadOnly(Panel, !_readOnly);
-            UpdateRootGroupFilterVisibility();
+            if (firstInit)
+                ApplyFilters();
+            else
+                UpdateRootGroupFilterVisibility();
         }
 
         /// <summary>

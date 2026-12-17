@@ -36,6 +36,15 @@ namespace FlaxEditor.Windows
 #endif
 
         /// <summary>
+        /// The current search field text.
+        /// </summary>
+        public string SearchText
+        {
+            get => _searchBox.Text;
+            set => _searchBox.Text = value;
+        }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="EditorOptionsWindow"/> class.
         /// </summary>
         /// <param name="editor">The editor.</param>

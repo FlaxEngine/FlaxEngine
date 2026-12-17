@@ -544,10 +544,9 @@ namespace FlaxEditor.Windows
             FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
 
             // Setup UI
-            _viewDropdown = new Button(2, 2, 40.0f, TextBoxBase.DefaultHeight)
+            _viewDropdown = new ButtonIcon(2, 2, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)
             {
                 TooltipText = "Change console view options",
-                Text = "View",
                 Parent = this,
             };
             _viewDropdown.Clicked += OnViewButtonClicked;
@@ -623,6 +622,14 @@ namespace FlaxEditor.Windows
             errorLogButton.Clicked += () => ToggleLogTypeShow(LogType.Error);
 
             menu.AddSeparator();
+
+            var editStyleButton = menu.AddButton("Edit style...", () =>
+            {
+                var options = Editor.Windows.EditorOptionsWin;
+                options.FocusOrShow();
+                options.SearchText = "Console";
+            });
+            editStyleButton.TooltipText = "Opens Editor Options window. Customize Console style under Interface category.";
 
             menu.AddButton("Load log file...", LoadLogFile);
 
@@ -1037,6 +1044,7 @@ namespace FlaxEditor.Windows
                                 }
                                 // TODO: parsing hyperlinks with link
                                 // TODO: parsing file paths with link
+                                // TODO: parsing asset ID with link
                             }
                         }
 
