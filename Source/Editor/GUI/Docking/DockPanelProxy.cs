@@ -676,8 +676,16 @@ namespace FlaxEditor.GUI.Docking
         {
             base.OnSizeChanged();
 
-            // Auto-scroll to selected tab after resize
-            ScrollTabsTo(_panel.SelectedTab);
+            if (GetTotalTabsWidth() <= Width)
+            {
+                // Reset scroll when all tabs fit the header
+                _scrollOffset = 0;
+            }
+            else
+            {
+                // Auto-scroll to selected tab after resize
+                ScrollTabsTo(_panel.SelectedTab);
+            }
         }
 
         /// <inheritdoc />
