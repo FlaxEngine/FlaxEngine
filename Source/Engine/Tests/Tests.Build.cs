@@ -22,6 +22,19 @@ public class Tests : EngineModule
 
         options.PrivateDependencies.Add("ModelTool");
         options.PrivateDependencies.Add("ShadersCompilation");
+
+        // The Vulkan pipeline cache tests reference VulkanPlatformBase, whose contents are guarded
+        // by GRAPHICS_API_VULKAN - a public definition of the GraphicsDeviceVulkan module. Without
+        // the dependency the test file silently compiles to an empty translation unit.
+        switch (options.Platform.Target)
+        {
+        case TargetPlatform.Windows:
+        case TargetPlatform.Linux:
+        case TargetPlatform.Mac:
+            if (VulkanSdk.Instance.IsValid)
+                options.PrivateDependencies.Add("GraphicsDeviceVulkan");
+            break;
+        }
     }
 
     /// <inheritdoc />

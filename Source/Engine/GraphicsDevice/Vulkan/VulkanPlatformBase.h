@@ -54,6 +54,14 @@ public:
 
     static bool LoadCache(const String& folder, const Char* filename, Array<byte>& data);
     static bool SaveCache(const String& folder, const Char* filename, const Array<byte>& data);
+
+    /// <summary>
+    /// Validates a serialized pipeline cache blob's VkPipelineCacheHeaderVersionOne header.
+    /// </summary>
+    /// <param name="data">The blob data.</param>
+    /// <param name="dataSize">The blob size in bytes.</param>
+    /// <returns>True if the blob carries a well-formed pipeline cache header.</returns>
+    static bool ValidatePipelineCacheBlob(const void* data, uint32 dataSize);
 };
 
 #endif
