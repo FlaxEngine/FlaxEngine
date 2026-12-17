@@ -104,7 +104,7 @@ namespace FlaxEditor.Viewport
             /// <summary>
             /// Gets a value indicating whether use is controlling mouse.
             /// </summary>
-            public bool IsControllingMouse => IsMouseMiddleDown || IsMouseRightDown || ((IsAltDown || WasAltDownBefore) && IsMouseLeftDown) || Mathf.Abs(MouseWheelDelta) > 0.1f;
+            public bool IsControllingMouse;
 
             /// <summary>
             /// Gathers input from the specified window.
@@ -112,7 +112,8 @@ namespace FlaxEditor.Viewport
             /// <param name="window">The window.</param>
             /// <param name="useMouse">True if use mouse input, otherwise will skip mouse.</param>
             /// <param name="prevInput">Previous input state.</param>
-            public void Gather(Window window, bool useMouse, ref Input prevInput)
+            /// <param name="useLeftMouseButtonForOrbit">True if camera can orbit with left mouse button only (without pressing alt).</param>
+            public void Gather(Window window, bool useMouse, ref Input prevInput, bool useLeftMouseButtonForOrbit)
             {
                 IsControlDown = window.GetKey(KeyboardKeys.Control);
                 IsShiftDown = window.GetKey(KeyboardKeys.Shift);
@@ -129,6 +130,8 @@ namespace FlaxEditor.Viewport
 
                 if (WasAltDownBefore && !IsMouseLeftDown && !IsAltDown)
                     WasAltDownBefore = false;
+
+                Setup(useLeftMouseButtonForOrbit);
             }
 
             /// <summary>
@@ -144,6 +147,17 @@ namespace FlaxEditor.Viewport
                 IsMouseRightDown = false;
                 IsMouseMiddleDown = false;
                 IsMouseLeftDown = false;
+
+                Setup(false);
+            }
+
+            private void Setup(bool useLeftMouseButtonForOrbit)
+            {
+                IsControllingMouse =
+                    IsMouseMiddleDown ||
+                    IsMouseRightDown ||
+                    ((IsAltDown || WasAltDownBefore || useLeftMouseButtonForOrbit) && IsMouseLeftDown) ||
+                    Mathf.Abs(MouseWheelDelta) > 0.1f;
             }
         }
 
@@ -613,7 +627,7 @@ namespace FlaxEditor.Viewport
                 _orthographicModeButton = new OrthoCamToggleViewportWidgetButton(cameraSpeedTextWidth)
                 {
                     Checked = !_isOrtho,
-                    TooltipText = "Toggle Orthographic/Perspective Mode.",
+                    TooltipText = "Toggle orthographic/perspective camera projection.\nValue shows the current camera speed scale.",
                     Parent = _cameraWidget
                 };
                 _orthographicModeButton.Toggled += OnOrthographicModeToggled;
@@ -1240,6 +1254,11 @@ namespace FlaxEditor.Viewport
         protected virtual bool IsControllingMouse => false;
 
         /// <summary>
+        /// Gets a value indicating whether left mouse button drag orbits the camera.
+        /// </summary>
+        protected virtual bool UseLeftMouseButtonForOrbit => false;
+
+        /// <summary>
         /// Orients the viewport.
         /// </summary>
         /// <param name="orientation">The orientation.</param>
@@ -1567,9 +1586,7 @@ namespace FlaxEditor.Viewport
             var center = Float2.Round(size * 0.5f);
             if (Mathf.Abs(_viewMousePos.X - center.X) > center.X * 0.8f || Mathf.Abs(_viewMousePos.Y - center.Y) > center.Y * 0.8f)
             {
-                var windowPosition = SnapMousePositionToDevicePixels(PointToWindow(center), win.DpiScale);
-                _viewMousePos = PointFromWindow(windowPosition);
-                win.MousePosition = windowPosition * win.DpiScale;
+                SetMousePosition(win, center);
             }
 #endif
         }
@@ -1702,7 +1719,7 @@ namespace FlaxEditor.Viewport
                 var hit = GetChildAt(_viewMousePos, c => c.Visible && !(c is CanvasRootControl) && !(c is UIEditorRoot));
 #endif
                 if (canUseInput && ContainsFocus && hit == null)
-                    _input.Gather(win.Window, useMouse, ref _prevInput);
+                    _input.Gather(win.Window, useMouse, ref _prevInput, UseLeftMouseButtonForOrbit);
                 else
                     _input.Clear();
 
@@ -1767,7 +1784,7 @@ namespace FlaxEditor.Viewport
                     _input.IsRotating = !isAltDown && !mbDown && rbDown;
                     _input.IsMoving = !isAltDown && mbDown && rbDown;
                     _input.IsZooming = wheelInUse && !(_input.IsShiftDown || (!ContainsFocus && FlaxEngine.Input.GetKey(KeyboardKeys.Shift)));
-                    _input.IsOrbiting = isAltDown && lbDown && !mbDown && !rbDown;
+                    _input.IsOrbiting = lbDown && !mbDown && !rbDown && (isAltDown || UseLeftMouseButtonForOrbit);
 
                     // Control move speed with RMB+Wheel
                     rmbWheel = useMovementSpeed && (_input.IsMouseRightDown || _isVirtualMouseRightDown) && wheelInUse;
@@ -1871,9 +1888,7 @@ namespace FlaxEditor.Viewport
                 // Move mouse back to the root position
                 if (centerMouse && (_input.IsMouseRightDown || _input.IsMouseLeftDown || _input.IsMouseMiddleDown || _isVirtualMouseRightDown))
                 {
-                    var windowPosition = SnapMousePositionToDevicePixels(PointToWindow(_startPos), win.Window.DpiScale);
-                    _startPos = PointFromWindow(windowPosition);
-                    win.MousePosition = windowPosition;
+                    SetMousePosition(win.Window, _startPos);
                 }
 #endif
 
@@ -1956,6 +1971,14 @@ namespace FlaxEditor.Viewport
         private void OnMouseMoveRelative(ref Float2 motion)
         {
             _mouseDelta += motion;
+        }
+
+        private void SetMousePosition(Window win, Float2 controlPos)
+        {
+            var dpiScale = win.DpiScale;
+            var windowPosition = SnapMousePositionToDevicePixels(PointToWindow(controlPos), dpiScale);
+            _viewMousePos = PointFromWindow(windowPosition);
+            win.MousePosition = windowPosition * dpiScale;
         }
 
         /// <inheritdoc />

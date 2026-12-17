@@ -69,10 +69,10 @@ namespace FlaxEditor.Options
         public float MaxMovementSpeed { get; set; } = 32f;
 
         /// <summary>
-        /// Gets or sets the default camera easing mode.
+        /// Gets or sets the default camera easing mode. Easing enables smoother camera speed steps and RMB fly input inertia.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Defaults"), EditorOrder(130), Tooltip("The default camera easing mode.")]
+        [EditorDisplay("Defaults"), EditorOrder(130)]
         public bool UseCameraEasing { get; set; } = true;
 
         /// <summary>

@@ -10,7 +10,7 @@ public static class Units
     /// <summary>
     /// Factor of units per meter.
     /// </summary>
-    public static readonly float Meters2Units = 100f;
+    public const float Meters2Units = 100f;
 
     /// <summary>
     /// False to always show game units without any postfix.
