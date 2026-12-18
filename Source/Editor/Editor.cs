@@ -186,9 +186,9 @@ namespace FlaxEditor
         public EditorUndo Undo;
 
         /// <summary>
-        /// The icons container.
+        /// The icons manager.
         /// </summary>
-        public EditorIcons Icons;
+        public IconsModule Icons;
 
         /// <summary>
         /// Gets the main transform gizmo used by the <see cref="SceneEditorWindow"/>.
@@ -273,7 +273,7 @@ namespace FlaxEditor
             Profiler.EndEvent();
 
             Profiler.BeginEvent("Icons");
-            Icons = new EditorIcons();
+            Icons = new IconsModule(this);
             Profiler.EndEvent();
 
             // Create common editor modules
@@ -282,6 +282,7 @@ namespace FlaxEditor
             RegisterModule(ProjectCache = new ProjectCacheModule(this));
             RegisterModule(Scene = new SceneModule(this));
             RegisterModule(Windows = new WindowsModule(this));
+            RegisterModule(Icons);
             RegisterModule(UI = new UIModule(this));
             RegisterModule(Thumbnails = new ThumbnailsModule(this));
             RegisterModule(Simulation = new SimulationModule(this));

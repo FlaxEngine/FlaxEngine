@@ -180,7 +180,7 @@ public:
     /// <summary>
     /// Gets the terrain geometry LOD index used for collision.
     /// </summary>
-    API_PROPERTY(Attributes="EditorOrder(500), DefaultValue(-1), Limit(-1, 100, 0.1f), EditorDisplay(\"Collision\", \"Collision LOD\")")
+    API_PROPERTY(Attributes="EditorOrder(500), DefaultValue(-1), Limit(-1, 100, 0.1f), EditorDisplay(\"Collider\", \"Collision LOD\")")
     FORCE_INLINE int32 GetCollisionLOD() const
     {
         return _collisionLod;
@@ -194,7 +194,7 @@ public:
     /// <summary>
     /// Gets the list with physical materials used to define the terrain collider physical properties - each for terrain layer (layer index matches index in this array).
     /// </summary>
-    API_PROPERTY(Attributes="EditorOrder(520), EditorDisplay(\"Collision\"), Collection(MinCount=8, MaxCount=8)")
+    API_PROPERTY(Attributes="EditorOrder(520), EditorDisplay(\"Collider\"), Collection(MinCount=8, MaxCount=8)")
     FORCE_INLINE const Array<JsonAssetReference<PhysicalMaterial>, FixedAllocation<8>>& GetPhysicalMaterials() const
     {
         return _physicalMaterials;

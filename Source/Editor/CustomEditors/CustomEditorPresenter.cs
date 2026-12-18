@@ -37,6 +37,11 @@ namespace FlaxEditor.CustomEditors
         /// Enables using default-value-related features of the properties editor (eg. revert to default option).
         /// </summary>
         UseDefault = 1 << 2,
+
+        /// <summary>
+        /// Enables using icons on group panels.
+        /// </summary>
+        UseIcons = 1 << 3,
     }
 
     /// <summary>

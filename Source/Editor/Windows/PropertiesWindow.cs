@@ -81,7 +81,7 @@ namespace FlaxEditor.Windows
             Presenter = new CustomEditorPresenter(editor.Undo, null, this);
             Presenter.Panel.Parent = _scrollingPanel;
             Presenter.GetUndoObjects += GetUndoObjects;
-            Presenter.Features |= FeatureFlags.CacheExpandedGroups;
+            Presenter.Features |= FeatureFlags.CacheExpandedGroups | FeatureFlags.UseIcons;
             Presenter.AfterLayout += OnPresenterAfterLayout;
             CustomEditorsUtil.BuildGroupsBar(this, _searchBox, _scrollingPanel, Presenter);
 

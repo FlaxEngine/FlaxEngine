@@ -131,6 +131,17 @@ namespace FlaxEngine
             return left.Index != right.Index || left.Atlas != right.Atlas;
         }
 
+        /// <summary>
+        /// Checks if the sprite is valid.
+        /// </summary>
+        /// <param name="obj">The sprite to check.</param>
+        /// <returns>True if sprite is valid, otherwise false.</returns>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static implicit operator bool(SpriteHandle obj)
+        {
+            return obj.Atlas != null && obj.Index != -1;
+        }
+
         /// <inheritdoc />
         public bool Equals(SpriteHandle other)
         {

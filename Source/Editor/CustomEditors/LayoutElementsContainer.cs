@@ -144,6 +144,13 @@ namespace FlaxEditor.CustomEditors
                 element.Panel.EnableContainmentLines = false;
                 element.Panel.HeaderColor = element.Panel.HeaderColorMouseOver = Color.Transparent;
             }
+            else if (presenter != null && (presenter.Features & FeatureFlags.UseIcons) != 0)
+            {
+                // Try using icon based on group title
+                var icon = Editor.Instance.Icons.GetIcon(title);
+                if (icon)
+                    element.Panel.Icon = new SpriteBrush(icon);
+            }
             OnAddElement(element);
             return element;
         }

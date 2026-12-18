@@ -1314,13 +1314,14 @@ namespace FlaxEditor.Utilities
 
         internal static Image AddIcon(this Button button, IBrush brush, float size, bool centerAll = false)
         {
-            var x = (button.Width - button.Font.GetFont().MeasureText(button.Text).X) * 0.5f - size;
+            var margin = 1;
+            var x = (button.Width - button.Font.GetFont().MeasureText(button.Text).X) * 0.5f - size - margin;
             if (centerAll)
             {
                 // Offset both text and icon towards center point
                 x += size * 0.5f;
                 var m = button.Margin;
-                m.Left += size;
+                m.Left += size + margin;
                 button.Margin = m;
             }
             return new Image

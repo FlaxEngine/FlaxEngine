@@ -180,6 +180,7 @@ namespace FlaxEditor.Windows.Assets
             CustomEditorsUtil.BuildSearchBar(_split2.Panel2, out _propertiesSearchBox, out _propertiesScrollingPanel);
             _propertiesSearchBox.TextChanged += ApplyPropertiesSearchFilter;
             _propertiesEditor = new CustomEditorPresenter(_undo, null, this);
+            _propertiesEditor.Features |= FeatureFlags.UseIcons;
             _propertiesEditor.Panel.Parent = _propertiesScrollingPanel;
             _propertiesEditor.Modified += MarkAsEdited;
             _propertiesEditor.AfterLayout += OnPresenterAfterLayout;
