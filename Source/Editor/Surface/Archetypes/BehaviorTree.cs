@@ -37,7 +37,9 @@ namespace FlaxEditor.Surface.Archetypes
             protected Float2 _debugInfoSize;
             protected ScriptType _type;
             protected Color _headerColor;
+            protected SpriteHandle _headerIcon;
             internal bool _isValueEditing;
+            internal Rectangle _headerIconRect;
 
             public BehaviorTreeNode Instance;
 
@@ -226,6 +228,8 @@ namespace FlaxEditor.Surface.Archetypes
                 Render2D.FillRectangle(_headerRect, headerColor);
                 var headerAlign = this is Node ? TextAlignment.Center : TextAlignment.Near;
                 Render2D.DrawText(style.FontLarge, Title, _headerTextRect, style.Foreground, headerAlign, TextAlignment.Center, TextWrapping.NoWrap, 1f, FlaxEditor.Surface.Constants.NodeHeaderTextScale);
+                if (_headerIcon)
+                    Render2D.DrawSprite(_headerIcon, _headerIconRect);
 
                 // Close button
                 if ((Archetype.Flags & NodeFlags.NoCloseButton) == 0 && Surface.CanEdit)
@@ -505,15 +509,23 @@ namespace FlaxEditor.Surface.Archetypes
                     if (isRoot)
                         flags |= flagsRoot;
 
-                    // Setup color
+                    // Setup color and icon
+                    var icons = Editor.Instance.Icons;
                     if (isRoot || isCompound)
                         _headerColor = Surface.Style.Colors.Object;
                     else if (isDelay)
+                    {
                         _headerColor = Surface.Style.Colors.String;
+                        _headerIcon = icons.Generic_Clock_Timer;
+                    }
                     else if (isSubTree)
                         _headerColor = Surface.Style.Colors.Structures;
                     else
                         _headerColor = Surface.Style.Colors.Enum;
+                    if (new ScriptType(typeof(BehaviorTreeMoveToNode)).IsAssignableFrom(_type))
+                        _headerIcon = icons.Navigation_NavMeshAgent;
+                    else if (new ScriptType(typeof(BehaviorTreeForceFinishNode)).IsAssignableFrom(_type))
+                        _headerIcon = icons.Playback_Stop;
                 }
                 if (Archetype.Flags != flags)
                 {
@@ -638,11 +650,13 @@ namespace FlaxEditor.Surface.Archetypes
                         decorator.IndexInParent = indexInParent + 1; // Push elements above the node
                 }
 
+                const float iconSize = 16.0f;
                 const float headerHeight = FlaxEditor.Surface.Constants.NodeHeaderHeight;
                 const float closeButtonMargin = FlaxEditor.Surface.Constants.NodeCloseButtonMargin;
                 float closeButtonSize = FlaxEditor.Surface.Constants.NodeCloseButtonSize * 0.75f;
                 _headerRect = new Rectangle(0, bounds.Y - Y, bounds.Width, headerHeight);
                 _headerTextRect = _headerRect with { X = 4, Width = bounds.Width - 8 };
+                _headerIconRect = new Rectangle(4, _headerRect.Y + (_headerRect.Height - iconSize) * 0.5f, iconSize, iconSize);
                 _closeButtonRect = new Rectangle(bounds.Width - closeButtonSize - closeButtonMargin, _headerRect.Y + closeButtonMargin, closeButtonSize, closeButtonSize);
                 if (_output != null && _output.Visible)
                 {
