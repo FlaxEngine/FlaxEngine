@@ -57,7 +57,7 @@ namespace FlaxEditor.GUI.Tree
         {
             get
             {
-                if (Button1Visible && Button2Visible) { return ButtonWidth * 2; }
+                if (Button1Visible && Button2Visible) { return ButtonWidth * 2.0f; }
                 if (Button1Visible && !Button2Visible || !Button1Visible && Button2Visible) { return ButtonWidth; }
                 return 0f;
             }
@@ -66,7 +66,7 @@ namespace FlaxEditor.GUI.Tree
         /// <summary>
         /// Gets or sets the width of the button.
         /// </summary>
-        public float ButtonWidth = 16f;
+        public float ButtonWidth = 16.0f;
         
         /// <summary>
         /// If the first button should be visible (hide button to disable it). 
@@ -348,7 +348,7 @@ namespace FlaxEditor.GUI.Tree
         /// <summary>
         /// Gets the rectangle of the second button.
         /// </summary>
-        protected Rectangle Button2Rect => new Rectangle(Button1Rect.Right, 0f, ButtonWidth, _headerHeight);
+        protected Rectangle Button2Rect => new Rectangle(Button1Visible ? Button1Rect.Right : 0.0f, 0.0f, ButtonWidth, _headerHeight);
 
         internal bool SelectionFill = true;
 

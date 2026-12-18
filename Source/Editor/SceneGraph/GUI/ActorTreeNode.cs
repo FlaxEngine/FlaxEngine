@@ -393,11 +393,11 @@ namespace FlaxEditor.SceneGraph.GUI
         public override bool OnShowTooltip(out string text, out Float2 location, out Rectangle area)
         {
             var mousePosition = PointFromWindow(Root?.MousePosition ?? Float2.Zero);
-            if (Button1Rect.Contains(mousePosition))
+            if (Button1Visible && Button1Rect.Contains(mousePosition))
             {
                 TooltipText = "Toggle whether the actor is active.";
             }
-            else if (Button2Rect.Contains(mousePosition))
+            else if (Button2Visible && Button2Rect.Contains(mousePosition))
             {
                 TooltipText = "Toggle if the actor can be selected by clicking on it in the viewport.";
             }
