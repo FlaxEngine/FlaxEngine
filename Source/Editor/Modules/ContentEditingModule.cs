@@ -202,8 +202,10 @@ namespace FlaxEditor.Modules
         /// Opens game settings asset editor.
         /// </summary>
         /// <typeparam name="T">The game settings type (e.g. <see cref="TimeSettings"/>).</typeparam>
-        public void OpenSettings<T>() where T : FlaxEditor.Content.Settings.SettingsBase, new()
+        public EditorWindow OpenSettings<T>() where T : FlaxEditor.Content.Settings.SettingsBase, new()
         {
+            EditorWindow assetWindow = null;
+
             var asset = GameSettings.LoadAsset<T>();
             if (!asset)
             {
@@ -211,7 +213,9 @@ namespace FlaxEditor.Modules
                 asset = GameSettings.LoadAsset<T>();
             }
             if (asset)
-                Open(asset);
+                assetWindow = Open(asset);
+
+            return assetWindow;
         }
     }
 }
