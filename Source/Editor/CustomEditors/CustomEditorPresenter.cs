@@ -329,7 +329,12 @@ namespace FlaxEditor.CustomEditors
         public event Action FilterChanged;
 
         /// <summary>
-        /// The Editor context that owns this presenter. Can be <see cref="FlaxEditor.Windows.PropertiesWindow"/> or <see cref="FlaxEditor.Windows.Assets.PrefabWindow"/> or other window/panel - custom editor scan use it for more specific features.
+        /// Occurs when after search text query or group filter gets changes and UI presentations needs to be updated.
+        /// </summary>
+        public event Action FilterChanged;
+
+        /// <summary>
+        /// The Editor context that owns this presenter. Can be <see cref="FlaxEditor.Windows.PropertiesWindow"/> or <see cref="FlaxEditor.Windows.Assets.PrefabWindow"/> or other window/panel - custom editors can use it for more specific features.
         /// </summary>
         public IPresenterOwner Owner;
 
