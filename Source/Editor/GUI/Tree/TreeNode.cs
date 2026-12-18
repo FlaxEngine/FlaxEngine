@@ -30,7 +30,7 @@ namespace FlaxEditor.GUI.Tree
 
         private bool _opened, _canChangeOrder;
         private float _animationProgress, _cachedHeight;
-        private bool _isHightlighted;
+        private bool _isHighlighted;
         private float _targetHighlightTimeSec;
         private float _currentHighlightTimeSec;
         // Used to prevent showing highlight on double mouse click
@@ -40,7 +40,7 @@ namespace FlaxEditor.GUI.Tree
         private float _xOffset, _textWidth;
         private float _headerHeight = 16.0f;
         private Rectangle _headerRect;
-        private SpriteHandle _iconCollaped, _iconOpened;
+        private SpriteHandle _iconCollapsed, _iconOpened;
         private Margin _margin = new Margin(2.0f);
         private string _text;
         private bool _textChanged;
@@ -51,6 +51,47 @@ namespace FlaxEditor.GUI.Tree
         private DragItemPositioning _dragOverMode;
         private bool _isDragOverHeader;
         private static ulong _dragEndFrame;
+
+        private bool _mouseDownOverButton1, _mouseDownOverButton2;
+        private float buttonsXOffset
+        {
+            get
+            {
+                if (Button1Visible && Button2Visible) { return ButtonWidth * 2; }
+                if (Button1Visible && !Button2Visible || !Button1Visible && Button2Visible) { return ButtonWidth; }
+                return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Gets or sets the width of the button.
+        /// </summary>
+        public float ButtonWidth = 16f;
+        
+        /// <summary>
+        /// If the first button should be visible (hide button to disable it). 
+        /// </summary>
+        public bool Button1Visible = false;
+
+        /// <summary>
+        /// If the second button should be visible (hide button to disable it). 
+        /// </summary>
+        public bool Button2Visible = false;
+
+        /// <summary>
+        /// Gets or sets the opacity of the button sprites.
+        /// </summary>
+        public float ButtonSpritesOpacity = 1.0f;
+
+        /// <summary>
+        /// Gets or sets the sprite used for Button1.
+        /// </summary>
+        public SpriteHandle Button1Sprite = SpriteHandle.Invalid;
+
+        /// <summary>
+        /// The icon to draw for the second button.
+        /// </summary>
+        public SpriteHandle Button2Sprite = SpriteHandle.Invalid;
 
         /// <summary>
         /// Gets or sets the text.
@@ -181,7 +222,7 @@ namespace FlaxEditor.GUI.Tree
                 UpdateTextWidth();
 
                 float minWidth = _xOffset + _textWidth + 6 + 16;
-                if (_iconCollaped.IsValid)
+                if (_iconCollapsed.IsValid)
                     minWidth += 16;
 
                 if (_opened || _animationProgress < 1.0f)
@@ -237,7 +278,7 @@ namespace FlaxEditor.GUI.Tree
         /// <summary>
         /// Gets the arrow rectangle.
         /// </summary>
-        public Rectangle ArrowRect => CustomArrowRect.HasValue ? CustomArrowRect.Value : new Rectangle(_xOffset + 2 + _margin.Left, 2, 12, 12);
+        public Rectangle ArrowRect => CustomArrowRect.HasValue ? CustomArrowRect.Value : new Rectangle(_xOffset + 2 + _margin.Left + buttonsXOffset, 2, 12, 12);
 
         /// <summary>
         /// Gets the header rectangle.
@@ -251,14 +292,14 @@ namespace FlaxEditor.GUI.Tree
         {
             get
             {
-                var left = _xOffset + 16; // offset + arrow
+                var left = _xOffset + 16 + buttonsXOffset; // offset + arrow + buttons
                 var textRect = new Rectangle(left, 0, Width - left, _headerHeight);
 
                 // Margin
                 _margin.ShrinkRectangle(ref textRect);
 
                 // Icon
-                if (_iconCollaped.IsValid)
+                if (_iconCollapsed.IsValid)
                 {
                     textRect.X += 18.0f;
                     textRect.Width -= 18.0f;
@@ -299,6 +340,16 @@ namespace FlaxEditor.GUI.Tree
             }
         }
 
+        /// <summary>
+        /// Gets the rectangle of the first button.
+        /// </summary>
+        protected Rectangle Button1Rect => new Rectangle(Float2.Zero, ButtonWidth, _headerHeight);
+
+        /// <summary>
+        /// Gets the rectangle of the second button.
+        /// </summary>
+        protected Rectangle Button2Rect => new Rectangle(Button1Rect.Right, 0f, ButtonWidth, _headerHeight);
+
         internal bool SelectionFill = true;
 
         /// <summary>
@@ -332,7 +383,7 @@ namespace FlaxEditor.GUI.Tree
             _canChangeOrder = canChangeOrder;
             _animationProgress = 1.0f;
             _cachedHeight = _headerHeight;
-            _iconCollaped = iconCollapsed;
+            _iconCollapsed = iconCollapsed;
             _iconOpened = iconOpened;
             _mouseDownTime = -1;
 
@@ -610,6 +661,20 @@ namespace FlaxEditor.GUI.Tree
         }
 
         /// <summary>
+        /// Called when button one gets clicked.
+        /// </summary>
+        protected virtual void OnButton1Clicked()
+        {
+        }
+
+        /// <summary>
+        /// Called when button two gets clicked.
+        /// </summary>
+        protected virtual void OnButton2Clicked()
+        {
+        }
+
+        /// <summary>
         /// Updates the cached width of the text.
         /// </summary>
         protected void UpdateTextWidth()
@@ -631,7 +696,7 @@ namespace FlaxEditor.GUI.Tree
         /// <param name="durationSec">The duration of the highlight in seconds.</param>
         public void StartHighlight(float durationSec = 3)
         {
-            _isHightlighted = true;
+            _isHighlighted = true;
             _targetHighlightTimeSec = durationSec;
             _currentHighlightTimeSec = 0;
             _debounceHighlightTime = 0;
@@ -643,7 +708,7 @@ namespace FlaxEditor.GUI.Tree
         /// </summary>
         public void StopHighlight()
         {
-            _isHightlighted = false;
+            _isHighlighted = false;
             _targetHighlightTimeSec = 0;
             _currentHighlightTimeSec = 0;
             _debounceHighlightTime = 0;
@@ -653,7 +718,7 @@ namespace FlaxEditor.GUI.Tree
         public override void Update(float deltaTime)
         {
             // Highlight animations
-            if (_isHightlighted)
+            if (_isHighlighted)
             {
                 _debounceHighlightTime += deltaTime;
                 _currentHighlightTimeSec += deltaTime;
@@ -663,7 +728,7 @@ namespace FlaxEditor.GUI.Tree
                     _highlightScale = Mathf.Lerp(_highlightScale, _targetHighlightScale, _currentHighlightTimeSec);
 
                 if (_currentHighlightTimeSec >= _targetHighlightTimeSec)
-                    _isHightlighted = false;
+                    _isHighlighted = false;
             }
 
             // Drop/down animation
@@ -707,10 +772,11 @@ namespace FlaxEditor.GUI.Tree
         {
             // Cache data
             var style = Style.Current;
+            var mousePosition = PointFromWindow(Root.MousePosition);
             var tree = ParentTree;
             bool isSelected = tree.Selection.Contains(this);
             bool isFocused = tree.ContainsFocus;
-            var left = _xOffset + 16; // offset + arrow
+            var left = _xOffset + 16 + buttonsXOffset; // offset + arrow + button(s)
             var textRect = new Rectangle(left, 0, Width - left, _headerHeight);
             _margin.ShrinkRectangle(ref textRect);
 
@@ -731,9 +797,9 @@ namespace FlaxEditor.GUI.Tree
             }
 
             // Draw icon
-            if (_iconCollaped.IsValid)
+            if (_iconCollapsed.IsValid)
             {
-                Render2D.DrawSprite(_opened ? _iconOpened : _iconCollaped, new Rectangle(textRect.Left, 0, 16, 16), IconColor);
+                Render2D.DrawSprite(_opened ? _iconOpened : _iconCollapsed, new Rectangle(textRect.Left, 0, 16, 16), IconColor);
                 textRect.X += 18.0f;
                 textRect.Width -= 18.0f;
             }
@@ -743,7 +809,7 @@ namespace FlaxEditor.GUI.Tree
             trueTextRect.Width = textWidth;
             trueTextRect.Scale(_highlightScale);
 
-            if (_isHightlighted && _debounceHighlightTime > 0.1f)
+            if (_isHighlighted && _debounceHighlightTime > 0.1f)
             {
                 Color highlightBackgroundColor = Editor.Instance.Options.Options.Visual.HighlightColor;
                 highlightBackgroundColor = highlightBackgroundColor.AlphaMultiplied(0.3f);
@@ -793,7 +859,7 @@ namespace FlaxEditor.GUI.Tree
                     float leftOffset = 9;
 
                     // Adjust offset for icon image
-                    if (_iconCollaped.IsValid)
+                    if (_iconCollapsed.IsValid)
                         leftOffset += 18;
                     var lineRect1 = new Rectangle(parentNode.TextRect.Left - leftOffset, parentNode.HeaderRect.Top + topOffset, 1, parentNode.HeaderRect.Height - bottomOffset);
                     if (HasAnyVisibleChild && CustomArrowRect.HasValue && CustomArrowRect.Value.Intersects(lineRect1))
@@ -803,7 +869,7 @@ namespace FlaxEditor.GUI.Tree
                 }
             }
 
-            if (_isHightlighted && _debounceHighlightTime > 0.1f)
+            if (_isHighlighted && _debounceHighlightTime > 0.1f)
             {
                 // Draw highlights
                 Render2D.DrawRectangle(trueTextRect, Editor.Instance.Options.Options.Visual.HighlightColor, 3);
@@ -822,6 +888,20 @@ namespace FlaxEditor.GUI.Tree
                 {
                     base.Draw();
                 }
+            }
+
+            // Buttons
+            if (Button1Visible)
+            {
+                bool mouseOverButton1 = Button1Rect.Contains(mousePosition);
+                Render2D.FillRectangle(Button1Rect, mouseOverButton1 ? style.LightBackground : style.TextBoxBackground);
+                Render2D.DrawSprite(Button1Sprite, Button1Rect, Color.White.AlphaMultiplied(ButtonSpritesOpacity));
+            }
+            if (Button2Visible)
+            {
+                bool mouseOverButton2 = Button2Rect.Contains(mousePosition);
+                Render2D.FillRectangle(Button2Rect, mouseOverButton2 ? style.LightBackground : style.TextBoxBackground);
+                Render2D.DrawSprite(Button2Sprite, Button2Rect, Color.White.AlphaMultiplied(ButtonSpritesOpacity));
             }
         }
 
@@ -904,6 +984,20 @@ namespace FlaxEditor.GUI.Tree
         {
             UpdateMouseOverFlags(location);
 
+            if (button == MouseButton.Left)
+            {
+                if (Button1Visible && Button1Rect.Contains(location))
+                {
+                    _mouseDownOverButton1 = true;
+                    return true;
+                }
+                if (Button2Visible && Button2Rect.Contains(location))
+                {
+                    _mouseDownOverButton2 = true;
+                    return true;
+                }
+            }
+
             // Check if mouse hits bar and node isn't a root
             if (_mouseOverHeader)
             {
@@ -939,6 +1033,20 @@ namespace FlaxEditor.GUI.Tree
             {
                 _isMouseDown = false;
                 _mouseDownTime = -1;
+            }
+
+            if (button == MouseButton.Left)
+            {
+                if (_mouseDownOverButton1 && Button1Visible && Button1Rect.Contains(location))
+                {
+                    OnButton1Clicked();
+                    return true;
+                }
+                if (_mouseDownOverButton2 && Button2Visible && Button2Rect.Contains(location))
+                {
+                    OnButton2Clicked();
+                    return true;
+                }
             }
 
             // Check if mouse hits bar and node isn't a root
@@ -1018,6 +1126,10 @@ namespace FlaxEditor.GUI.Tree
         /// <inheritdoc />
         public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
         {
+            // Don't do anything if one of the buttons has been hit
+            if (Button1Visible && Button1Rect.Contains(location) || Button2Visible && Button2Rect.Contains(location))
+                return false;
+
             // Check if mouse hits bar
             if (TestHeaderHit(ref location))
             {
