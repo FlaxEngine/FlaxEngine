@@ -93,8 +93,8 @@ namespace FlaxEditor.SceneGraph.GUI
             bool mouseOverButton1 = Button1Rect.Contains(mousePosition);
             bool mouseOverButton2 = Button2Rect.Contains(mousePosition);
 
-            Button1Sprite = actorIsActive ? (isSelected || mouseOverButton1 ? icons.Visject_DotSolid : SpriteHandle.Invalid) : icons.Visject_Dot;
-            Button2Sprite = actorIsSelectable ? icons.UI_Canvas : (isSelected || mouseOverButton2 ? icons.UI_Button : SpriteHandle.Invalid);
+            Button1Sprite = actorIsActive ? (isSelected || mouseOverButton1 ? icons.Actor_Actor : SpriteHandle.Invalid) : icons.Actor_ActorVolume;
+            Button2Sprite = actorIsSelectable ? icons.Misc_NoSelection : (isSelected || mouseOverButton2 ? icons.Misc_Selection : SpriteHandle.Invalid);
         }
 
         internal virtual void LinkNode(ActorNode node)
