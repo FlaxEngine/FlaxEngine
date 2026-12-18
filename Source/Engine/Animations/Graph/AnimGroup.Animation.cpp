@@ -263,6 +263,22 @@ public:
 
             // Extract local node transformation
             localMatrix.Decompose(target);
+
+            // The rotation above turns the node about the source node's place, which only matches the target node's place
+            // when both skeletons share proportions; otherwise every turned node is also moved, lengthening or shortening
+            // its bone (badly at the hands and fingers, the furthest from the source's). Keep the target's own bind offset
+            // from its parent instead, plus whatever the animation changes of the source's (root motion, pelvis, IK nodes),
+            // carried from the source parent's bind space into the target parent's (with both parents' scales, so motion
+            // keeps its size between skeletons whose parents are scaled differently)
+            Vector3 change = source.Translation - sourceNode.LocalTransform.Translation;
+            if (!change.IsZero())
+            {
+                Vector3 world = change;
+                if (sourceNode.ParentIndex != -1)
+                    Vector3::TransformNormal(change, sourcePosePtr[sourceNode.ParentIndex], world);
+                Vector3::TransformNormal(world, inverseParentMatrix, change);
+            }
+            target.Translation = targetNode.LocalTransform.Translation + change;
         }
     }
 
