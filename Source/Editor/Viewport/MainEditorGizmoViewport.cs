@@ -208,7 +208,7 @@ namespace FlaxEditor.Viewport
             Task.ActorsSource = ActorsSources.Scenes;
             Task.ViewFlags = ViewFlags.DefaultEditor;
             Task.Begin += OnBegin;
-            Task.CollectDrawCalls += OnCollectDrawCalls;
+            Task.CollectDrawCallsBatch += OnCollectDrawCallsBatch;
             Task.PostRender += OnPostRender;
 
             // Render task after the main game task so streaming and render state data will use main game task instead of editor preview
@@ -412,10 +412,9 @@ namespace FlaxEditor.Viewport
             }
         }
 
-        private void OnCollectDrawCalls(ref RenderContext renderContext)
+        private void OnCollectDrawCallsBatch(ref RenderContextBatch renderContextBatch)
         {
-            if (renderContext.View.Pass == DrawPass.Depth)
-                return;
+            ref RenderContext renderContext = ref renderContextBatch.MainContext;
             DragHandlers.CollectDrawCalls(_debugDrawData, ref renderContext);
             if (ShowNavigation)
                 Editor.Internal_DrawNavMesh();

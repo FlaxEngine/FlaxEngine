@@ -63,15 +63,12 @@ namespace FlaxEditor.Viewport
 
         private readonly PrefabWindow _window;
         private UpdateDelegate _update;
-
         private readonly ViewportDebugDrawData _debugDrawData = new ViewportDebugDrawData(32);
         private readonly List<Actor> _debugDrawActors = new List<Actor>();
         private PrefabSpritesRenderer _spritesRenderer;
         private IntPtr _tempDebugDrawContext;
-
         private PrefabUIEditorRoot _uiRoot;
         private bool _showUI = false;
-
         private int _defaultScaleActiveIndex = -1;
         private int _customScaleActiveIndex = -1;
         private ContextMenuButton _uiModeButton;
@@ -193,7 +190,7 @@ namespace FlaxEditor.Viewport
             Task.ActorsSource = ActorsSources.CustomActors;
             Task.ViewFlags = ViewFlags.DefaultEditor;
             Task.Begin += OnBegin;
-            Task.CollectDrawCalls += OnCollectDrawCalls;
+            Task.CollectDrawCallsBatch += OnCollectDrawCallsBatch;
             Task.PostRender += OnPostRender;
 
             // Create post effects
@@ -351,10 +348,9 @@ namespace FlaxEditor.Viewport
             }
         }
 
-        private void OnCollectDrawCalls(ref RenderContext renderContext)
+        private void OnCollectDrawCallsBatch(ref RenderContextBatch renderContextBatch)
         {
-            if (renderContext.View.Pass == DrawPass.Depth)
-                return;
+            ref RenderContext renderContext = ref renderContextBatch.MainContext;
             DragHandlers.CollectDrawCalls(_debugDrawData, ref renderContext);
             _debugDrawData.OnDraw(ref renderContext);
         }
