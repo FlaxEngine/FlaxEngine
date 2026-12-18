@@ -828,10 +828,12 @@ namespace FlaxEditor.Viewport
         /// <inheritdoc />
         public override DragDropEffect OnDragDrop(ref Float2 location, DragData data)
         {
-            DragHandlers.ClearDragEffects();
             var result = base.OnDragDrop(ref location, data);
             if (result != DragDropEffect.None)
+            {
+                DragHandlers.ClearDragEffects();
                 return result;
+            }
             return DragHandlers.DragDrop(ref location, data);
         }
 

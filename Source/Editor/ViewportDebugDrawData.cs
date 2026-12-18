@@ -47,7 +47,7 @@ namespace FlaxEditor
         }
 
         /// <summary>
-        /// Highlights the model entry.
+        /// Highlights the model actor.
         /// </summary>
         /// <param name="actor">The model instance actor.</param>
         /// <param name="entryIndex">Index of the entry to highlight. Value -1 draws all slots.</param>
@@ -65,6 +65,22 @@ namespace FlaxEditor
                 Bounds = actor.BoundingSphere,
                 SkinnedPose = actor is AnimatedModel animatedModel ? animatedModel.SkinnedMeshBones : new SkinnedMeshBones(),
             });
+        }
+
+        /// <summary>
+        /// Highlights the actor (models, in hierarchy).
+        /// </summary>
+        /// <param name="actor">The actor.</param>
+        public void HighlightActor(Actor actor)
+        {
+            if (actor is ModelInstanceActor model)
+                HighlightModel(model);
+            if (actor != null)
+            {
+                var count = actor.ChildrenCount;
+                for (int i = 0; i < count; i++)
+                    HighlightActor(actor.GetChild(i));
+            }
         }
 
         /// <summary>

@@ -568,6 +568,13 @@ namespace FlaxEditor.Content
         }
 
         /// <summary>
+        /// Called when mouse drag operation starts with this item. Can be used to preload assets while user drags them to be ready on drag drop.
+        /// </summary>
+        public virtual void OnEditorDragStart()
+        {
+        }
+
+        /// <summary>
         /// Called when content item gets removed (by the user or externally).
         /// </summary>
         public virtual void OnDelete()

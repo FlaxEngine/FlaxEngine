@@ -78,6 +78,7 @@ namespace FlaxEditor.GUI.Drag
             if (item == null)
                 throw new ArgumentNullException();
 
+            item.OnEditorDragStart();
             return new DragDataText(DragPrefix + item.Path);
         }
 
@@ -93,7 +94,10 @@ namespace FlaxEditor.GUI.Drag
 
             string text = DragPrefix;
             foreach (var item in items)
+            {
+                item.OnEditorDragStart();
                 text += item.Path + '\n';
+            }
             return new DragDataText(text);
         }
 
