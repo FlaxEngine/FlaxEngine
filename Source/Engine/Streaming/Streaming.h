@@ -49,6 +49,11 @@ DECLARE_SCRIPTING_TYPE_NO_SPAWN(Streaming);
     API_FUNCTION() static GPUSampler* GetTextureGroupSampler(int32 index);
 
     /// <summary>
+    /// Manually updates all registered resources (sync).
+    /// </summary>
+    static void Update();
+
+    /// <summary>
     /// Manually updates a specific resource (calculates capacity and spawns streaming in/out async tasks). Usefull to force stream speciifc resource without delay or waiting for the next streaming update.
     /// </summary>
     /// <param name="resource">The resource to update (eg. texture or mesh).</param>
