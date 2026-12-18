@@ -1,8 +1,10 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using FlaxEditor.GUI.ContextMenu;
+using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System.Collections.Generic;
 
 namespace FlaxEditor.CustomEditors.GUI
 {
@@ -46,9 +48,39 @@ namespace FlaxEditor.CustomEditors.GUI
         public Color HighlightStripColor;
 
         /// <summary>
+        /// The active search text query used to highlight matching parts of the label.
+        /// </summary>
+        public string SearchText = string.Empty;
+
+        private string _lastSearchText;
+        private string _lastText;
+        private List<Rectangle> _highlights;
+
+        private void UpdateHighlights()
+        {
+            var text = Text?.ToString() ?? string.Empty;
+            if (_lastSearchText == SearchText && _lastText == text)
+                return;
+
+            _lastSearchText = SearchText;
+            _lastText = text;
+            _highlights?.Clear();
+
+            if (QueryFilterHelper.Match(SearchText, text, out var ranges))
+            {
+                ranges.SetupSearchHighlights(ref _highlights, text, Font?.GetFont());
+            }
+        }
+
+        /// <summary>
         /// Occurs when label creates the context menu popup for th property. Can be used to add some custom logic per property editor.
         /// </summary>
         public event SetupContextMenuDelegate SetupContextMenu;
+
+        /// <summary>
+        /// Default horizontal alignment of the proeprty labels in Editor.
+        /// </summary>
+        public static TextAlignment Alignment = TextAlignment.Near;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PropertyNameLabel"/> class.
@@ -57,11 +89,10 @@ namespace FlaxEditor.CustomEditors.GUI
         public PropertyNameLabel(string name)
         {
             Text = name;
-            HorizontalAlignment = TextAlignment.Near;
+            HorizontalAlignment = Alignment;
             VerticalAlignment = TextAlignment.Center;
-            Margin = new Margin(4, 0, 0, 0);
+            Margin = new Margin(4, 4, 0, 0);
             ClipText = true;
-
             HighlightStripColor = Color.Transparent;
         }
 
@@ -82,6 +113,30 @@ namespace FlaxEditor.CustomEditors.GUI
             if (HighlightStripColor.A > 0.0f)
             {
                 Render2D.FillRectangle(new Rectangle(0, 0, 2, Height), HighlightStripColor);
+            }
+
+            // Search highlights
+            UpdateHighlights();
+            if (_highlights != null && _highlights.Count != 0)
+            {
+                var margin = Margin;
+                var textRect = new Rectangle(margin.Location, Size - margin.Size);
+                var font = Font.GetFont();
+                var textSize = font.MeasureText(Text);
+                var textX = margin.Left;
+                textRect.Location.Y += (Height - margin.Height - textSize.Y) * 0.5f;
+                textRect.Size.Y = textSize.Y;
+                if (HorizontalAlignment == TextAlignment.Far)
+                {
+                    textRect.Location.X = textRect.Right - textSize.X;
+                    textRect.Size.X = textSize.X;
+                }
+                else if (HorizontalAlignment == TextAlignment.Center)
+                {
+                    textRect.Location.X = (textRect.Right - textSize.X) * 0.5f;
+                    textRect.Size.X = textSize.X;
+                }
+                _highlights.DrawSearchHighlights(this, textRect);
             }
         }
 
@@ -161,6 +216,7 @@ namespace FlaxEditor.CustomEditors.GUI
             SetupContextMenu = null;
             LinkedEditor = null;
             FirstChildControlContainer = null;
+            _highlights = null;
 
             base.OnDestroy();
         }

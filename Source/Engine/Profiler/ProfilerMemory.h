@@ -28,6 +28,8 @@ public:
         TotalTracked,
         // Total amount of untracked memory (gap between total system memory usage and tracked memory size).
         TotalUntracked,
+        // Total amount of used GPU video memory (sum of dedicated and system memory).
+        TotalGPU,
         // Initial memory used by program upon startup (eg. executable size, static variables).
         ProgramSize,
         // Profiling tool memory overhead.
@@ -44,6 +46,8 @@ public:
         EngineThreading,
         // Memory used by Delegate (engine events system to store all references).
         EngineDelegate,
+        // Memory used by debug tools (eg. DebugDraw, DebugCommands or DebugLog).
+        EngineDebug,
 
         // Total graphics memory usage.
         Graphics,
@@ -100,11 +104,18 @@ public:
         // Total memory allocated by input system.
         Input,
 
+        // Total online system memory.
+        Online,
+
         // Total localization system memory.
         Localization,
 
         // Total navigation system memory.
         Navigation,
+        // Navigation mesh memory.
+        NavigationMesh,
+        // Navigation mesh builder memory.
+        NavigationBuilding,
 
         // Total networking system memory.
         Networking,
@@ -114,6 +125,8 @@ public:
 
         // Total physics memory.
         Physics,
+        // Cloth simulation and particles data.
+        PhysicsCloth,
 
         // Total scripting memory allocated by game.
         Scripting,
@@ -128,6 +141,8 @@ public:
 
         // Total User Interface components memory.
         UI,
+        // Total font and glyph characters memory.
+        UIFonts,
 
         // Total video system memory (video file data, frame buffers, GPU images and any audio buffers used by video playback).
         Video,
@@ -259,6 +274,7 @@ public:
     static void OnMemoryAlloc(void* ptr, uint64 size);
     static void OnMemoryFree(void* ptr);
     static void OnGroupUpdate(Groups group, int64 sizeDelta, int64 countDelta);
+    static void OnGroupSet(Groups group, int64 size, int64 count);
 
 public:
     /// <summary>

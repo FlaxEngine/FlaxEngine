@@ -42,10 +42,12 @@
 #define GPU_ENABLE_TEXTURES_STREAMING 1
 
 // Enable/disable creating Shader Resource View for window backbuffer surface
-#define GPU_USE_WINDOW_SRV 1
+#define GPU_ENABLE_WINDOW_SRV 1
 
 // True if allow graphics profile events and markers
+#ifndef GPU_ALLOW_PROFILE_EVENTS
 #define GPU_ALLOW_PROFILE_EVENTS (!BUILD_RELEASE)
+#endif
 
 // True if allow hardware tessellation shaders (Hull and Domain shaders)
 #ifndef GPU_ALLOW_TESSELLATION_SHADERS
@@ -58,7 +60,14 @@
 #endif
 
 // Enable/disable creating GPU resources on separate threads (otherwise only the main thread can be used)
+#ifndef GPU_ENABLE_ASYNC_RESOURCES_CREATION
 #define GPU_ENABLE_ASYNC_RESOURCES_CREATION 1
+#endif
+
+// Enable/disable preloading GPU resources (eg. shaders, default assets)
+#ifndef GPU_ENABLE_PRELOADING_RESOURCES
+#define GPU_ENABLE_PRELOADING_RESOURCES 1
+#endif
 
 // Enable/disable force shaders recompilation
 #define GPU_FORCE_RECOMPILE_SHADERS 0
@@ -76,8 +85,14 @@
 // Enable/disable gpu resources naming
 #define GPU_ENABLE_RESOURCE_NAMING (!BUILD_RELEASE)
 
+// Enable/disable gpu debug layer support (activated via '-gpudebug')
+#define GPU_ENABLE_DEBUG_LAYER (!BUILD_RELEASE)
+
 // True if use debug tools and flow for shaders
-#define GPU_USE_SHADERS_DEBUG_LAYER (BUILD_DEBUG)
+#define GPU_ENABLE_SHADERS_DEBUG_LAYER (BUILD_DEBUG)
+
+// True if use development features for graphics (eg. debug view shaders)
+#define GPU_ENABLE_DEVELOPMENT (!BUILD_RELEASE || USE_EDITOR)
 
 // Maximum size of the texture that is supported by the engine (specific platforms can have lower limit)
 #define GPU_MAX_TEXTURE_SIZE 16384

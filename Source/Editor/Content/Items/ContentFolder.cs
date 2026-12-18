@@ -59,7 +59,7 @@ namespace FlaxEditor.Content
         /// <summary>
         /// Gets the content node.
         /// </summary>
-        public ContentTreeNode Node { get; }
+        public ContentFolderTreeNode Node { get; }
 
         /// <summary>
         /// The subitems of this folder.
@@ -67,17 +67,23 @@ namespace FlaxEditor.Content
         public readonly List<ContentItem> Children = new List<ContentItem>();
 
         /// <summary>
+        /// Folder icon color.
+        /// </summary>
+        public Color IconColor;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ContentFolder"/> class.
         /// </summary>
         /// <param name="type">The folder type.</param>
         /// <param name="path">The path to the item.</param>
         /// <param name="node">The folder parent node.</param>
-        internal ContentFolder(ContentFolderType type, string path, ContentTreeNode node)
+        internal ContentFolder(ContentFolderType type, string path, ContentFolderTreeNode node)
         : base(path)
         {
             FolderType = type;
             Node = node;
             ShortName = System.IO.Path.GetFileName(path);
+            IconColor = Color.FromRGB(0xE6D470); // TODO: custom folder colors
         }
 
         /// <summary>
@@ -118,7 +124,7 @@ namespace FlaxEditor.Content
             get
             {
                 var hasParentFolder = ParentFolder != null;
-                var isContentFolder = Node is MainContentTreeNode;
+                var isContentFolder = Node is MainContentFolderTreeNode;
                 return hasParentFolder && !isContentFolder;
             }
         }
@@ -133,7 +139,7 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "Folder";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Folder128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Files_Folder;
 
         /// <inheritdoc />
         internal override void UpdatePath(string value)
@@ -249,6 +255,12 @@ namespace FlaxEditor.Content
             }
         }
 
+        /// <inheritdoc />
+        public override void DrawThumbnail(ref Rectangle rectangle, bool shadow)
+        {
+            Render2D.DrawSprite(Thumbnail, rectangle, IconColor);
+        }
+
         private bool ValidateDragItem(ContentItem item)
         {
             // Reject itself and any parent
@@ -282,7 +294,7 @@ namespace FlaxEditor.Content
 
             if (data is DragDataFiles)
                 return DragDropEffect.Copy;
-            return _dragOverItems.Effect;
+            return _dragOverItems?.Effect ?? DragDropEffect.None;
         }
 
         /// <inheritdoc />

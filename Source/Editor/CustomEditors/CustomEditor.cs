@@ -30,7 +30,7 @@ namespace FlaxEditor.CustomEditors
         Inline,
 
         /// <summary>
-        /// Inlines editor contents into the parent editor layout. Won;t use property with label name.
+        /// Inlines editor contents into the parent editor layout. Won't use property with label name.
         /// </summary>
         InlineIntoParent,
     }
@@ -52,6 +52,7 @@ namespace FlaxEditor.CustomEditors
         private readonly List<CustomEditor> _children = new List<CustomEditor>();
         private ValueContainer _values;
         private bool _isSetBlocked;
+        private bool _isRebuilding;
         private bool _skipChildrenRefresh;
         private bool _hasValueDirty;
         private bool _rebuildOnRefresh;
@@ -178,7 +179,7 @@ namespace FlaxEditor.CustomEditors
         public void RebuildLayout()
         {
             // Skip rebuilding during init
-            if (CurrentCustomEditor == this)
+            if (CurrentCustomEditor == this || _isRebuilding)
                 return;
 
             // Special case for root objects to run normal layout build
@@ -197,6 +198,7 @@ namespace FlaxEditor.CustomEditors
                 _parent?.RebuildLayout();
                 return;
             }
+            _isRebuilding = true;
             var control = layout.ContainerControl;
             var parent = _parent;
             var parentScrollV = (_presenter?.Panel.Parent as Panel)?.VScrollBar?.Value ?? -1;
@@ -216,6 +218,7 @@ namespace FlaxEditor.CustomEditors
             // Restore scroll value
             if (parentScrollV > -1 && _presenter != null && _presenter.Panel.Parent is Panel panel && panel.VScrollBar != null)
                 panel.VScrollBar.Value = parentScrollV;
+            _isRebuilding = false;
         }
 
         /// <summary>
@@ -426,9 +429,9 @@ namespace FlaxEditor.CustomEditors
             {
                 var color = Color.Transparent;
                 if (Values.HasReferenceValue && CanRevertReferenceValue)
-                    color = FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValuePrefab);
                 else if (Values.HasDefaultValue && CanRevertDefaultValue)
-                    color = Color.Yellow * 0.8f;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValue);
                 LinkedLabel.HighlightStripColor = color;
 
                 // Grey out deprecated members
@@ -640,7 +643,7 @@ namespace FlaxEditor.CustomEditors
                             text = text.Remove(idx, endIdx - idx);
                     }
                 }
-                else if (ScriptType.FlaxObject.IsAssignableFrom(Values.Type))
+                else if (Values.Type.IsScriptingObject)
                 {
                     // Object reference
                     text = JsonSerializer.GetStringID(value as FlaxEngine.Object);
@@ -688,7 +691,7 @@ namespace FlaxEditor.CustomEditors
                     return false;
                 }
             }
-            else if (ScriptType.FlaxObject.IsAssignableFrom(Values.Type))
+            else if (Values.Type.IsScriptingObject)
             {
                 // Object reference
                 if (text.Length != 32)
@@ -857,7 +860,7 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         /// <param name="value">The value.</param>
         /// <param name="token">The source editor token used by the value setter to support batching Undo actions (eg. for sliders or color pickers).</param>
-        protected void SetValue(object value, object token = null)
+        public void SetValue(object value, object token = null)
         {
             if (_isSetBlocked)
                 return;

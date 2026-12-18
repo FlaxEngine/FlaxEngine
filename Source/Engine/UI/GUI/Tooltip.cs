@@ -18,6 +18,11 @@ namespace FlaxEngine.GUI
         private Window _window;
 
         /// <summary>
+        /// The mouse offset from top-left corner of tooltip.
+        /// </summary>
+        private static readonly Float2 TooltipOffset = new Float2(15, 10);
+
+        /// <summary>
         /// The horizontal alignment of the text.
         /// </summary>
         public TextAlignment HorizontalTextAlignment = TextAlignment.Center;
@@ -69,22 +74,34 @@ namespace FlaxEngine.GUI
             UnlockChildrenRecursive();
             PerformLayout();
 
-            // Calculate popup direction and initial location
             var parentWin = target.Root;
             if (parentWin == null)
                 return;
+
+            // Showing a popup window might bring up the parent window on top
+            if (!parentWin.IsFocused)
+                return;
+
+            // Calculate popup direction and initial location
             var dpiScale = target.RootWindow.DpiScale;
             var dpiSize = Size * dpiScale;
             var locationWS = target.PointToWindow(location);
             var locationSS = parentWin.PointToScreen(locationWS);
+            var mousePos = Input.MouseScreenPosition;
             _showTarget = target;
-            WrapPosition(ref locationSS);
+            //WrapPosition(ref locationSS);
+            WrapPosition(ref mousePos, 10);
+            locationSS = mousePos + TooltipOffset;
 
             // Create window
             var desc = CreateWindowSettings.Default;
             desc.StartPosition = WindowStartPosition.Manual;
             desc.Position = locationSS;
             desc.Size = dpiSize;
+#if PLATFORM_WINDOWS
+            if (dpiScale > 1)
+                desc.Size += dpiScale * 2; // Fix odd backround size bug
+#endif
             desc.Fullscreen = false;
             desc.HasBorder = false;
             desc.SupportsTransparency = false;
@@ -95,9 +112,11 @@ namespace FlaxEngine.GUI
             desc.AllowMaximize = false;
             desc.AllowDragAndDrop = false;
             desc.IsTopmost = true;
-            desc.IsRegularWindow = false;
+            desc.Type = WindowType.Tooltip;
+            desc.Title = "Tooltip";
             desc.HasSizingFrame = false;
             desc.ShowAfterFirstPaint = true;
+            desc.Parent = parentWin.RootWindow.Window;
             _window = Platform.CreateWindow(ref desc);
             if (_window == null)
                 throw new InvalidOperationException("Failed to create tooltip window.");
@@ -225,7 +244,14 @@ namespace FlaxEngine.GUI
                 // Position tooltip when mouse moves
                 WrapPosition(ref mousePos, 10);
                 if (_window)
-                    _window.Position = mousePos + new Float2(15, 10);
+                    _window.Position = mousePos + TooltipOffset;
+            }
+
+            var mouse = Input.Mouse;
+            if (mouse.IsAnyButtonDown || Math.Abs(mouse.ScrollDelta) > Mathf.Epsilon)
+            {
+                // Hide popup when buttons are pressed
+                Hide();
             }
 
             base.Update(deltaTime);
@@ -235,10 +261,12 @@ namespace FlaxEngine.GUI
         public override void Draw()
         {
             var style = Style.Current;
+            var size = Size;
 
             // Background
-            Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), Color.Lerp(style.BackgroundSelected, style.Background, 0.6f));
-            Render2D.FillRectangle(new Rectangle(1.1f, 1.1f, Width - 2, Height - 2), style.Background);
+            var bounds = new Rectangle(Float2.Zero, size);
+            Render2D.FillRectangle(bounds, style.Background);
+            Render2D.DrawRectangle(bounds, style.BackgroundSelected);
 
             // Padding for text
             var textRect = GetClientArea();

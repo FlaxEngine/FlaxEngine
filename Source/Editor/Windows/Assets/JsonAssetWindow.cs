@@ -5,6 +5,7 @@ using FlaxEditor.Content;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
+using FlaxEditor.GUI.Input;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Json;
@@ -67,7 +68,8 @@ namespace FlaxEditor.Windows.Assets
         }
         
         private readonly CustomEditorPresenter _presenter;
-        private readonly ToolStripButton _saveButton;
+        private SearchBox _searchBox;
+        private Panel _scrollingPanel;
         private readonly ToolStripButton _undoButton;
         private readonly ToolStripButton _redoButton;
         private readonly Undo _undo;
@@ -95,23 +97,20 @@ namespace FlaxEditor.Windows.Assets
             _undo.ActionDone += OnUndoRedo;
 
             // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Save64, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
-            _undoButton = _toolstrip.AddButton(Editor.Icons.Undo64, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
-            _redoButton = _toolstrip.AddButton(Editor.Icons.Redo64, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
+            _undoButton = _toolstrip.AddButton(Editor.Icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
+            _redoButton = _toolstrip.AddButton(Editor.Icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
 
-            // Panel
-            var panel = new Panel(ScrollBars.Vertical)
-            {
-                AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, _toolstrip.Bottom, 0),
-                Parent = this
-            };
+            // Header panel for search
+            CustomEditorsUtil.BuildSearchBar(this, out _searchBox, out _scrollingPanel, _toolstrip.Bottom);
+            _searchBox.TextChanged += ApplySearchFilter;
 
             // Properties
             _presenter = new CustomEditorPresenter(_undo, "Loading...");
-            _presenter.Panel.Parent = panel;
+            _presenter.Panel.Parent = _scrollingPanel;
             _presenter.Modified += MarkAsEdited;
+            _presenter.AfterLayout += OnPresenterAfterLayout;
+            CustomEditorsUtil.BuildGroupsBar(this, _searchBox, _scrollingPanel, _presenter);
 
             // Setup input actions
             InputActions.Add(options => options.Undo, _undo.PerformUndo);
@@ -128,7 +127,8 @@ namespace FlaxEditor.Windows.Assets
         protected override void OnScriptsReloadBegin()
         {
             base.OnScriptsReloadBegin();
-            Close();
+
+            Close(ClosingReason.ScriptsReload);
         }
 
         /// <inheritdoc />
@@ -151,7 +151,6 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
 
@@ -206,7 +205,7 @@ namespace FlaxEditor.Windows.Assets
                 }
             }
 
-            _optionsButton = new ToolStripButton(_toolstrip.ItemsHeight, ref Editor.Icons.Settings12)
+            _optionsButton = new ToolStripButton(_toolstrip.ItemsHeight, ref Editor.Icons.General_Settings)
             {
                 AnchorPreset = AnchorPresets.TopRight,
                 Tag = buttonTag,
@@ -222,6 +221,7 @@ namespace FlaxEditor.Windows.Assets
                 Text = $"{Asset.DataTypeName}",
                 TooltipText = "Asset data type (full name)",
                 Pivot = Float2.Zero,
+                TextColor = Style.Current.ForegroundDisabled,
                 AnchorPreset = AnchorPresets.TopRight,
                 AutoWidth = true,
                 Parent = this,
@@ -241,6 +241,15 @@ namespace FlaxEditor.Windows.Assets
             }
 
             base.OnAssetLoaded();
+        }
+
+        /// <inheritdoc />
+        protected override void DiscardChanges()
+        {
+            Asset?.ClearInstance();
+            _object = null;
+
+            base.DiscardChanges();
         }
 
         private void OpenOptionsContextMenu()
@@ -289,14 +298,8 @@ namespace FlaxEditor.Windows.Assets
             _optionsCM.AddSeparator();
             if (_optionsButton.Tag is ContentItem item)
             {
-                _optionsCM.AddButton("Edit asset code", () =>
-                {
-                    Editor.Instance.ContentEditing.Open(item);
-                });
-                _optionsCM.AddButton("Show asset code item in content window", () =>
-                {
-                    Editor.Instance.Windows.ContentWin.Select(item);
-                });
+                _optionsCM.AddButton("Edit asset code", () => Editor.Instance.ContentEditing.Open(item));
+                _optionsCM.AddButton("Show asset code item in content window", () => Editor.Instance.Windows.ContentWin.Select(item));
             }
             
             _optionsCM.Show(_optionsButton, _optionsButton.PointFromScreen(Input.MouseScreenPosition));
@@ -314,6 +317,7 @@ namespace FlaxEditor.Windows.Assets
         public override void OnLostFocus()
         {
             base.OnLostFocus();
+
             _optionsCM?.Dispose();
         }
 
@@ -321,6 +325,7 @@ namespace FlaxEditor.Windows.Assets
         public override void OnExit()
         {
             base.OnExit();
+
             _optionsCM?.Dispose();
         }
 
@@ -339,8 +344,6 @@ namespace FlaxEditor.Windows.Assets
         {
             if (IsDisposing)
                 return;
-            base.OnDestroy();
-
             if (_isRegisteredForScriptsReload)
             {
                 _isRegisteredForScriptsReload = false;
@@ -348,6 +351,18 @@ namespace FlaxEditor.Windows.Assets
             }
             _optionsCM?.Dispose();
             _typeText = null;
+
+            base.OnDestroy();
+        }
+
+        private void OnPresenterAfterLayout(LayoutElementsContainer layout)
+        {
+            ApplySearchFilter();
+        }
+
+        private void ApplySearchFilter()
+        {
+            _presenter.ApplySearchFilter(_searchBox.Text);
         }
     }
 }

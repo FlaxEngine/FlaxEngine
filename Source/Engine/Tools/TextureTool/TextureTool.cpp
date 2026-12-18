@@ -7,11 +7,18 @@
 #include "Engine/Core/Types/DateTime.h"
 #include "Engine/Core/Types/TimeSpan.h"
 #include "Engine/Core/Math/Vector2.h"
+#include "Engine/Core/Math/Color.h"
+#include "Engine/Core/Math/Color32.h"
+#include "Engine/Platform/File.h"
 #include "Engine/Platform/FileSystem.h"
 #include "Engine/Serialization/JsonWriter.h"
 #include "Engine/Serialization/JsonTools.h"
 #include "Engine/Scripting/Enums.h"
+#include "Engine/Graphics/GPUDevice.h"
+#include "Engine/Graphics/GPUContext.h"
+#include "Engine/Graphics/PixelFormatExtensions.h"
 #include "Engine/Graphics/PixelFormatSampler.h"
+#include "Engine/Graphics/RenderTools.h"
 #include "Engine/Graphics/Textures/TextureData.h"
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Profiler/ProfilerMemory.h"
@@ -220,12 +227,20 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
     if (GetImageType(path, type))
         return true;
 
+    // Load raw bytes from file
+    Array<byte> bytes;
+    if (File::ReadAllBytes(path, bytes))
+    {
+        LOG(Warning, "Failed to load file data.");
+        return true;
+    }
+
     // Import
     bool hasAlpha = false;
 #if COMPILE_WITH_DIRECTXTEX
-    const auto failed = ImportTextureDirectXTex(type, path, textureData, hasAlpha);
+    const auto failed = ImportTextureDirectXTex(type, ToSpan(bytes), textureData, hasAlpha);
 #elif COMPILE_WITH_STB
-    const auto failed = ImportTextureStb(type, path, textureData, hasAlpha);
+    const auto failed = ImportTextureStb(type, ToSpan(bytes), textureData, hasAlpha);
 #else
     const auto failed = true;
     LOG(Warning, "Importing textures is not supported on this platform.");
@@ -255,6 +270,7 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
 
     // Detect texture format type
     ImageType type;
+    Array<byte> bytes;
     if (options.InternalLoad.IsBinded())
     {
         type = ImageType::Internal;
@@ -263,6 +279,13 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
     {
         if (GetImageType(path, type))
             return true;
+
+        // Load raw bytes from file
+        if (File::ReadAllBytes(path, bytes))
+        {
+            LOG(Warning, "Failed to load file data.");
+            return true;
+        }
     }
 
     // Clamp values
@@ -273,9 +296,9 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
     // Import
     bool hasAlpha = false;
 #if COMPILE_WITH_DIRECTXTEX
-    const auto failed = ImportTextureDirectXTex(type, path, textureData, options, errorMsg, hasAlpha);
+    const auto failed = ImportTextureDirectXTex(type, ToSpan(bytes), textureData, options, errorMsg, hasAlpha);
 #elif COMPILE_WITH_STB
-    const auto failed = ImportTextureStb(type, path, textureData, options, errorMsg, hasAlpha);
+    const auto failed = ImportTextureStb(type, ToSpan(bytes), textureData, options, errorMsg, hasAlpha);
 #else
     const auto failed = true;
     LOG(Warning, "Importing textures is not supported on this platform.");
@@ -293,6 +316,22 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
         LOG(Info, "Texture imported in {0} ms", static_cast<int32>((DateTime::NowUTC() - startTime).GetTotalMilliseconds()));
     }
 
+    return failed;
+}
+
+bool TextureTool::ImportTexture(const Span<byte>& data, ImageType type, TextureData& textureData)
+{
+    PROFILE_CPU();
+    PROFILE_MEM(GraphicsTextures);
+    bool hasAlpha = false;
+#if COMPILE_WITH_DIRECTXTEX
+    const auto failed = ImportTextureDirectXTex(type, data, textureData, hasAlpha);
+#elif COMPILE_WITH_STB
+    const auto failed = ImportTextureStb(type, data, textureData, hasAlpha);
+#else
+    const auto failed = true;
+    LOG(Warning, "Importing textures is not supported on this platform.");
+#endif
     return failed;
 }
 
@@ -362,6 +401,249 @@ bool TextureTool::Convert(TextureData& dst, const TextureData& src, const PixelF
 #endif
 }
 
+static void CopyRows(byte* dst, const byte* src, uint32 dstRowPitch, uint32 srcRowPitch, uint32 lines)
+{
+    if (srcRowPitch == dstRowPitch)
+        Platform::MemoryCopy(dst, src, dstRowPitch * lines);
+    else
+    {
+        uint32 rowPitch = Math::Min(dstRowPitch, srcRowPitch);;
+        for (uint32 row = 0; row < lines; row++)
+        {
+            Platform::MemoryCopy(dst, src, rowPitch);
+            dst += dstRowPitch;
+            src += srcRowPitch;
+        }
+    }
+}
+
+bool TextureTool::Convert(int32 width, int32 height, PixelFormat dstFormat, Span<byte> dstData, uint32 dstRowPitch, PixelFormat srcFormat, const Span<byte> srcData, uint32 srcRowPitch)
+{
+    byte* dst = dstData.Get();
+    const byte* src = srcData.Get();
+    uint32 dstLines = dstData.Length() / dstRowPitch;
+    uint32 srcLines = srcData.Length() / srcRowPitch;
+
+    // Color32 source
+    if (srcFormat == PixelFormat::R8G8B8A8_UNorm)
+    {
+        switch (dstFormat)
+        {
+        case PixelFormat::R8G8B8A8_SInt:
+        case PixelFormat::R8G8B8A8_Typeless:
+        case PixelFormat::R8G8B8A8_SNorm:
+        case PixelFormat::R8G8B8A8_UInt:
+        case PixelFormat::R8G8B8A8_UNorm:
+        case PixelFormat::R8G8B8A8_UNorm_sRGB:
+        case PixelFormat::R8G8_B8G8_UNorm:
+        case PixelFormat::B8G8R8A8_Typeless:
+        case PixelFormat::B8G8R8A8_UNorm:
+        case PixelFormat::B8G8R8A8_UNorm_sRGB:
+        case PixelFormat::B8G8R8X8_Typeless:
+        case PixelFormat::B8G8R8X8_UNorm:
+        case PixelFormat::B8G8R8X8_UNorm_sRGB:
+            if (srcLines != dstLines)
+                return true;
+            CopyRows(dst, src, dstRowPitch, srcRowPitch, srcLines);
+            if (PixelFormatExtensions::IsBGRAOrder(dstFormat))
+            {
+                // BGRA -> RGBA
+                for (int32 y = 0; y < height; y++)
+                {
+                    for (int32 x = 0; x < width; x++)
+                    {
+                        auto& color = *((Color32*)(dst + y * dstRowPitch + x * sizeof(Color32)));
+                        color = Color32(color.B, color.G, color.R, color.A);
+                    }
+                }
+            }
+            if (PixelFormatExtensions::IsSRGB(dstFormat))
+            {
+                // sRGB -> Linear
+                for (int32 y = 0; y < height; y++)
+                {
+                    for (int32 x = 0; x < width; x++)
+                    {
+                        auto& color = *((Color32*)(dst + y * dstRowPitch + x * sizeof(Color32)));
+                        color = Color32(Color::SrgbToLinear(Color(color)));
+                    }
+                }
+            }
+            return false;
+        }
+    }
+
+    // Color source
+    if (srcFormat == PixelFormat::R32G32B32A32_Float)
+    {
+        switch (dstFormat)
+        {
+        case PixelFormat::R32G32B32A32_Typeless:
+        case PixelFormat::R32G32B32A32_Float:
+            if (srcLines != dstLines)
+                return true;
+            CopyRows(dst, src, dstRowPitch, srcRowPitch, srcLines);
+            return false;
+        }
+    }
+
+    // Conversion with an in-built samplers
+    auto srcSampler = PixelFormatSampler::Get(srcFormat);
+    auto dstsampler = PixelFormatSampler::Get(dstFormat);
+    if (srcSampler && dstsampler)
+    {
+        auto tempRowPitch = width * dstsampler->PixelSize;
+        auto tempSlicePitch = tempRowPitch * dstLines;
+        if (dstData.Length() / dstRowPitch < (uint32)height)
+            return true;
+        for (int32 y = 0; y < height; y++)
+        {
+            for (int32 x = 0; x < width; x++)
+            {
+                Color color = srcSampler->SamplePoint(src, x, y, srcRowPitch);
+                dstsampler->Store(dst, x, y, tempRowPitch, color);
+            }
+        }
+        return false;
+    }
+
+    // TODO: this could use Convert with TextureData wrapper to decompress textures (just like TextureTool::UpdateTexture does)
+
+    if (PixelFormatExtensions::IsCompressed(dstFormat))
+        LOG(Error, "Unsupported texture data format {0}. Compressed texture data cannot be accessed directly without decompressing first.", ScriptingEnum::ToString(dstFormat));
+    else
+        LOG(Error, "Unsupported texture data format {0}.", ScriptingEnum::ToString(dstFormat));
+    return true;
+}
+
+bool TextureTool::GenerateMip(int32 width, int32 height, PixelFormat format, Span<byte> data, uint32 dataRowPitch, Span<byte> mipData, uint32 mipRowPitch, bool linear, int32 arraySize)
+{
+    const int32 mipWidth = Math::Max(1, width >> 1);
+    const int32 mipHeight = Math::Max(1, height >> 1);
+    const int32 pixelStride = PixelFormatExtensions::SizeInBytes(format);
+    const uint32 dataSlicePitch = data.Length() / arraySize;
+    const uint32 mipSlicePitch = mipData.Length() / arraySize;
+    if (linear)
+    {
+        // Linear downscale filter
+        switch (format)
+        {
+        // 4 component, 32 bit with 8 bits per component - use Color32 type
+        case PixelFormat::R8G8B8A8_SInt:
+        case PixelFormat::R8G8B8A8_Typeless:
+        case PixelFormat::R8G8B8A8_SNorm:
+        case PixelFormat::R8G8B8A8_UInt:
+        case PixelFormat::R8G8B8A8_UNorm:
+        case PixelFormat::R8G8B8A8_UNorm_sRGB:
+        case PixelFormat::R8G8_B8G8_UNorm:
+        case PixelFormat::B8G8R8A8_Typeless:
+        case PixelFormat::B8G8R8A8_UNorm:
+        case PixelFormat::B8G8R8A8_UNorm_sRGB:
+        case PixelFormat::B8G8R8X8_Typeless:
+        case PixelFormat::B8G8R8X8_UNorm:
+        case PixelFormat::B8G8R8X8_UNorm_sRGB:
+        {
+            for (int32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+            {
+                const byte* dstData = mipData.Get() + arrayIndex * dataSlicePitch;
+                const byte* srcData = data.Get() + arrayIndex * mipSlicePitch;
+                for (int32 y = 0; y < mipHeight; y++)
+                {
+                    for (int32 x = 0; x < mipWidth; x++)
+                    {
+                        const auto dstIndex = y * mipRowPitch + x * pixelStride;
+#define SAMPLE(var, dx, dy) const auto var = (Color)*(Color32*)(srcData + ((y * 2 + (dy)) * dataRowPitch + x * pixelStride * 2 + (pixelStride * (dx))))
+                        SAMPLE(v00, 0, 0);
+                        SAMPLE(v01, 0, 1);
+                        SAMPLE(v10, 1, 0);
+                        SAMPLE(v11, 1, 1);
+#undef SAMPLE
+                        *(Color32*)(dstData + dstIndex) = Color32((v00 + v01 + v10 + v11) * 0.25f);
+                    }
+                }
+            }
+            break;
+        }
+        // 4 component, 128 bit with 32 bits per component - use Color type
+        case PixelFormat::R32G32B32A32_Float:
+        case PixelFormat::R32G32B32A32_Typeless:
+        {
+            for (int32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+            {
+                const byte* dstData = mipData.Get() + arrayIndex * dataSlicePitch;
+                const byte* srcData = data.Get() + arrayIndex * mipSlicePitch;
+                for (int32 y = 0; y < mipHeight; y++)
+                {
+                    for (int32 x = 0; x < mipWidth; x++)
+                    {
+                        const auto dstIndex = y * mipRowPitch + x * pixelStride;
+#define SAMPLE(var, dx, dy) const auto var = *(Color*)(srcData + ((y * 2 + (dy)) * dataRowPitch + x * pixelStride * 2 + (pixelStride * (dx))))
+                        SAMPLE(v00, 0, 0);
+                        SAMPLE(v01, 0, 1);
+                        SAMPLE(v10, 1, 0);
+                        SAMPLE(v11, 1, 1);
+#undef SAMPLE
+                        *(Color*)(dstData + dstIndex) = (v00 + v01 + v10 + v11) * 0.25f;
+                    }
+                }
+            }
+            break;
+        }
+        default:
+            LOG(Error, "Unsupported texture data format {0}.", ScriptingEnum::ToString(format));
+            return true;
+        }
+    }
+    else
+    {
+        // Point downscale filter
+        for (int32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+        {
+            byte* dstData = mipData.Get() + arrayIndex * dataSlicePitch;
+            const byte* srcData = data.Get() + arrayIndex * mipSlicePitch;
+            for (int32 y = 0; y < mipHeight; y++)
+            {
+                for (int32 x = 0; x < mipWidth; x++)
+                {
+                    const auto dstIndex = y * mipRowPitch + x * pixelStride;
+                    const auto srcIndex = y * 2 * dataRowPitch + x * pixelStride * 2;
+                    Platform::MemoryCopy(dstData + dstIndex, srcData + srcIndex, pixelStride);
+                }
+            }
+        }
+
+        // Fix right and bottom edges to preserve the original values
+        for (int32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
+        {
+            byte* dstData = mipData.Get() + arrayIndex * dataSlicePitch;
+            const byte* srcData = data.Get() + arrayIndex * mipSlicePitch;
+            for (int32 y = 0; y < mipHeight - 1; y++)
+            {
+                const int32 x = mipWidth - 1;
+                const auto dstIndex = y * mipRowPitch + x * pixelStride;
+                const auto srcIndex = y * 2 * dataRowPitch + x * pixelStride * 2 + pixelStride;
+                Platform::MemoryCopy(dstData + dstIndex, srcData + srcIndex, pixelStride);
+            }
+            for (int32 x = 0; x < mipWidth - 1; x++)
+            {
+                const int32 y = mipHeight - 1;
+                const auto dstIndex = y * mipRowPitch + x * pixelStride;
+                const auto srcIndex = (y * 2 + 1) * dataRowPitch + x * pixelStride * 2;
+                Platform::MemoryCopy(dstData + dstIndex, srcData + srcIndex, pixelStride);
+            }
+            {
+                const int32 x = mipWidth - 1;
+                const int32 y = mipHeight - 1;
+                const auto dstIndex = y * mipRowPitch + x * pixelStride;
+                const auto srcIndex = (y * 2 + 1) * dataRowPitch + x * pixelStride * 2 + pixelStride;
+                Platform::MemoryCopy(dstData + dstIndex, srcData + srcIndex, pixelStride);
+            }
+        }
+    }
+
+    return false;
+}
+
 bool TextureTool::Resize(TextureData& dst, const TextureData& src, int32 dstWidth, int32 dstHeight)
 {
     if (src.GetMipLevels() == 0)
@@ -391,6 +673,163 @@ bool TextureTool::Resize(TextureData& dst, const TextureData& src, int32 dstWidt
 #endif
 }
 
+bool TextureTool::UpdateTexture(GPUContext* context, GPUTexture* texture, int32 arrayIndex, int32 mipIndex, Span<byte> data, uint32 rowPitch, uint32 slicePitch, PixelFormat dataFormat)
+{
+    PROFILE_MEM(GraphicsTextures);
+    PixelFormat textureFormat = texture->Format();
+
+    // Basis Universal data transcoded into the runtime GPU format (supercompressed texture)
+    if (dataFormat == PixelFormat::Basis)
+    {
+#if COMPILE_WITH_BASISU
+        return UpdateTextureBasisUniversal(context, texture, arrayIndex, mipIndex, data, rowPitch, slicePitch, dataFormat);
+#else
+        LOG(Error, "Loading Basis Universal textures is not supported on this platform.");
+#endif
+    }
+
+    // Try converting texture on the fly (slow)
+    Array<byte> tempData;
+    if (textureFormat != dataFormat)
+    {
+        PROFILE_CPU_NAMED("ConvertTexture");
+
+        int32 mipWidth, mipHeight, mipDepth;
+        texture->GetMipSize(mipIndex, mipWidth, mipHeight, mipDepth);
+
+        auto dataSampler = PixelFormatSampler::Get(dataFormat);
+        auto textureSampler = PixelFormatSampler::Get(textureFormat);
+        if (dataSampler && textureSampler)
+        {
+            // Conversion with an in-built samplers
+            auto tempRowPitch = mipWidth * textureSampler->PixelSize;
+            auto tempSlicePitch = tempRowPitch * mipHeight;
+            tempData.Resize(tempSlicePitch * mipDepth);
+            ASSERT(data.Length() / rowPitch >= (uint32)mipHeight);
+            for (int32 y = 0; y < mipHeight; y++)
+            {
+                for (int32 x = 0; x < mipWidth; x++)
+                {
+                    Color color = dataSampler->SamplePoint(data.Get(), x, y, rowPitch);
+                    textureSampler->Store(tempData.Get(), x, y, tempRowPitch, color);
+                }
+            }
+            data = ToSpan(tempData);
+            rowPitch = tempRowPitch;
+            slicePitch = tempSlicePitch;
+        }
+        else
+        {
+            // Conversion with external library
+            TextureData src, dst;
+            src.Width = mipWidth;
+            src.Height = mipHeight;
+            src.Depth = mipDepth;
+            src.Format = dataFormat;
+            auto& srcItem = src.Items.AddOne();
+            auto& srcMip = srcItem.Mips.AddOne();
+            srcMip.RowPitch = rowPitch;
+            srcMip.DepthPitch = slicePitch;
+            srcMip.Lines = slicePitch / rowPitch;
+            srcMip.Data.Link(data);
+            if (Convert(dst, src, textureFormat))
+                return true;
+            auto& dstMip = dst.Items[0].Mips[0];
+            tempData.Set(dstMip.Data.Get(), dstMip.Data.Length());
+            data = ToSpan(tempData);
+            rowPitch = dstMip.RowPitch;
+            slicePitch = dstMip.DepthPitch;
+        }
+    }
+
+    // Update texture
+    CHECK_RETURN_DEBUG((uint32)data.Length() >= slicePitch, true);
+    context->UpdateTexture(texture, arrayIndex, mipIndex, data.Get(), rowPitch, slicePitch);
+    return false;
+}
+
+PixelFormat TextureTool::GetTextureFormat(TextureFormatType textureType, PixelFormat dataFormat, int32 width, int32 height, bool sRGB)
+{
+    ASSERT(GPUDevice::Instance);
+    constexpr auto minSupport = FormatSupport::Texture2D | FormatSupport::ShaderSample | FormatSupport::Mip;
+#define CHECK_BLOCK_SIZE(x, y) (width % x == 0 && height % y == 0)
+
+    // Basis Universal data transcoded into the runtime GPU format (supercompressed texture)
+    if (dataFormat == PixelFormat::Basis)
+    {
+        // Check ASTC formats
+        if (EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::ASTC_4x4_UNorm).Support, minSupport) && CHECK_BLOCK_SIZE(4, 4))
+            return sRGB ? PixelFormat::ASTC_4x4_UNorm_sRGB : PixelFormat::ASTC_4x4_UNorm;
+        if (EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::ASTC_6x6_UNorm).Support, minSupport) && CHECK_BLOCK_SIZE(6, 6))
+            return sRGB ? PixelFormat::ASTC_6x6_UNorm_sRGB : PixelFormat::ASTC_6x6_UNorm;
+        if (EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::ASTC_8x8_UNorm).Support, minSupport) && CHECK_BLOCK_SIZE(8, 8))
+            return sRGB ? PixelFormat::ASTC_8x8_UNorm_sRGB : PixelFormat::ASTC_8x8_UNorm;
+        if (EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::ASTC_10x10_UNorm).Support, minSupport) && CHECK_BLOCK_SIZE(10, 10))
+            return sRGB ? PixelFormat::ASTC_10x10_UNorm_sRGB : PixelFormat::ASTC_10x10_UNorm;
+
+        // Check BCn formats
+        if (EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::BC3_UNorm).Support, minSupport) && CHECK_BLOCK_SIZE(4, 4))
+        {
+            switch (textureType)
+            {
+            case TextureFormatType::ColorRGB:
+                return sRGB ? PixelFormat::BC1_UNorm_sRGB : PixelFormat::BC1_UNorm;
+            case TextureFormatType::ColorRGBA:
+                return sRGB ? PixelFormat::BC3_UNorm_sRGB : PixelFormat::BC3_UNorm;
+            case TextureFormatType::NormalMap:
+                return PixelFormat::BC5_UNorm;
+            case TextureFormatType::GrayScale:
+                return PixelFormat::BC4_UNorm;
+            // Basic Universal doesn't support alpha in BC7 (and it can be loaded only from LDR formats)
+            /*case TextureFormatType::HdrRGBA:
+                return PixelFormat::BC7_UNorm;*/
+            case TextureFormatType::HdrRGB:
+                return PixelFormat::BC6H_Uf16;
+            }
+        }
+
+        // Use raw uncompressed as fallback
+        switch (textureType)
+        {
+        case TextureFormatType::ColorRGB:
+        case TextureFormatType::ColorRGBA:
+            return sRGB ? PixelFormat::R8G8B8A8_UNorm_sRGB : PixelFormat::R8G8B8A8_UNorm;
+        case TextureFormatType::NormalMap:
+            return PixelFormat::R8G8B8A8_UNorm;
+        case TextureFormatType::GrayScale:
+            return PixelFormat::R8G8B8A8_UNorm;
+        case TextureFormatType::HdrRGBA:
+        case TextureFormatType::HdrRGB:
+            return PixelFormat::R16G16B16A16_Float;
+        default:
+            return PixelFormat::Unknown;
+        }
+    }
+
+    // Check if the data format can be used 'as-is'
+    if (EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(dataFormat).Support, minSupport))
+        return dataFormat;
+
+    // Check if data can be converted at runtime (with perf cost)
+    if ((dataFormat == PixelFormat::R16_UNorm || dataFormat == PixelFormat::R16_SNorm || dataFormat == PixelFormat::R16_Float) &&
+        EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::R32_Float).Support, minSupport) &&
+        PixelFormatSampler::Get(dataFormat))
+        return PixelFormat::R32_Float;
+    if (dataFormat == PixelFormat::R16G16_UNorm && 
+        EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::R32G32_Float).Support, minSupport) &&
+        PixelFormatSampler::Get(dataFormat))
+        return PixelFormat::R32G32_Float;
+    if ((dataFormat == PixelFormat::R16G16B16A16_UNorm || dataFormat == PixelFormat::R16G16B16A16_Float) &&
+        EnumHasAllFlags(GPUDevice::Instance->GetFormatFeatures(PixelFormat::R32G32B32A32_Float).Support, minSupport) &&
+        PixelFormatSampler::Get(dataFormat))
+        return PixelFormat::R32G32B32A32_Float;
+
+#undef CHECK_BLOCK_SIZE
+
+    // Every potato supports rgba8
+    return sRGB ? PixelFormat::R8G8B8A8_UNorm_sRGB : PixelFormat::R8G8B8A8_UNorm;
+}
+
 PixelFormat TextureTool::ToPixelFormat(TextureFormatType format, int32 width, int32 height, bool canCompress)
 {
     const bool canUseBlockCompression = width % 4 == 0 && height % 4 == 0;
@@ -409,12 +848,7 @@ PixelFormat TextureTool::ToPixelFormat(TextureFormatType format, int32 width, in
         case TextureFormatType::HdrRGBA:
             return PixelFormat::BC7_UNorm;
         case TextureFormatType::HdrRGB:
-#if PLATFORM_LINUX
-            // TODO: support BC6H compression for Linux Editor
-            return PixelFormat::BC7_UNorm;
-#else
             return PixelFormat::BC6H_Uf16;
-#endif
         default:
             return PixelFormat::Unknown;
         }
@@ -438,6 +872,66 @@ PixelFormat TextureTool::ToPixelFormat(TextureFormatType format, int32 width, in
         return PixelFormat::Unknown;
     }
 }
+
+#if USE_EDITOR
+
+bool TextureTool::WriteTextureData(BytesContainer& result, const TextureData& textureData, int32 mipIndex)
+{
+    if (textureData.Format == PixelFormat::Basis)
+    {
+        // Store as-is, each slice is stored in a separate block with the same size
+        int32 maxDataSize = 0;
+        for (int32 arrayIndex = 0; arrayIndex < textureData.Items.Count(); arrayIndex++)
+        {
+            auto& mipData = textureData.Items[arrayIndex].Mips[mipIndex];
+            maxDataSize = Math::Max(maxDataSize, mipData.Data.Length());
+        }
+        result.Allocate(maxDataSize * textureData.GetArraySize());
+        for (int32 arrayIndex = 0; arrayIndex < textureData.Items.Count(); arrayIndex++)
+        {
+            auto& mipData = textureData.Items[arrayIndex].Mips[mipIndex];
+            byte* dst = result.Get() + maxDataSize * arrayIndex;
+            Platform::MemoryCopy(dst, mipData.Data.Get(), mipData.Data.Length());
+            Platform::MemoryClear(dst + mipData.Data.Length(), maxDataSize - mipData.Data.Length());
+        }
+        return false;
+    }
+
+    // Calculate the texture data storage layout
+    uint32 rowPitch, slicePitch;
+    const int32 mipWidth = Math::Max(1, textureData.Width >> mipIndex);
+    const int32 mipHeight = Math::Max(1, textureData.Height >> mipIndex);
+    RenderTools::ComputePitch(textureData.Format, mipWidth, mipHeight, rowPitch, slicePitch);
+    result.Allocate(slicePitch * textureData.GetArraySize());
+
+    // Copy array slices into mip data (sequential)
+    for (int32 arrayIndex = 0; arrayIndex < textureData.Items.Count(); arrayIndex++)
+    {
+        auto& mipData = textureData.Items[arrayIndex].Mips[mipIndex];
+        const byte* src = mipData.Data.Get();
+        byte* dst = result.Get() + (slicePitch * arrayIndex);
+
+        // Faster path if source and destination data layout matches
+        if (rowPitch == mipData.RowPitch && slicePitch == mipData.DepthPitch)
+        {
+            Platform::MemoryCopy(dst, src, slicePitch);
+        }
+        else
+        {
+            const uint32 copyRowSize = Math::Min(mipData.RowPitch, rowPitch);
+            for (uint32 line = 0; line < mipData.Lines; line++)
+            {
+                Platform::MemoryCopy(dst, src, copyRowSize);
+                src += mipData.RowPitch;
+                dst += rowPitch;
+            }
+        }
+    }
+
+    return false;
+}
+
+#endif
 
 bool TextureTool::GetImageType(const StringView& path, ImageType& type)
 {

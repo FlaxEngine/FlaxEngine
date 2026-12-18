@@ -18,6 +18,7 @@ namespace Flax.Build.Bindings
             "ManagedScriptingObject",
             "PersistentScriptingObject",
             "ScriptingObjectReference",
+            "ScriptingObjectInterfaceReference",
             "AssetReference",
             "BinaryAsset",
             "SceneObject",
@@ -61,9 +62,6 @@ namespace Flax.Build.Bindings
                 _isScriptingObject = true;
             else
                 _isScriptingObject = BaseType != null && BaseType.IsScriptingObject;
-
-            if (UniqueFunctionNames == null)
-                UniqueFunctionNames = new HashSet<string>();
 
             if (BaseType is ClassInfo baseClass)
             {

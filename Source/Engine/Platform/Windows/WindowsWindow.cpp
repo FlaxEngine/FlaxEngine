@@ -1,22 +1,17 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-#if PLATFORM_WINDOWS
+#if PLATFORM_WINDOWS && !PLATFORM_SDL
 
 #include "WindowsWindow.h"
 #include "WindowsPlatform.h"
 #include "WindowsInput.h"
-#include "Engine/Core/Log.h"
+#include "Engine/Engine/Engine.h"
 #include "Engine/Core/Math/Math.h"
+#include "Engine/Core/Math/Color32.h"
 #include "Engine/Graphics/GPUSwapChain.h"
 #include "Engine/Graphics/RenderTask.h"
 #include "Engine/Graphics/GPUDevice.h"
-#if USE_EDITOR
-#include "Engine/Core/Collections/Array.h"
-#include "Engine/Platform/IGuiData.h"
-#include "Engine/Platform/Base/DragDropHelper.h"
-#include "Engine/Input/Input.h"
-#include "Engine/Input/Mouse.h"
-#endif
+#include "Engine/Graphics/Textures/TextureData.h"
 #include "../Win32/IncludeWindowsHeaders.h"
 #include <propidl.h>
 #if USE_EDITOR
@@ -37,6 +32,8 @@ WIN_API HRGN WIN_API_CALLCONV CreateRectRgn(int x1, int y1, int x2, int y2);
 #pragma comment(lib, "dwmapi.lib")
 WIN_API HRESULT WIN_API_CALLCONV DwmExtendFrameIntoClientArea(HWND hWnd, const void* pMarInset);
 WIN_API HRESULT WIN_API_CALLCONV DwmIsCompositionEnabled(BOOL* pfEnabled);
+
+#define WINDOWS_LAZY_SET_LAYERED_FOR_TRANSPARENCY 1
 
 namespace
 {
@@ -76,8 +73,10 @@ WindowsWindow::WindowsWindow(const CreateWindowSettings& settings)
 
     // Setup window style
     uint32 style = WS_POPUP, exStyle = 0;
+#if !WINDOWS_LAZY_SET_LAYERED_FOR_TRANSPARENCY
     if (settings.SupportsTransparency)
         exStyle |= WS_EX_LAYERED;
+#endif
     if (!settings.ActivateWhenFirstShown)
         exStyle |= WS_EX_NOACTIVATE;
     if (settings.ShowInTaskbar)
@@ -115,10 +114,10 @@ WindowsWindow::WindowsWindow(const CreateWindowSettings& settings)
         // Create window style flags
         style |= WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
 #if WINDOWS_USE_NEW_BORDER_LESS
-        if (settings.IsRegularWindow)
+        if (settings.Type == WindowType::Regular)
             style |= WS_BORDER | WS_CAPTION | WS_DLGFRAME | WS_SYSMENU | WS_THICKFRAME | WS_GROUP;
 #elif WINDOWS_USE_NEWER_BORDER_LESS
-        if (settings.IsRegularWindow)
+        if (settings.Type == WindowType::Regular)
             style |= WS_THICKFRAME | WS_SYSMENU | WS_CAPTION;
 #endif
         exStyle |= WS_EX_WINDOWEDGE;
@@ -127,7 +126,7 @@ WindowsWindow::WindowsWindow(const CreateWindowSettings& settings)
     // Creating the window
     _handle = CreateWindowExW(
         exStyle,
-        Platform::ApplicationWindowClass,
+        Platform::ApplicationClassName,
         settings.Title.GetText(),
         style,
         x,
@@ -150,7 +149,7 @@ WindowsWindow::WindowsWindow(const CreateWindowSettings& settings)
     const HMODULE user32Dll = LoadLibraryW(L"user32.dll");
     if (user32Dll)
     {
-        typedef UINT (STDAPICALLTYPE*GetDpiForWindowProc)(HWND hwnd);
+        typedef UINT(STDAPICALLTYPE* GetDpiForWindowProc)(HWND hwnd);
         const GetDpiForWindowProc getDpiForWindowProc = (GetDpiForWindowProc)GetProcAddress(user32Dll, "GetDpiForWindow");
         if (getDpiForWindowProc)
         {
@@ -162,7 +161,7 @@ WindowsWindow::WindowsWindow(const CreateWindowSettings& settings)
 
 #if WINDOWS_USE_NEWER_BORDER_LESS
     // Enable shadow
-    if (_settings.IsRegularWindow && !_settings.HasBorder && IsCompositionEnabled())
+    if (settings.Type == WindowType::Regular && !_settings.HasBorder && IsCompositionEnabled())
     {
         const int margin[4] = { 1, 1, 1, 1 };
         ::DwmExtendFrameIntoClientArea(_handle, margin);
@@ -188,13 +187,7 @@ WindowsWindow::~WindowsWindow()
 {
     if (HasHWND())
     {
-        // Destroy window
-        if (DestroyWindow(_handle) == 0)
-        {
-            LOG(Warning, "DestroyWindow failed! Error: {0:#x}", GetLastError());
-        }
-
-        // Clear
+        DestroyWindow(_handle);
         _handle = nullptr;
         _visible = false;
     }
@@ -222,7 +215,7 @@ void WindowsWindow::Show()
         // Show
         ShowWindow(_handle, (_settings.AllowInput && _settings.ActivateWhenFirstShown) ? SW_SHOW : SW_SHOWNA);
 #if WINDOWS_USE_NEW_BORDER_LESS
-        if (!_settings.HasBorder && _settings.IsRegularWindow)
+        if (!_settings.HasBorder && settings.Type == WindowType::Regular)
         {
             SetWindowPos(_handle, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
         }
@@ -274,8 +267,13 @@ void WindowsWindow::SetBorderless(bool isBorderless, bool maximized)
 {
     ASSERT(HasHWND());
 
+    Float2 preserveSize(0, 0);
     if (IsFullscreen())
+    {
+        if (_swapChain && !maximized)
+            preserveSize = _swapChain->GetSize();
         SetIsFullscreen(false);
+    }
 
     // Fixes issue of borderless window not going full screen
     if (IsMaximized())
@@ -292,10 +290,10 @@ void WindowsWindow::SetBorderless(bool isBorderless, bool maximized)
         lStyle |= WS_POPUP;
         lStyle |= WS_CLIPCHILDREN | WS_CLIPSIBLINGS;
 #if WINDOWS_USE_NEW_BORDER_LESS
-        if (_settings.IsRegularWindow)
+        if (_settings.Type == WindowType::Regular)
             style |= WS_BORDER | WS_CAPTION | WS_DLGFRAME | WS_SYSMENU | WS_THICKFRAME | WS_GROUP;
 #elif WINDOWS_USE_NEWER_BORDER_LESS
-        if (_settings.IsRegularWindow)
+        if (_settings.Type == WindowType::Regular)
             lStyle |= WS_THICKFRAME | WS_SYSMENU;
 #endif
 
@@ -310,6 +308,16 @@ void WindowsWindow::SetBorderless(bool isBorderless, bool maximized)
         {
             ShowWindow(_handle, SW_SHOW);
         }
+
+        // Maintain resolution when going out the fullscreen
+        if (preserveSize != Float2::Zero)
+        {
+            Int4 monitorBounds;
+            GetScreenInfo(monitorBounds.X, monitorBounds.Y, monitorBounds.Z, monitorBounds.W);
+            monitorBounds.X += (monitorBounds.Z - (int32)preserveSize.X) / 2;
+            monitorBounds.Y += (monitorBounds.W - (int32)preserveSize.Y) / 2;
+            SetWindowPos(_handle, nullptr, monitorBounds.X, monitorBounds.Y, (int32)preserveSize.X, (int32)preserveSize.Y, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
     }
     else
     {
@@ -322,13 +330,22 @@ void WindowsWindow::SetBorderless(bool isBorderless, bool maximized)
         if (_settings.HasSizingFrame)
             lStyle |= WS_THICKFRAME;
         lStyle |= WS_OVERLAPPED | WS_SYSMENU | WS_BORDER | WS_CAPTION;
-
         SetWindowLong(_handle, GWL_STYLE, lStyle);
+
         const Float2 clientSize = GetClientSize();
         const Float2 desktopSize = Platform::GetDesktopSize();
-        // Move window and half size if it is larger than desktop size
-        if (clientSize.X >= desktopSize.X && clientSize.Y >= desktopSize.Y)
+        if (preserveSize != Float2::Zero)
         {
+            // Maintain resolution when going out the fullscreen
+            Int4 monitorBounds;
+            GetScreenInfo(monitorBounds.X, monitorBounds.Y, monitorBounds.Z, monitorBounds.W);
+            monitorBounds.X += (monitorBounds.Z - (int32)preserveSize.X) / 2;
+            monitorBounds.Y += (monitorBounds.W - (int32)preserveSize.Y) / 2;
+            SetWindowPos(_handle, nullptr, monitorBounds.X, monitorBounds.Y, (int32)preserveSize.X, (int32)preserveSize.Y, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        else if (clientSize.X >= desktopSize.X && clientSize.Y >= desktopSize.Y)
+        {
+            // Move window and half size if it is larger than desktop size
             const Float2 halfSize = desktopSize * 0.5f;
             const Float2 middlePos = halfSize * 0.5f;
             SetWindowPos(_handle, nullptr, (int)middlePos.X, (int)middlePos.Y, (int)halfSize.X, (int)halfSize.Y, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -359,7 +376,7 @@ void WindowsWindow::Restore()
 
 bool WindowsWindow::IsClosed() const
 {
-    return !HasHWND();
+    return !HasHWND() || EnumHasAnyFlags(Flags, ObjectFlags::WasMarkedToDelete);
 }
 
 bool WindowsWindow::IsForegroundWindow() const
@@ -371,7 +388,7 @@ void WindowsWindow::BringToFront(bool force)
 {
     ASSERT(HasHWND());
 
-    if (_settings.IsRegularWindow)
+    if (_settings.Type == WindowType::Regular)
     {
         if (IsIconic(_handle))
         {
@@ -417,6 +434,17 @@ void WindowsWindow::SetClientBounds(const Rectangle& clientArea)
     int32 y = (int32)clientArea.GetY();
     int32 width = (int32)clientArea.GetWidth();
     int32 height = (int32)clientArea.GetHeight();
+
+    // Resize during fullscreen
+    if (changeSize && _swapChain && _swapChain->IsFullscreen())
+    {
+        // Go out fullscreen, resize, and then go back in
+        _swapChain->SetFullscreen(false);
+        _clientSize = clientArea.Size;
+        OnResize(width, height);
+        _swapChain->SetFullscreen(true);
+        return;
+    }
 
     if (changeSize)
     {
@@ -597,20 +625,27 @@ void WindowsWindow::GetScreenInfo(int32& x, int32& y, int32& width, int32& heigh
 
 float WindowsWindow::GetOpacity() const
 {
-    ASSERT(HasHWND());
-
-    COLORREF color;
-    BYTE alpha;
-    DWORD flags;
-    GetLayeredWindowAttributes(_handle, &color, &alpha, &flags);
-    return (float)alpha / 255.0f;
+    return _opacity;
 }
 
 void WindowsWindow::SetOpacity(const float opacity)
 {
-    ASSERT(HasHWND());
+    if (_handle == nullptr || Math::NearEqual(_opacity, opacity) || !_settings.SupportsTransparency)
+        return;
+
+#if WINDOWS_LAZY_SET_LAYERED_FOR_TRANSPARENCY
+    LONG exStyle = GetWindowLongW(_handle, GWL_EXSTYLE);
+    if (_opacity >= 1.0f)
+        SetWindowLongW(_handle, GWL_EXSTYLE, exStyle | WS_EX_LAYERED);
+#endif
 
     SetLayeredWindowAttributes(_handle, 0, static_cast<BYTE>(Math::Saturate(opacity) * 255), LWA_ALPHA);
+    _opacity = opacity;
+
+#if WINDOWS_LAZY_SET_LAYERED_FOR_TRANSPARENCY
+    if (opacity >= 1.0f)
+        SetWindowLongW(_handle, GWL_EXSTYLE, exStyle & ~WS_EX_LAYERED);
+#endif
 }
 
 void WindowsWindow::Focus()
@@ -698,37 +733,72 @@ void WindowsWindow::SetCursor(CursorType type)
     UpdateCursor();
 }
 
-#if USE_EDITOR
-
-Windows::HRESULT WindowsWindow::QueryInterface(const Windows::IID& id, void** ppvObject)
+void WindowsWindow::SetCursorImage(void* image)
 {
-    // Check to see what interface has been requested
-    if ((const IID&)id == IID_IUnknown || (const IID&)id == IID_IDropTarget)
+    // Base
+    WindowBase::SetCursorImage(image);
+
+    if (_cursor == CursorType::Image)
+        UpdateCursor();
+}
+
+void* WindowsWindow::LoadCursorImage(const StringView& path)
+{
+    return ::LoadCursorFromFileW(path.GetText());
+}
+
+// From wingdi.h
+WIN_API HBITMAP WIN_API_CALLCONV CreateBitmap(int nWidth, int nHeight, UINT nPlanes, UINT nBitCount, CONST VOID* lpBits);
+WIN_API BOOL WIN_API_CALLCONV DeleteObject(HGDIOBJ ho);
+#pragma comment(lib, "Gdi32.lib")
+
+void* WindowsWindow::LoadCursorImage(const TextureData& image, const Int2& hotSpot)
+{
+    // Get image pixels
+    Array<Color32> pixels;
+    if (image.GetPixels(pixels))
     {
-        AddRef();
-        *ppvObject = this;
-        return S_OK;
+        LOG(Error, "Invalid cursor texture");
+        return nullptr;
     }
 
-    // No interface
-    *ppvObject = nullptr;
-    return E_NOINTERFACE;
+    // RGBA -> BGRA
+    for (int32 y = 0; y < image.Height; y++)
+    {
+        for (int32 x = 0; x < image.Width; x++)
+        {
+            auto& color = *(pixels.Get() + y * image.Width + x);
+            color = Color32(color.B, color.G, color.R, color.A);
+        }
+    }
+
+    // Initialize a dummy mask
+    Array<uint8> pixelsMask;
+    pixelsMask.AddUninitialized(pixels.Count());
+    Platform::MemorySet(pixelsMask.Get(), pixelsMask.Count(), 255);
+
+    // Create cursor from the image
+    HBITMAP colorBitmap = ::CreateBitmap(image.Width, image.Height, 1, 32, pixels.Get());
+    HBITMAP maskBitmap = ::CreateBitmap(image.Width, image.Height, 1, 8, pixelsMask.Get());
+    ICONINFO iconInfo = {};
+    iconInfo.xHotspot = hotSpot.X;
+    iconInfo.yHotspot = hotSpot.Y;
+    iconInfo.hbmColor = colorBitmap;
+    iconInfo.hbmMask = maskBitmap;
+    HCURSOR result = ::CreateIconIndirect(&iconInfo);
+    ::DeleteObject(colorBitmap);
+    ::DeleteObject(maskBitmap);
+    return result;
 }
 
-Windows::ULONG WindowsWindow::AddRef()
+void WindowsWindow::DestroyCursorImage(void* image)
 {
-    _InterlockedIncrement(&_refCount);
-    return _refCount;
+    if (!image)
+        return;
+    ::DestroyCursor((HCURSOR)image);
 }
 
-Windows::ULONG WindowsWindow::Release()
-{
-    return _InterlockedDecrement(&_refCount);
-}
-
-#endif
-
-void WindowsWindow::CheckForWindowResize()
+void WindowsWindow::CheckForWindowResize(bool force)
 {
     // Skip for minimized window (GetClientRect for minimized window returns 0)
     if (_minimized)
@@ -763,7 +833,7 @@ void WindowsWindow::CheckForWindowResize()
     _clientSize = Float2(static_cast<float>(width), static_cast<float>(height));
 
     // Check if window size has been changed
-    if (width > 0 && height > 0 && (_swapChain == nullptr || width != _swapChain->GetWidth() || height != _swapChain->GetHeight()))
+    if (width > 0 && height > 0 && (force || _swapChain == nullptr || width != _swapChain->GetWidth() || height != _swapChain->GetHeight()))
     {
         UpdateRegion();
         OnResize(width, height);
@@ -778,7 +848,7 @@ void WindowsWindow::UpdateCursor()
         if (!_lastCursorHidden)
         {
             _lastCursorHidden = true;
-            while(::ShowCursor(FALSE) >= 0)
+            while (::ShowCursor(FALSE) >= 0)
             {
                 if (_cursorHiddenSafetyCount >= 100)
                 {
@@ -795,76 +865,51 @@ void WindowsWindow::UpdateCursor()
     else if (_lastCursorHidden)
     {
         _lastCursorHidden = false;
-        while(::ShowCursor(TRUE) < 0)
+        while (::ShowCursor(TRUE) < 0)
         {
             if (_cursorHiddenSafetyCount >= 100)
             {
                 LOG(Warning, "Cursor has failed to show.");
                 break;
             }
-            _cursorHiddenSafetyCount += 1;
+            _cursorHiddenSafetyCount++;
         }
         _cursorHiddenSafetyCount = 0;
     }
+    if (_cursor == CursorType::Hidden)
+        return;
 
-    int32 index = 0;
-    switch (_cursor)
+    const LPCWSTR cursors[] =
     {
-    case CursorType::Default:
-        break;
-    case CursorType::Cross:
-        index = 1;
-        break;
-    case CursorType::Hand:
-        index = 2;
-        break;
-    case CursorType::Help:
-        index = 3;
-        break;
-    case CursorType::IBeam:
-        index = 4;
-        break;
-    case CursorType::No:
-        index = 5;
-        break;
-    case CursorType::Wait:
-        index = 11;
-        break;
-    case CursorType::SizeAll:
-        index = 6;
-        break;
-    case CursorType::SizeNESW:
-        index = 7;
-        break;
-    case CursorType::SizeNS:
-        index = 8;
-        break;
-    case CursorType::SizeNWSE:
-        index = 9;
-        break;
-    case CursorType::SizeWE:
-        index = 10;
-        break;
-    }
-
-    static const LPCWSTR cursors[] =
-    {
-        IDC_ARROW,
-        IDC_CROSS,
-        IDC_HAND,
-        IDC_HELP,
-        IDC_IBEAM,
-        IDC_NO,
-        IDC_SIZEALL,
-        IDC_SIZENESW,
-        IDC_SIZENS,
-        IDC_SIZENWSE,
-        IDC_SIZEWE,
-        IDC_WAIT,
+        IDC_ARROW, // Default
+        IDC_CROSS, // Cross
+        IDC_HAND, // Hand
+        IDC_HELP, // Help
+        IDC_IBEAM, // IBeam
+        IDC_NO, // No
+        IDC_WAIT, // Wait
+        IDC_SIZEALL, // SizeAll
+        IDC_SIZENESW, // SizeNESW
+        IDC_SIZENS, // SizeNS
+        IDC_SIZENWSE, // SizeNWSE
+        IDC_SIZEWE, // SizeWE
     };
+    static_assert(ARRAY_COUNT(cursors) + 2 == (int32)CursorType::MAX, "Invalid cursors count.");
 
-    ASSERT(index >= 0 && index < ARRAY_COUNT(cursors));
-    const HCURSOR cursor = LoadCursorW(nullptr, cursors[index]);
+    HCURSOR cursor;
+    if (_cursor == CursorType::Image)
+    {
+        static bool Once = true;
+        if (!_cursorImage && Once)
+        {
+            Once = false;
+            LOG(Error, "Missing cursor image to set.");
+        }
+        cursor = (HCURSOR)_cursorImage;
+    }
+    else
+        cursor = LoadCursorW(nullptr, cursors[(int32)_cursor]);
+
     ::SetCursor(cursor);
 }
 
@@ -872,7 +917,7 @@ void WindowsWindow::UpdateRegion()
 {
 #if WINDOWS_USE_NEW_BORDER_LESS
     // Use region to remove rounded corners of the window
-    if (!_settings.HasBorder && _settings.IsRegularWindow)
+    if (!_settings.HasBorder && _settings.Type == WindowType::Regular)
     {
         if (!_maximized && !_isResizing)
         {
@@ -916,16 +961,24 @@ LRESULT WindowsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_PAINT:
     {
         // Check if window is during resizing
-        if (_isResizing && _swapChain)
+        if ((_isResizing || _forceRedrawOnPaint) && _swapChain)
         {
-            // Redraw window backbuffer on DX11
-            switch (GPUDevice::Instance->GetRendererType())
+            _forceRedrawOnPaint = false;
+            if (GPUDevice::Instance && !GPUDevice::Instance->IsRendering() && GPUDevice::Instance->CanDraw())
             {
-            case RendererType::DirectX10:
-            case RendererType::DirectX10_1:
-            case RendererType::DirectX11:
-                _swapChain->Present(false);
-                break;
+                Engine::OnDraw();
+            }
+            else if (GPUDevice::Instance)
+            {
+                // Redraw window backbuffer on DX11
+                switch (GPUDevice::Instance->GetRendererType())
+                {
+                case RendererType::DirectX10:
+                case RendererType::DirectX10_1:
+                case RendererType::DirectX11:
+                    _swapChain->Present(false);
+                    break;
+                }
             }
         }
         break;
@@ -998,7 +1051,7 @@ LRESULT WindowsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
     case WM_NCCALCSIZE:
     {
 #if WINDOWS_USE_NEW_BORDER_LESS
-        if (wParam && !_settings.HasBorder && _settings.IsRegularWindow)
+        if (wParam && !_settings.HasBorder && _settings.Type == WindowType::Regular)
         {
             if (_maximized)
             {
@@ -1032,7 +1085,7 @@ LRESULT WindowsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
             }
         }
 #elif WINDOWS_USE_NEWER_BORDER_LESS
-        if (wParam == TRUE && !_settings.HasBorder) // && _settings.IsRegularWindow)
+        if (wParam == TRUE && !_settings.HasBorder) // && _settings.Type == WindowType::Regular)
         {
             // In maximized mode fill the whole work area of the monitor (excludes task bar)
             if (IsWindowMaximized(_handle))
@@ -1225,8 +1278,8 @@ LRESULT WindowsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
                 else if (_isResizing)
                 {
                     // If we're neither maximized nor minimized, the window size is changing by the user dragging the window edges.
-                    // In this case, we don't resize yet -- we wait until the user stops dragging, and a WM_EXITSIZEMOVE message comes.
-                    UpdateRegion();
+                    CheckForWindowResize();
+                    RedrawWindow(_handle, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
                 }
                 else if (_isSwitchingFullScreen)
                 {
@@ -1248,6 +1301,10 @@ LRESULT WindowsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
         _dpiScale = (float)_dpi / (float)DefaultDPI;
         RECT* windowRect = (RECT*)lParam;
         SetWindowPos(_handle, nullptr, windowRect->left, windowRect->top, windowRect->right - windowRect->left, windowRect->bottom - windowRect->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        CheckForWindowResize(true);
+        UpdateRegion();
+        _forceRedrawOnPaint = true;
+        RedrawWindow(_handle, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
         // TODO: Recalculate fonts
         return 0;
     }
@@ -1345,617 +1402,11 @@ LRESULT WindowsWindow::WndProc(UINT msg, WPARAM wParam, LPARAM lParam)
 
     if (_settings.AllowInput)
     {
-        if (WindowsInput::WndProc(this, msg, wParam, lParam))
+        if (WindowsInput::WndProc((Window*)this, msg, wParam, lParam))
             return true;
     }
 
     return DefWindowProc(_handle, msg, wParam, lParam);
 }
-
-#if USE_EDITOR
-
-HGLOBAL duplicateGlobalMem(HGLOBAL hMem)
-{
-    auto len = GlobalSize(hMem);
-    auto source = GlobalLock(hMem);
-    auto dest = GlobalAlloc(GMEM_FIXED, len);
-    Platform::MemoryCopy(dest, source, len);
-    GlobalUnlock(hMem);
-    return dest;
-}
-
-DWORD dropEffect2OleEnum(DragDropEffect effect)
-{
-    DWORD result;
-    switch (effect)
-    {
-    case DragDropEffect::None:
-        result = DROPEFFECT_NONE;
-        break;
-    case DragDropEffect::Copy:
-        result = DROPEFFECT_COPY;
-        break;
-    case DragDropEffect::Move:
-        result = DROPEFFECT_MOVE;
-        break;
-    case DragDropEffect::Link:
-        result = DROPEFFECT_LINK;
-        break;
-    default:
-        result = DROPEFFECT_NONE;
-        break;
-    }
-    return result;
-}
-
-DragDropEffect dropEffectFromOleEnum(DWORD effect)
-{
-    DragDropEffect result;
-    switch (effect)
-    {
-    case DROPEFFECT_NONE:
-        result = DragDropEffect::None;
-        break;
-    case DROPEFFECT_COPY:
-        result = DragDropEffect::Copy;
-        break;
-    case DROPEFFECT_MOVE:
-        result = DragDropEffect::Move;
-        break;
-    case DROPEFFECT_LINK:
-        result = DragDropEffect::Link;
-        break;
-    default:
-        result = DragDropEffect::None;
-        break;
-    }
-    return result;
-}
-
-HANDLE StringToHandle(const StringView& str)
-{
-    // Allocate and lock a global memory buffer.
-    // Make it fixed data so we don't have to use GlobalLock
-    const int32 length = str.Length();
-    char* ptr = static_cast<char*>(GlobalAlloc(GMEM_FIXED, length + 1));
-
-    // Copy the string into the buffer as ANSI text
-    StringUtils::ConvertUTF162ANSI(str.Get(), ptr, length);
-    ptr[length] = '\0';
-
-    return ptr;
-}
-
-void DeepCopyFormatEtc(FORMATETC* dest, FORMATETC* source)
-{
-    // Copy the source FORMATETC into dest
-    *dest = *source;
-
-    if (source->ptd)
-    {
-        // Allocate memory for the DVTARGETDEVICE if necessary
-        dest->ptd = static_cast<DVTARGETDEVICE*>(CoTaskMemAlloc(sizeof(DVTARGETDEVICE)));
-
-        // Copy the contents of the source DVTARGETDEVICE into dest->ptd
-        *(dest->ptd) = *(source->ptd);
-    }
-}
-
-HRESULT CreateEnumFormatEtc(UINT nNumFormats, FORMATETC* pFormatEtc, IEnumFORMATETC** ppEnumFormatEtc);
-
-/// <summary>
-/// GUI data for Windows platform
-/// </summary>
-class WindowsGuiData : public IGuiData
-{
-private:
-    Type _type;
-    Array<String> _data;
-
-public:
-    /// <summary>
-    /// Init
-    /// </summary>
-    WindowsGuiData()
-        : _type(Type::Unknown)
-        , _data(1)
-    {
-    }
-
-public:
-    /// <summary>
-    /// Init from Ole IDataObject
-    /// </summary>
-    /// <param name="pDataObj">Object</param>
-    void Init(IDataObject* pDataObj)
-    {
-        // Temporary data
-        FORMATETC fmtetc;
-        STGMEDIUM stgmed;
-
-        // Clear
-        _type = Type::Unknown;
-        _data.Clear();
-
-        // Check type
-        fmtetc = { CF_TEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-        if (pDataObj->GetData(&fmtetc, &stgmed) == S_OK)
-        {
-            // Text
-            _type = Type::Text;
-
-            // Get data
-            char* text = static_cast<char*>(GlobalLock(stgmed.hGlobal));
-            _data.Add(String(text));
-            GlobalUnlock(stgmed.hGlobal);
-            ReleaseStgMedium(&stgmed);
-        }
-        else
-        {
-            fmtetc = { CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-            if (pDataObj->GetData(&fmtetc, &stgmed) == S_OK)
-            {
-                // Unicode Text
-                _type = Type::Text;
-
-                // Get data
-                Char* text = static_cast<Char*>(GlobalLock(stgmed.hGlobal));
-                _data.Add(String(text));
-                GlobalUnlock(stgmed.hGlobal);
-                ReleaseStgMedium(&stgmed);
-            }
-            else
-            {
-                fmtetc = { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-                if (pDataObj->GetData(&fmtetc, &stgmed) == S_OK)
-                {
-                    // Files
-                    _type = Type::Files;
-
-                    // Get data
-                    Char item[MAX_PATH];
-                    HDROP hdrop = static_cast<HDROP>(GlobalLock(stgmed.hGlobal));
-                    UINT filesCount = DragQueryFileW(hdrop, 0xFFFFFFFF, nullptr, 0);
-                    for (UINT i = 0; i < filesCount; i++)
-                    {
-                        if (DragQueryFileW(hdrop, i, item, MAX_PATH) != 0)
-                        {
-                            _data.Add(String(item));
-                        }
-                    }
-                    GlobalUnlock(stgmed.hGlobal);
-                    ReleaseStgMedium(&stgmed);
-                }
-            }
-        }
-    }
-
-public:
-    // [IGuiData]
-    Type GetType() const override
-    {
-        return _type;
-    }
-    String GetAsText() const override
-    {
-        String result;
-        if (_type == Type::Text)
-        {
-            result = _data[0];
-        }
-        return result;
-    }
-    void GetAsFiles(Array<String>* files) const override
-    {
-        if (_type == Type::Files)
-        {
-            files->Add(_data);
-        }
-    }
-};
-
-/// <summary>
-/// Tool class for Windows Ole support
-/// </summary>
-class WindowsEnumFormatEtc : public IEnumFORMATETC
-{
-private:
-    ULONG _refCount;
-    ULONG _index;
-    ULONG _formatsCount;
-    FORMATETC* _formatEtc;
-
-public:
-    WindowsEnumFormatEtc(FORMATETC* pFormatEtc, int32 nNumFormats)
-        : _refCount(1)
-        , _index(0)
-        , _formatsCount(nNumFormats)
-        , _formatEtc(nullptr)
-    {
-        // Allocate memory
-        _formatEtc = new FORMATETC[nNumFormats];
-
-        // Copy the FORMATETC structures
-        for (int32 i = 0; i < nNumFormats; i++)
-        {
-            DeepCopyFormatEtc(&_formatEtc[i], &pFormatEtc[i]);
-        }
-    }
-
-    ~WindowsEnumFormatEtc()
-    {
-        if (_formatEtc)
-        {
-            for (uint32 i = 0; i < _formatsCount; i++)
-            {
-                if (_formatEtc[i].ptd)
-                {
-                    CoTaskMemFree(_formatEtc[i].ptd);
-                }
-            }
-
-            delete[] _formatEtc;
-        }
-    }
-
-public:
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, _COM_Outptr_ void __RPC_FAR *__RPC_FAR * ppvObject) override
-    {
-        // Check to see what interface has been requested
-        if (riid == IID_IEnumFORMATETC || riid == IID_IUnknown)
-        {
-            AddRef();
-            *ppvObject = this;
-            return S_OK;
-        }
-
-        // No interface
-        *ppvObject = nullptr;
-        return E_NOINTERFACE;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override
-    {
-        _InterlockedIncrement(&_refCount);
-        return _refCount;
-    }
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-        ULONG ulRefCount = _InterlockedDecrement(&_refCount);
-        if (_refCount == 0)
-        {
-            delete this;
-        }
-        return ulRefCount;
-    }
-
-    // [IEnumFormatEtc]
-    HRESULT STDMETHODCALLTYPE Next(ULONG celt, FORMATETC* pFormatEtc, ULONG* pceltFetched) override
-    {
-        ULONG copied = 0;
-
-        // validate arguments
-        if (celt == 0 || pFormatEtc == nullptr)
-            return E_INVALIDARG;
-
-        // copy FORMATETC structures into caller's buffer
-        while (_index < _formatsCount && copied < celt)
-        {
-            DeepCopyFormatEtc(&pFormatEtc[copied], &_formatEtc[_index]);
-            copied++;
-            _index++;
-        }
-
-        // store result
-        if (pceltFetched != nullptr)
-            *pceltFetched = copied;
-
-        // did we copy all that was requested?
-        return (copied == celt) ? S_OK : S_FALSE;
-    }
-    HRESULT STDMETHODCALLTYPE Skip(ULONG celt) override
-    {
-        _index += celt;
-        return (_index <= _formatsCount) ? S_OK : S_FALSE;
-    }
-    HRESULT STDMETHODCALLTYPE Reset() override
-    {
-        _index = 0;
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE Clone(IEnumFORMATETC** ppEnumFormatEtc) override
-    {
-        HRESULT result;
-
-        // Make a duplicate enumerator
-        result = CreateEnumFormatEtc(_formatsCount, _formatEtc, ppEnumFormatEtc);
-
-        if (result == S_OK)
-        {
-            // Manually set the index state
-            static_cast<WindowsEnumFormatEtc*>(*ppEnumFormatEtc)->_index = _index;
-        }
-
-        return result;
-    }
-};
-
-HRESULT CreateEnumFormatEtc(UINT nNumFormats, FORMATETC* pFormatEtc, IEnumFORMATETC** ppEnumFormatEtc)
-{
-    if (nNumFormats == 0 || pFormatEtc == nullptr || ppEnumFormatEtc == nullptr)
-        return E_INVALIDARG;
-    *ppEnumFormatEtc = new WindowsEnumFormatEtc(pFormatEtc, nNumFormats);
-    return *ppEnumFormatEtc ? S_OK : E_OUTOFMEMORY;
-}
-
-/// <summary>
-/// Drag drop source and data container for Ole
-/// </summary>
-class WindowsDragSource : public IDataObject, public IDropSource
-{
-private:
-    ULONG _refCount;
-    int32 _formatsCount;
-    FORMATETC* _formatEtc;
-    STGMEDIUM* _stgMedium;
-
-public:
-    WindowsDragSource(FORMATETC* fmtetc, STGMEDIUM* stgmed, int32 count)
-        : _refCount(1)
-        , _formatsCount(count)
-        , _formatEtc(nullptr)
-        , _stgMedium(nullptr)
-    {
-        // Allocate memory
-        _formatEtc = new FORMATETC[count];
-        _stgMedium = new STGMEDIUM[count];
-
-        // Copy descriptors
-        for (int32 i = 0; i < count; i++)
-        {
-            _formatEtc[i] = fmtetc[i];
-            _stgMedium[i] = stgmed[i];
-        }
-    }
-
-    virtual ~WindowsDragSource()
-    {
-        delete[] _formatEtc;
-        delete[] _stgMedium;
-    }
-
-public:
-    // [IUnknown]
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, _COM_Outptr_ void __RPC_FAR *__RPC_FAR * ppvObject) override
-    {
-        // Check to see what interface has been requested
-        if (riid == IID_IDataObject || riid == IID_IUnknown || riid == IID_IDropSource)
-        {
-            AddRef();
-            *ppvObject = this;
-            return S_OK;
-        }
-
-        // No interface
-        *ppvObject = nullptr;
-        return E_NOINTERFACE;
-    }
-
-    ULONG STDMETHODCALLTYPE AddRef() override
-    {
-        _InterlockedIncrement(&_refCount);
-        return _refCount;
-    }
-
-    ULONG STDMETHODCALLTYPE Release() override
-    {
-        ULONG ulRefCount = _InterlockedDecrement(&_refCount);
-        if (_refCount == 0)
-        {
-            delete this;
-        }
-        return ulRefCount;
-    }
-
-    // [IDropSource]
-    HRESULT STDMETHODCALLTYPE QueryContinueDrag(_In_ BOOL fEscapePressed, _In_ DWORD grfKeyState) override
-    {
-        // If the Escape key has been pressed since the last call, cancel the drop
-        if (fEscapePressed == TRUE || grfKeyState & MK_RBUTTON)
-            return DRAGDROP_S_CANCEL;
-
-        // If the LeftMouse button has been released, then do the drop!
-        if ((grfKeyState & MK_LBUTTON) == 0)
-            return DRAGDROP_S_DROP;
-
-        // Continue with the drag-drop
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE GiveFeedback(_In_ DWORD dwEffect) override
-    {
-        // TODO: allow to use custom mouse cursor during drop and drag operation
-        return DRAGDROP_S_USEDEFAULTCURSORS;
-    }
-
-    // [IDataObject]
-    HRESULT STDMETHODCALLTYPE GetData(_In_ FORMATETC* pformatetcIn, _Out_ STGMEDIUM* pmedium) override
-    {
-        if (pformatetcIn == nullptr || pmedium == nullptr)
-            return E_INVALIDARG;
-
-        // Try to match the specified FORMATETC with one of our supported formats
-        int32 index = lookupFormatEtc(pformatetcIn);
-        if (index == INVALID_INDEX)
-            return DV_E_FORMATETC;
-
-        // Found a match - transfer data into supplied storage medium
-        pmedium->tymed = _formatEtc[index].tymed;
-        pmedium->pUnkForRelease = nullptr;
-
-        // Copy the data into the caller's storage medium
-        switch (_formatEtc[index].tymed)
-        {
-        case TYMED_HGLOBAL:
-            pmedium->hGlobal = duplicateGlobalMem(_stgMedium[index].hGlobal);
-            break;
-
-        default:
-            return DV_E_FORMATETC;
-        }
-
-        return S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE GetDataHere(_In_ FORMATETC* pformatetc, _Inout_ STGMEDIUM* pmedium) override
-    {
-        return DATA_E_FORMATETC;
-    }
-    HRESULT STDMETHODCALLTYPE QueryGetData(__RPC__in_opt FORMATETC* pformatetc) override
-    {
-        return lookupFormatEtc(pformatetc) == INVALID_INDEX ? DV_E_FORMATETC : S_OK;
-    }
-    HRESULT STDMETHODCALLTYPE GetCanonicalFormatEtc(__RPC__in_opt FORMATETC* pformatectIn, __RPC__out FORMATETC* pformatetcOut) override
-    {
-        // Apparently we have to set this field to NULL even though we don't do anything else
-        pformatetcOut->ptd = nullptr;
-        return E_NOTIMPL;
-    }
-    HRESULT STDMETHODCALLTYPE SetData(_In_ FORMATETC* pformatetc, _In_ STGMEDIUM* pmedium, BOOL fRelease) override
-    {
-        return E_NOTIMPL;
-    }
-    HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD dwDirection, __RPC__deref_out_opt IEnumFORMATETC** ppenumFormatEtc) override
-    {
-        // Only the get direction is supported for OLE
-        if (dwDirection == DATADIR_GET)
-        {
-            // TODO: use SHCreateStdEnumFmtEtc API call
-            return CreateEnumFormatEtc(_formatsCount, _formatEtc, ppenumFormatEtc);
-        }
-
-        // The direction specified is not supported for drag+drop
-        return E_NOTIMPL;
-    }
-    HRESULT STDMETHODCALLTYPE DAdvise(__RPC__in FORMATETC* pformatetc, DWORD advf, __RPC__in_opt IAdviseSink* pAdvSink, __RPC__out DWORD* pdwConnection) override
-    {
-        return OLE_E_ADVISENOTSUPPORTED;
-    }
-    HRESULT STDMETHODCALLTYPE DUnadvise(DWORD dwConnection) override
-    {
-        return OLE_E_ADVISENOTSUPPORTED;
-    }
-    HRESULT STDMETHODCALLTYPE EnumDAdvise(__RPC__deref_out_opt IEnumSTATDATA** ppenumAdvise) override
-    {
-        return OLE_E_ADVISENOTSUPPORTED;
-    }
-
-private:
-    int32 lookupFormatEtc(FORMATETC* pFormatEtc) const
-    {
-        // Check each of our formats in turn to see if one matches
-        for (int32 i = 0; i < _formatsCount; i++)
-        {
-            if ((_formatEtc[i].tymed & pFormatEtc->tymed) &&
-                _formatEtc[i].cfFormat == pFormatEtc->cfFormat &&
-                _formatEtc[i].dwAspect == pFormatEtc->dwAspect)
-            {
-                // Return index of stored format
-                return i;
-            }
-        }
-
-        // Format not found
-        return INVALID_INDEX;
-    }
-};
-
-WindowsGuiData GuiDragDropData;
-
-DragDropEffect WindowsWindow::DoDragDrop(const StringView& data)
-{
-    // Create background worker that will keep updating GUI (perform rendering)
-    const auto task = New<DoDragDropJob>();
-    Task::StartNew(task);
-    while (task->GetState() == TaskState::Queued)
-        Platform::Sleep(1);
-
-    // Create descriptors
-    FORMATETC fmtetc = { CF_TEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-    STGMEDIUM stgmed = { TYMED_HGLOBAL, { nullptr }, nullptr };
-
-    // Create a HGLOBAL inside the storage medium
-    stgmed.hGlobal = StringToHandle(data);
-
-    // Create drop source
-    auto dropSource = new WindowsDragSource(&fmtetc, &stgmed, 1);
-
-    // Do the drag drop operation
-    DWORD dwEffect;
-    HRESULT result = ::DoDragDrop(dropSource, dropSource, DROPEFFECT_COPY | DROPEFFECT_MOVE | DROPEFFECT_LINK | DROPEFFECT_SCROLL, &dwEffect);
-
-    // Wait for job end
-    Platform::AtomicStore(&task->ExitFlag, 1);
-    task->Wait();
-
-    // Release allocated data
-    dropSource->Release();
-    ReleaseStgMedium(&stgmed);
-
-    // Fix hanging mouse state (Windows doesn't send WM_LBUTTONUP when we end the drag and drop)
-    if (Input::GetMouseButton(MouseButton::Left))
-    {
-        ::POINT point;
-        ::GetCursorPos(&point);
-        Input::Mouse->OnMouseUp(Float2((float)point.x, (float)point.y), MouseButton::Left, this);
-    }
-
-    return SUCCEEDED(result) ? dropEffectFromOleEnum(dwEffect) : DragDropEffect::None;
-}
-
-HRESULT WindowsWindow::DragEnter(Windows::IDataObject* pDataObj, Windows::DWORD grfKeyState, Windows::POINTL pt, Windows::DWORD* pdwEffect)
-{
-    POINT p = { pt.x, pt.y };
-    ::ScreenToClient(_handle, &p);
-    GuiDragDropData.Init((IDataObject*)pDataObj);
-    DragDropEffect effect = DragDropEffect::None;
-    OnDragEnter(&GuiDragDropData, Float2(static_cast<float>(p.x), static_cast<float>(p.y)), effect);
-    Focus();
-    *pdwEffect = dropEffect2OleEnum(effect);
-    return S_OK;
-}
-
-HRESULT WindowsWindow::DragOver(Windows::DWORD grfKeyState, Windows::POINTL pt, Windows::DWORD* pdwEffect)
-{
-    POINT p = { pt.x, pt.y };
-    ::ScreenToClient(_handle, &p);
-    DragDropEffect effect = DragDropEffect::None;
-    OnDragOver(&GuiDragDropData, Float2(static_cast<float>(p.x), static_cast<float>(p.y)), effect);
-    *pdwEffect = dropEffect2OleEnum(effect);
-    return S_OK;
-}
-
-HRESULT WindowsWindow::DragLeave()
-{
-    OnDragLeave();
-    return S_OK;
-}
-
-HRESULT WindowsWindow::Drop(Windows::IDataObject* pDataObj, Windows::DWORD grfKeyState, Windows::POINTL pt, Windows::DWORD* pdwEffect)
-{
-    POINT p = { pt.x, pt.y };
-    ::ScreenToClient(_handle, &p);
-    GuiDragDropData.Init((IDataObject*)pDataObj);
-    DragDropEffect effect = DragDropEffect::None;
-    OnDragDrop(&GuiDragDropData, Float2(static_cast<float>(p.x), static_cast<float>(p.y)), effect);
-    *pdwEffect = dropEffect2OleEnum(effect);
-    return S_OK;
-}
-
-#else
-
-DragDropEffect WindowsWindow::DoDragDrop(const StringView& data)
-{
-	return DragDropEffect::None;
-}
-
-#endif
 
 #endif

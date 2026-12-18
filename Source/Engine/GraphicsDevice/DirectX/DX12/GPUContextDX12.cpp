@@ -3,16 +3,9 @@
 #if GRAPHICS_API_DIRECTX12
 
 #include "Engine/Graphics/Config.h"
+#include "Engine/Platform/Platform.h"
+#include "../IncludeDirectXHeaders.h"
 #if USE_PIX && GPU_ALLOW_PROFILE_EVENTS
-// Include these header files before pix3
-#define WIN32_LEAN_AND_MEAN
-#define NOMINMAX
-#define NOGDI
-#define NODRAWTEXT
-//#define NOCTLMGR
-#define NOFLATSBAPIS
-#include <Windows.h>
-#include <d3d12.h>
 #include <ThirdParty/WinPixEventRuntime/pix3.h>
 #endif
 #include "GPUContextDX12.h"
@@ -29,6 +22,7 @@
 #include "GPUVertexLayoutDX12.h"
 #include "CommandQueueDX12.h"
 #include "DescriptorHeapDX12.h"
+#include "RootSignatureDX12.h"
 #include "Engine/Graphics/RenderTask.h"
 #include "Engine/GraphicsDevice/DirectX/RenderToolsDX.h"
 #include "Engine/Debug/Exceptions/NotImplementedException.h"
@@ -38,7 +32,6 @@
 #include "Engine/Graphics/GPUResourceAccess.h"
 #include "Engine/Graphics/PixelFormatExtensions.h"
 #include "Engine/Graphics/Shaders/GPUShader.h"
-#include "Engine/Threading/Threading.h"
 
 #define DX12_ENABLE_RESOURCE_BARRIERS_BATCHING 1
 #define DX12_ENABLE_RESOURCE_BARRIERS_DEBUGGING (0 && LOG_ENABLE)
@@ -94,6 +87,44 @@ FORCE_INLINE D3D12_RESOURCE_STATES GetResourceState(GPUResourceAccess access)
     return D3D12_RESOURCE_STATE_COMMON;
 }
 
+#if DX12_ENABLE_RESOURCE_BARRIERS_DEBUGGING
+
+String ResourceStateToString(D3D12_RESOURCE_STATES state)
+{
+    if (state == D3D12_RESOURCE_STATE_COMMON)
+        return TEXT("Common");
+    String result;
+    while (state)
+    {
+        if (result.HasChars())
+            result += TEXT('|');
+#define CHECK_STATE(type, name) if ((type & state) == type) { state &= ~type; result += TEXT(name); continue; }
+        CHECK_STATE(D3D12_RESOURCE_STATE_GENERIC_READ, "GenericRead");
+        CHECK_STATE(D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER, "VertexConstantBuffer");
+        CHECK_STATE(D3D12_RESOURCE_STATE_INDEX_BUFFER, "IndexBuffer");
+        CHECK_STATE(D3D12_RESOURCE_STATE_RENDER_TARGET, "RenderTarget");
+        CHECK_STATE(D3D12_RESOURCE_STATE_UNORDERED_ACCESS, "UAV");
+        CHECK_STATE(D3D12_RESOURCE_STATE_DEPTH_WRITE, "DepthWrite");
+        CHECK_STATE(D3D12_RESOURCE_STATE_DEPTH_READ, "DepthRead");
+        CHECK_STATE(D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, "SRV-PS");
+        CHECK_STATE(D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, "SRV-VS");
+        CHECK_STATE(D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, "IndirectArg");
+        CHECK_STATE(D3D12_RESOURCE_STATE_COPY_DEST, "CopyDst");
+        CHECK_STATE(D3D12_RESOURCE_STATE_COPY_SOURCE, "CopySrc");
+        CHECK_STATE(D3D12_RESOURCE_STATE_RESOLVE_DEST, "ResolveDst");
+        CHECK_STATE(D3D12_RESOURCE_STATE_RESOLVE_SOURCE, "ResolveSrc");
+        CHECK_STATE(D3D12_RESOURCE_STATE_SHADING_RATE_SOURCE, "ShadingRate");
+        CHECK_STATE(D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE, "RtxAcceleration");
+        CHECK_STATE(D3D12_RESOURCE_STATE_PRESENT, "Present");
+#undef CHECK_STATE
+        result += TEXT("Unknown");
+        break;
+    }
+    return result;
+}
+
+#endif
+
 // Ensure to match the indirect commands arguments layout
 static_assert(sizeof(GPUDispatchIndirectArgs) == sizeof(D3D12_DISPATCH_ARGUMENTS), "Wrong size of GPUDrawIndirectArgs.");
 static_assert(OFFSET_OF(GPUDispatchIndirectArgs, ThreadGroupCountX) == OFFSET_OF(D3D12_DISPATCH_ARGUMENTS, ThreadGroupCountX), "Wrong offset for GPUDrawIndirectArgs::ThreadGroupCountX");
@@ -120,7 +151,6 @@ GPUContextDX12::GPUContextDX12(GPUDeviceDX12* device, D3D12_COMMAND_LIST_TYPE ty
     , _currentAllocator(nullptr)
     , _currentState(nullptr)
     , _currentCompute(nullptr)
-    , _swapChainsUsed(0)
     , _vbCount(0)
     , _rtCount(0)
     , _rbBufferSize(0)
@@ -139,6 +169,9 @@ GPUContextDX12::GPUContextDX12(GPUDeviceDX12* device, D3D12_COMMAND_LIST_TYPE ty
     FrameFenceValues[1] = 0;
     _currentAllocator = _device->GetCommandQueue()->RequestAllocator();
     VALIDATE_DIRECTX_CALL(device->GetDevice()->CreateCommandList(0, type, _currentAllocator, nullptr, IID_PPV_ARGS(&_commandList)));
+#ifdef __ID3D12GraphicsCommandList1_FWD_DEFINED__
+    _commandList->QueryInterface(IID_PPV_ARGS(&_commandList1));
+#endif
 #if GPU_ENABLE_RESOURCE_NAMING
     _commandList->SetName(TEXT("GPUContextDX12::CommandList"));
 #endif
@@ -151,6 +184,9 @@ GPUContextDX12::~GPUContextDX12()
 {
 #if GPU_ENABLE_TRACY
     tracy::DestroyD3D12Context(_tracyContext);
+#endif
+#ifdef __ID3D12GraphicsCommandList1_FWD_DEFINED__
+    SAFE_RELEASE(_commandList1);
 #endif
     DX_SAFE_RELEASE_CHECK(_commandList, 0);
 }
@@ -167,7 +203,7 @@ void GPUContextDX12::AddTransitionBarrier(ResourceOwnerDX12* resource, const D3D
         resourceName = gpuResource->GetName();
     else
         resourceName = StringUtils::ToString((uint32)(uint64)resource->GetResource());
-    const auto info = String::Format(TEXT("[DX12 Resource Barrier]: 0x{0:x} -> 0x{1:x}: {2} (subresource: {3})"), before, after, resourceName, subresourceIndex);
+    const auto info = String::Format(TEXT("[DX12 Resource Barrier]: {0} -> {1}: {2} (subresource: {3})"), ResourceStateToString(before), ResourceStateToString(after), resourceName, subresourceIndex);
     Log::Logger::Write(LogType::Info, info);
 #endif
 
@@ -272,6 +308,7 @@ void GPUContextDX12::Reset()
         _currentAllocator = _device->GetCommandQueue()->RequestAllocator();
         _commandList->Reset(_currentAllocator, nullptr);
     }
+    IsOpen = true;
 
     // Setup initial state
     _currentState = nullptr;
@@ -298,7 +335,7 @@ void GPUContextDX12::Reset()
     _ibHandle = nullptr;
     Platform::MemoryClear(&_cbHandles, sizeof(_cbHandles));
     Platform::MemoryClear(&_samplers, sizeof(_samplers));
-    _swapChainsUsed = 0;
+    _swapChains.Clear();
     
     // Bind dummy vertex buffer (used by missing bindings)
     D3D12_VERTEX_BUFFER_VIEW dummyVBView;
@@ -307,11 +344,17 @@ void GPUContextDX12::Reset()
         _device->DummyVB = _device->CreateBuffer(TEXT("DummyVertexBuffer"));
         auto* layout = GPUVertexLayout::Get({ { VertexElement::Types::Attribute3, 0, 0, 0, PixelFormat::R32G32B32A32_Float } });
         _device->DummyVB->Init(GPUBufferDescription::Vertex(layout, sizeof(Color), 1, &Color::Transparent));
+        SetResourceState(_device->DummyVB, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER, 0);
     }
     ((GPUBufferDX12*)_device->DummyVB)->GetVBView(dummyVBView);
     _commandList->IASetVertexBuffers(GPU_MAX_VB_BINDED, 1, &dummyVBView);
 
     ForceRebindDescriptors();
+
+    // Discard resources not created during rendering
+    for (auto* resource : _device->PendingResourceDiscards)
+        _commandList->DiscardResource(resource, nullptr);
+    _device->PendingResourceDiscards.Clear();
 }
 
 uint64 GPUContextDX12::Execute(bool waitForCompletion)
@@ -324,6 +367,7 @@ uint64 GPUContextDX12::Execute(bool waitForCompletion)
     _currentState = nullptr;
 
     // Execute commands
+    IsOpen = false;
     const uint64 fenceValue = queue->ExecuteCommandList(_commandList);
 
     // Cleanup used allocator
@@ -337,14 +381,15 @@ uint64 GPUContextDX12::Execute(bool waitForCompletion)
     return fenceValue;
 }
 
-void GPUContextDX12::OnSwapChainFlush()
+void GPUContextDX12::OnSwapChainFlush(ResourceOwnerDX12* backBuffer)
 {
-    _swapChainsUsed++;
+    _swapChains.Add(backBuffer);
 
     // Flush per-window (excluding the main window)
-    if (_swapChainsUsed > 1)
+    if (_swapChains.Count() > 1)
     {
         // Flush GPU commands
+        flushSwapChains();
         Flush();
     }
 }
@@ -356,6 +401,17 @@ void GPUContextDX12::GetActiveHeapDescriptor(const D3D12_CPU_DESCRIPTOR_HANDLE& 
 
     // Copy descriptor
     _device->GetDevice()->CopyDescriptorsSimple(1, descriptor.CPU, cpuHandle, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+}
+
+void GPUContextDX12::flushSwapChains()
+{
+    // Transition swapchains to the present state
+    for (ResourceOwnerDX12* backBuffer : _swapChains)
+    {
+        SetResourceState(backBuffer, D3D12_RESOURCE_STATE_PRESENT);
+    }
+    _swapChains.Clear();
+    flushRBs();
 }
 
 void GPUContextDX12::flushSRVs()
@@ -628,7 +684,9 @@ void GPUContextDX12::flushPS()
             LOG(Error, "Missing Vertex Layout (not assigned to GPUBuffer). Vertex Shader won't read valid data resulting incorrect visuals.");
         }
 #endif
-        _commandList->SetPipelineState(_currentState->GetState(_rtDepth, _rtCount, _rtHandles, _vertexLayout));
+        ID3D12PipelineState* pso = _currentState->GetState(_rtDepth, _rtCount, _rtHandles, _vertexLayout);
+        ASSERT(pso);
+        _commandList->SetPipelineState(pso);
         if (_primitiveTopology != _currentState->PrimitiveTopology)
         {
             _primitiveTopology = _currentState->PrimitiveTopology;
@@ -747,6 +805,8 @@ void GPUContextDX12::FrameBegin()
 
 void GPUContextDX12::FrameEnd()
 {
+    flushSwapChains();
+
     // Base
     GPUContext::FrameEnd();
 
@@ -935,7 +995,7 @@ void GPUContextDX12::SetRenderTarget(GPUTextureView* depthBuffer, GPUTextureView
 
 void GPUContextDX12::SetRenderTarget(GPUTextureView* depthBuffer, const Span<GPUTextureView*>& rts)
 {
-    ASSERT(Math::IsInRange(rts.Length(), 1, GPU_MAX_RT_BINDED));
+    ASSERT(Math::IsInRange(rts.Length(), 0, GPU_MAX_RT_BINDED));
 
     const auto depthBufferDX12 = static_cast<GPUTextureViewDX12*>(depthBuffer);
 
@@ -992,7 +1052,6 @@ void GPUContextDX12::ResetUA()
             _srMaskDirtyGraphics |= 1 << slot;
             _srMaskDirtyCompute |= 1 << slot;
             _uaHandles[slot] = nullptr;
-            break;
         }
     }
 }
@@ -1124,6 +1183,7 @@ void GPUContextDX12::UpdateCB(GPUConstantBuffer* cb, const void* data)
 
     // Allocate bytes for the buffer
     auto allocation = _device->UploadBuffer.Allocate(size, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT);
+    RENDER_STAT_DATA_UPLOAD(size);
 
     // Copy data
     Platform::MemoryCopy(allocation.CPUAddress, data, allocation.Size);
@@ -1242,7 +1302,7 @@ void GPUContextDX12::DrawIndexedInstanced(uint32 indicesCount, uint32 instanceCo
 {
     OnDrawCall();
     _commandList->DrawIndexedInstanced(indicesCount, instanceCount, startIndex, startVertex, startInstance);
-    RENDER_STAT_DRAW_CALL(0, indicesCount / 3 * instanceCount);
+    RENDER_STAT_DRAW_CALL(indicesCount * instanceCount, indicesCount / 3 * instanceCount);
 }
 
 void GPUContextDX12::DrawInstancedIndirect(GPUBuffer* bufferForArgs, uint32 offsetForArgs)
@@ -1271,6 +1331,31 @@ void GPUContextDX12::DrawIndexedInstancedIndirect(GPUBuffer* bufferForArgs, uint
     RENDER_STAT_DRAW_CALL(0, 0);
 }
 
+uint64 GPUContextDX12::BeginQuery(GPUQueryType type)
+{
+    auto query = _device->AllocQuery(type);
+    if (query.Raw)
+    {
+        auto heap = _device->QueryHeaps[query.Heap];
+        if (type == GPUQueryType::Timer) // Timer queries call End twice on different queries to calculate duration between GPU time clocks
+            _commandList->EndQuery(heap->QueryHeap, heap->QueryType, query.SecondaryElement);
+        else
+            _commandList->BeginQuery(heap->QueryHeap, heap->QueryType, query.Element);
+    }
+    return query.Raw;
+}
+
+void GPUContextDX12::EndQuery(uint64 queryID)
+{
+    if (queryID)
+    {
+        GPUQueryDX12 query;
+        query.Raw = queryID;
+        auto heap = _device->QueryHeaps[query.Heap];
+        _commandList->EndQuery(heap->QueryHeap, heap->QueryType, query.Element);
+    }
+}
+
 void GPUContextDX12::SetViewport(const Viewport& viewport)
 {
     _commandList->RSSetViewports(1, (D3D12_VIEWPORT*)&viewport);
@@ -1284,6 +1369,14 @@ void GPUContextDX12::SetScissor(const Rectangle& scissorRect)
     rect.top = (LONG)scissorRect.GetTop();
     rect.bottom = (LONG)scissorRect.GetBottom();
     _commandList->RSSetScissorRects(1, &rect);
+}
+
+void GPUContextDX12::SetDepthBounds(float minDepth, float maxDepth)
+{
+#ifdef __ID3D12GraphicsCommandList1_FWD_DEFINED__
+    if (_commandList1)
+        _commandList1->OMSetDepthBounds(minDepth, maxDepth);
+#endif
 }
 
 GPUPipelineState* GPUContextDX12::GetState() const
@@ -1300,7 +1393,7 @@ void GPUContextDX12::SetState(GPUPipelineState* state)
     }
 }
 
-void GPUContextDX12::ClearState()
+void GPUContextDX12::ResetState()
 {
     if (!_commandList)
         return;
@@ -1340,7 +1433,7 @@ void GPUContextDX12::Flush()
 void GPUContextDX12::UpdateBuffer(GPUBuffer* buffer, const void* data, uint32 size, uint32 offset)
 {
     ASSERT(data);
-    ASSERT(buffer && buffer->GetSize() >= size);
+    ASSERT(buffer && buffer->GetSize() >= size + offset);
 
     auto bufferDX12 = (GPUBufferDX12*)buffer;
 
@@ -1348,6 +1441,7 @@ void GPUContextDX12::UpdateBuffer(GPUBuffer* buffer, const void* data, uint32 si
     flushRBs();
 
     _device->UploadBuffer.UploadBuffer(GetCommandList(), bufferDX12->GetResource(), offset, data, size);
+    RENDER_STAT_DATA_UPLOAD(size);
 }
 
 void GPUContextDX12::CopyBuffer(GPUBuffer* dstBuffer, GPUBuffer* srcBuffer, uint32 size, uint32 dstOffset, uint32 srcOffset)
@@ -1374,6 +1468,7 @@ void GPUContextDX12::UpdateTexture(GPUTexture* texture, int32 arrayIndex, int32 
     flushRBs();
 
     _device->UploadBuffer.UploadTexture(GetCommandList(), textureDX12->GetResource(), data, rowPitch, slicePitch, mipIndex, arrayIndex);
+    RENDER_STAT_DATA_UPLOAD(slicePitch);
 }
 
 void GPUContextDX12::CopyTexture(GPUTexture* dstResource, uint32 dstSubresource, uint32 dstX, uint32 dstY, uint32 dstZ, GPUTexture* srcResource, uint32 srcSubresource)
@@ -1429,6 +1524,7 @@ void GPUContextDX12::ResetCounter(GPUBuffer* buffer)
 
     uint32 value = 0;
     _device->UploadBuffer.UploadBuffer(GetCommandList(), counter->GetResource(), 0, &value, 4);
+    RENDER_STAT_DATA_UPLOAD(4);
 
     SetResourceState(counter, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 }

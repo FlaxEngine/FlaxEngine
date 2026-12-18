@@ -66,7 +66,7 @@ namespace FlaxEngine
 #if FLAX_EDITOR
     [System.ComponentModel.TypeConverter(typeof(TypeConverters.Double3Converter))]
 #endif
-    partial struct Double3 : IEquatable<Double3>, IFormattable
+    partial struct Double3 : IEquatable<Double3>, IFormattable, Json.ICustomValueEquals
     {
         private static readonly string _formatString = "X:{0:F2} Y:{1:F2} Z:{2:F2}";
 
@@ -1201,7 +1201,7 @@ namespace FlaxEngine
         /// Returns the absolute value of a vector.
         /// </summary>
         /// <param name="v">The value.</param>
-        /// <returns> A vector which components are less or equal to 0.</returns>
+        /// <returns> A vector which components are absolute values of that vector.</returns>
         public static Double3 Abs(Double3 v)
         {
             return new Double3(Math.Abs(v.X), Math.Abs(v.Y), Math.Abs(v.Z));
@@ -1870,6 +1870,13 @@ namespace FlaxEngine
                 hashCode = (hashCode * 397) ^ Z.GetHashCode();
                 return hashCode;
             }
+        }
+
+        /// <inheritdoc />
+        public bool ValueEquals(object other)
+        {
+            var o = (Double3)other;
+            return Equals(ref o);
         }
 
         /// <summary>

@@ -39,6 +39,8 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Animation/Scene Animation")]
     public class SceneAnimationProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Scene Animation";
 
@@ -51,7 +53,12 @@ namespace FlaxEditor.Content
         /// <inheritdoc />
         public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
         {
-            return new SceneAnimationItem(path, ref id, typeName, AssetType);
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.Misc_MovieReel };
+            return new SceneAnimationItem(path, ref id, typeName, AssetType)
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
         }
 
         /// <inheritdoc />

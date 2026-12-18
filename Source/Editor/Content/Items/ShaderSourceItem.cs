@@ -10,6 +10,9 @@ namespace FlaxEditor.Content
     /// <seealso cref="FlaxEditor.Content.ContentItem" />
     public class ShaderSourceItem : ContentItem
     {
+        private static FlaxEngine.GUI.IBrush _brushShader;
+        private static FlaxEngine.GUI.IBrush _brushHlsl;
+
         /// <summary>
         /// Initializes a new instance of the <see cref="ShaderSourceItem"/> class.
         /// </summary>
@@ -17,7 +20,21 @@ namespace FlaxEditor.Content
         public ShaderSourceItem(string path)
         : base(path)
         {
+            if (_brushShader == null)
+            {
+                _brushShader = new Thumbnails.DocumentIconBrush
+                {
+                    Icon = Editor.Instance.Icons.Lighting_ReflectionProbe,
+                    IconTint = Color.FromRGB(Utilities.Constants.ColorPurpleFX),
+                };
+                _brushHlsl = new Thumbnails.DocumentIconBrush
+                {
+                    Icon = Editor.Instance.Icons.Lighting_ReflectionProbe,
+                    IconTint = Color.FromRGB(Utilities.Constants.ColorPhysics),
+                };
+            }
             ShowFileExtension = true;
+            ThumbnailBrush = path.EndsWith(".shader", System.StringComparison.OrdinalIgnoreCase) ? _brushShader : _brushHlsl;
         }
 
         /// <inheritdoc />
@@ -28,8 +45,5 @@ namespace FlaxEditor.Content
 
         /// <inheritdoc />
         public override string TypeDescription => "Shader Source Code";
-
-        /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document128;
     }
 }

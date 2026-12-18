@@ -132,6 +132,8 @@ namespace Flax.Build.Projects.VisualStudio
             // Configurations
             foreach (var configuration in project.Configurations)
             {
+                if (configuration.Equals(defaultConfiguration))
+                    continue;
                 WriteConfiguration(project, csProjectFileContent, projectDirectory, configuration);
             }
 
@@ -309,6 +311,7 @@ namespace Flax.Build.Projects.VisualStudio
             }
             csProjectFileContent.AppendLine(string.Format("    <DocumentationFile>{0}\\{1}.CSharp.xml</DocumentationFile>", outputPath, project.BaseName));
             csProjectFileContent.AppendLine("    <UseVSHostingProcess>true</UseVSHostingProcess>");
+            csProjectFileContent.AppendLine(string.Format("    <FlaxConfiguration>{0}</FlaxConfiguration>", configuration.ConfigurationName));
 
             csProjectFileContent.AppendLine("  </PropertyGroup>");
 
@@ -327,9 +330,7 @@ namespace Flax.Build.Projects.VisualStudio
             foreach (var analyzer in configuration.TargetBuildOptions.ScriptingAPI.Analyzers)
             {
                 csProjectFileContent.AppendLine(string.Format("  <ItemGroup Condition=\" '$(Configuration)|$(Platform)' == '{0}' \">", configuration.Name));
-                csProjectFileContent.AppendLine(string.Format("    <Analyzer Include=\"{0}\">", Path.GetFileNameWithoutExtension(analyzer)));
-                csProjectFileContent.AppendLine(string.Format("      <HintPath>{0}</HintPath>", Utilities.MakePathRelativeTo(analyzer, projectDirectory).Replace('/', '\\')));
-                csProjectFileContent.AppendLine("    </Analyzer>");
+                csProjectFileContent.AppendLine(string.Format("    <Analyzer Include=\"{0}\" />", Utilities.MakePathRelativeTo(analyzer, projectDirectory).Replace('/', '\\')));
                 csProjectFileContent.AppendLine("  </ItemGroup>");
             }
 

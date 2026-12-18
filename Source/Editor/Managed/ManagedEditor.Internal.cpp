@@ -333,7 +333,7 @@ DEFINE_INTERNAL_CALL(void) EditorInternal_GetCollisionWires(CollisionData* colli
 DEFINE_INTERNAL_CALL(void) EditorInternal_GetEditorBoxWithChildren(Actor* obj, BoundingBox* result)
 {
     INTERNAL_CALL_CHECK(obj);
-    *result = obj->GetEditorBoxChildren();
+    *result = obj->GetEditorBoundingBoxWithChildren();
 }
 
 DEFINE_INTERNAL_CALL(void) EditorInternal_SetOptions(ManagedEditor::InternalOptions* options)
@@ -402,10 +402,11 @@ DEFINE_INTERNAL_CALL(void) EditorInternal_RunVisualScriptBreakpointLoopTick(floa
                 break;
             }
         }
+        WindowsManager::WindowsLocker.Unlock();
         for (const auto& e : inputEvents)
         {
             auto window = e.Target ? e.Target : defaultWindow;
-            if (!window)
+            if (!window || window->IsClosed())
                 continue;
             switch (e.Type)
             {
@@ -435,12 +436,14 @@ DEFINE_INTERNAL_CALL(void) EditorInternal_RunVisualScriptBreakpointLoopTick(floa
             case InputDevice::EventType::MouseMove:
                 window->OnMouseMove(window->ScreenToClient(e.MouseData.Position));
                 break;
+            case InputDevice::EventType::MouseMoveRelative:
+                window->OnMouseMoveRelative(e.MouseMovementData.PositionRelative);
+                break;
             case InputDevice::EventType::MouseLeave:
                 window->OnMouseLeave();
                 break;
             }
         }
-        WindowsManager::WindowsLocker.Unlock();
     }
     WindowsManager::WindowsLocker.Lock();
     Array<Window*, InlinedAllocation<32>> windows;
@@ -523,7 +526,7 @@ DEFINE_INTERNAL_CALL(void) EditorInternal_SetAnimationTime(AnimatedModel* animat
         animatedModel->GraphInstance.State[0].Animation.TimePosition = time;
 }
 
-DEFINE_INTERNAL_CALL(MTypeObject*) CustomEditorsUtilInternal_GetCustomEditor(MTypeObject* targetType)
+DEFINE_INTERNAL_CALL(MType*) CustomEditorsUtilInternal_GetCustomEditor(MType* targetType)
 {
     return CustomEditorsUtil::GetCustomEditor(targetType);
 }
@@ -556,6 +559,19 @@ bool ManagedEditor::TryRestoreImportOptions(TextureTool::Options& options, Strin
 {
     FileSystem::NormalizePath(assetPath);
     return ImportTexture::TryGetImportOptions(assetPath, options);
+}
+
+bool ManagedEditor::CreateTexture(String outputPath, const TextureData& textureData)
+{
+    FileSystem::NormalizePath(outputPath);
+    return AssetsImportingManager::Create(AssetsImportingManager::CreateTextureAsTextureDataTag, outputPath, (void*)&textureData);
+}
+
+bool ManagedEditor::CreateTexture(String outputPath, const TextureData& textureData, TextureTool::Options& options)
+{
+    FileSystem::NormalizePath(outputPath);
+    struct Tag { const TextureData* TextureData; TextureTool::Options* Options; } tag = { &textureData, &options };
+    return AssetsImportingManager::Create(AssetsImportingManager::CreateTextureAsTextureDataWithOptionsTag, outputPath, &tag);
 }
 
 bool ManagedEditor::Import(const String& inputPath, const String& outputPath, const ModelTool::Options& options)

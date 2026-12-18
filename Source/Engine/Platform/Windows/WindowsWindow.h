@@ -2,7 +2,7 @@
 
 #pragma once
 
-#if PLATFORM_WINDOWS
+#if PLATFORM_WINDOWS && !PLATFORM_SDL
 
 #include "Engine/Platform/Base/WindowBase.h"
 #include "Engine/Platform/Platform.h"
@@ -19,25 +19,25 @@ class FLAXENGINE_API WindowsWindow : public WindowBase
     friend WindowsPlatform;
 
 private:
-
     Windows::HWND _handle;
 #if USE_EDITOR
     Windows::ULONG _refCount;
 #endif
     bool _isResizing = false;
+    bool _forceRedrawOnPaint = false;
     bool _isSwitchingFullScreen = false;
     bool _trackingMouse = false;
     bool _clipCursorSet = false;
     bool _lastCursorHidden = false;
-    int _cursorHiddenSafetyCount = 0;
     bool _isDuringMaximize = false;
+    int32 _cursorHiddenSafetyCount = 0;
+    float _opacity = 1.0f;
     Windows::HANDLE _monitor = nullptr;
     Windows::LONG _clipCursorRect[4];
     int32 _regionWidth = 0, _regionHeight = 0;
     Float2 _minimizedScreenPosition = Float2::Zero;
 
 public:
-
     /// <summary>
     /// Initializes a new instance of the <see cref="WindowsWindow"/> class.
     /// </summary>
@@ -50,7 +50,6 @@ public:
     ~WindowsWindow();
 
 public:
-
     /// <summary>
     /// Gets the window handle.
     /// </summary>
@@ -79,7 +78,6 @@ public:
     void GetScreenInfo(int32& x, int32& y, int32& width, int32& height) const;
 
 public:
-
     /// <summary>
     /// The Windows messages procedure.
     /// </summary>
@@ -90,13 +88,11 @@ public:
     Windows::LRESULT WndProc(Windows::UINT msg, Windows::WPARAM wParam, Windows::LPARAM lParam);
 
 private:
-
-    void CheckForWindowResize();
+    void CheckForWindowResize(bool force = false);
     void UpdateCursor();
     void UpdateRegion();
 
 public:
-
     // [WindowBase]
     void* GetNativePtr() const override;
     void Show() override;
@@ -123,25 +119,28 @@ public:
     void Focus() override;
     void SetTitle(const StringView& title) override;
     DragDropEffect DoDragDrop(const StringView& data) override;
+    using WindowBase::DoDragDrop;
     void StartTrackingMouse(bool useMouseScreenOffset) override;
     void EndTrackingMouse() override;
     void StartClippingCursor(const Rectangle& bounds) override;
     void EndClippingCursor() override;
     void SetCursor(CursorType type) override;
+    void SetCursorImage(void* image) override;
+    static void* LoadCursorImage(const StringView& path);
+    static void* LoadCursorImage(const TextureData& image, const Int2& hotSpot = Int2::Zero);
+    static void DestroyCursorImage(void* image);
 
 #if USE_EDITOR
-
     // [IUnknown]
     Windows::HRESULT __stdcall QueryInterface(const Windows::IID& id, void** ppvObject) override;
     Windows::ULONG __stdcall AddRef() override;
     Windows::ULONG __stdcall Release() override;
 
-    // [IDropTarget]
+    // [Windows::IDropTarget]
     Windows::HRESULT __stdcall DragEnter(Windows::IDataObject* pDataObj, Windows::DWORD grfKeyState, Windows::POINTL pt, Windows::DWORD* pdwEffect) override;
     Windows::HRESULT __stdcall DragOver(Windows::DWORD grfKeyState, Windows::POINTL pt, Windows::DWORD* pdwEffect) override;
     Windows::HRESULT __stdcall DragLeave() override;
     Windows::HRESULT __stdcall Drop(Windows::IDataObject* pDataObj, Windows::DWORD grfKeyState, Windows::POINTL pt, Windows::DWORD* pdwEffect) override;
-
 #endif
 };
 

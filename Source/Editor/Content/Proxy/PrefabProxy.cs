@@ -3,6 +3,7 @@
 using System;
 using FlaxEditor.Content.Create;
 using FlaxEditor.Content.Thumbnails;
+using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.Viewport.Previews;
 using FlaxEditor.Windows;
 using FlaxEditor.Windows.Assets;
@@ -55,7 +56,7 @@ namespace FlaxEditor.Content
         }
 
         /// <inheritdoc />
-        public override Color AccentColor => Color.FromRGB(0x7eef21);
+        public override Color AccentColor => Color.FromRGB(Utilities.Constants.ColorPrefab);
 
         /// <inheritdoc />
         public override string TypeName => AssetTypename;
@@ -87,8 +88,18 @@ namespace FlaxEditor.Content
         {
             bool resetTransform = false;
             var transform = Transform.Identity;
+            if (arg is PrefabItem item)
+                arg = item.LoadAsync();
+            if (arg is Prefab prefab)
+            {
+                // Create prefab variant
+                var instance = PrefabManager.SpawnPrefab(prefab, null);
+                FlaxEngine.Object.Destroy(instance, 20.0f);
+                arg = instance;
+            }
             if (!(arg is Actor actor))
             {
+                // Show dialog with root actor type picker
                 Editor.Instance.ContentImporting.Create(new PrefabCreateEntry(outputPath));
                 return;
             }
@@ -106,6 +117,26 @@ namespace FlaxEditor.Content
         }
 
         /// <inheritdoc />
+        public override void OnContentWindowContextMenu(ContextMenu menu, ContentItem item)
+        {
+            base.OnContentWindowContextMenu(menu, item);
+
+            if (item is PrefabItem prefabItem)
+            {
+                var button = menu.AddButton("Create Prefab Variant", OnCreatePrefabVariant);
+                button.TooltipText = "Creates a new prefab that uses this prefab as base (nested in) and allows for further customizations.";
+                button.Tag = prefabItem;
+            }
+        }
+
+        private void OnCreatePrefabVariant(ContextMenuButton button)
+        {
+            var prefabItem = (PrefabItem)button.Tag;
+            var newName = prefabItem.ShortName + " Variant";
+            Editor.Instance.Windows.ContentWin.NewItem(this, prefabItem, null, newName);
+        }
+
+        /// <inheritdoc />
         public override void OnThumbnailDrawPrepare(ThumbnailRequest request)
         {
             if (_preview == null)
@@ -113,31 +144,46 @@ namespace FlaxEditor.Content
                 _preview = new PrefabPreview(false);
                 InitAssetPreview(_preview);
             }
-
-            // TODO: disable streaming for asset during thumbnail rendering (and restore it after)
         }
 
         /// <inheritdoc />
         public override bool CanDrawThumbnail(ThumbnailRequest request)
         {
-            if (!_preview.HasLoadedAssets)
+            if (!_preview.HasContentLoaded)
                 return false;
 
             // Check if asset is streamed enough
-            var asset = (Prefab)request.Asset;
-            return asset.IsLoaded;
+            return ThumbnailsModule.HasMinimumQuality((Prefab)request.Asset);
         }
 
-        private void Prepare(Actor actor)
+        private void Prepare(Actor actor, ref BoundingBox bounds)
         {
+            if (!actor.IsActive)
+                return;
             if (actor is TextRender textRender)
             {
                 textRender.UpdateLayout();
             }
 
+            // Use bounds from visual-only elements
+            var actorBounds = BoundingBox.Empty;
+            if (actor is ModelInstanceActor || 
+                actor is SpriteRender ||
+                actor is TextRender)
+            {
+                actorBounds = actor.EditorBoundingBox;
+            }
+            if (actorBounds != BoundingBox.Empty)
+            {
+                if (bounds == BoundingBox.Empty)
+                    bounds = actorBounds;
+                else
+                    BoundingBox.Merge(ref actorBounds, ref bounds, out bounds);
+            }
+
             for (int i = 0; i < actor.ChildrenCount; i++)
             {
-                Prepare(actor.GetChild(i));
+                Prepare(actor.GetChild(i), ref bounds);
             }
         }
 
@@ -165,14 +211,24 @@ namespace FlaxEditor.Content
             else
             {
                 // Update some actors data (some actor types update bounds/data later but its required to be done before rendering)
-                Prepare(_preview.Instance);
+                var bounds = BoundingBox.Empty;
+                Prepare(_preview.Instance, ref bounds);
+                //bounds = _preview.Instance.EditorBoundingBoxWithChildren;
 
                 // Auto fit actor to camera
-                float targetSize = 30.0f;
-                var bounds = _preview.Instance.EditorBoxChildren;
-                var maxSize = Math.Max(0.001f, (float)bounds.Size.MaxValue);
-                _preview.Instance.Scale = new Float3(targetSize / maxSize);
-                _preview.Instance.Position = Vector3.Zero;
+                if (bounds != BoundingBox.Empty)
+                {
+                    float targetSize = 38.0f;
+                    float maxSize = Math.Max(0.001f, (float)bounds.Size.MaxValue);
+                    float scale = targetSize / maxSize;
+                    _preview.Instance.Scale = new Float3(scale);
+                    _preview.Instance.Position = -bounds.Center * scale;
+                }
+                else
+                {
+                    _preview.Instance.Scale = Float3.One;
+                    _preview.Instance.Position = Vector3.Zero;
+                }
             }
 
             _preview.Task.OnDraw();

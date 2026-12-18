@@ -88,27 +88,29 @@ namespace FlaxEditor.Windows.Profiler
         : base(editor, true, ScrollBars.None)
         {
             Title = "Profiler";
+            Icon = editor.Icons.General_Profiler;
 
 #if USE_PROFILER
             var toolstrip = new ToolStrip
             {
                 Parent = this,
             };
-            _liveRecordingButton = toolstrip.AddButton(editor.Icons.Play64);
+            var icons = editor.Icons;
+            _liveRecordingButton = toolstrip.AddButton(icons.Generic_Play);
             //_liveRecordingButton.LinkTooltip("Live profiling events recording");
             _liveRecordingButton.AutoCheck = true;
             _liveRecordingButton.Clicked += OnLiveRecordingChanged;
-            _clearButton = toolstrip.AddButton(editor.Icons.Rotate32, Clear);
+            _clearButton = toolstrip.AddButton(icons.Transform_Rotate, Clear);
             _clearButton.LinkTooltip("Clear data");
             toolstrip.AddSeparator();
-            _prevFrameButton = toolstrip.AddButton(editor.Icons.Left64, () => ViewFrameIndex--);
+            _prevFrameButton = toolstrip.AddButton(icons.Generic_Backward, () => ViewFrameIndex--);
             _prevFrameButton.LinkTooltip("Previous frame");
-            _nextFrameButton = toolstrip.AddButton(editor.Icons.Right64, () => ViewFrameIndex++);
+            _nextFrameButton = toolstrip.AddButton(icons.Generic_Forward, () => ViewFrameIndex++);
             _nextFrameButton.LinkTooltip("Next frame");
-            _lastFrameButton = toolstrip.AddButton(editor.Icons.Skip64, () => ViewFrameIndex = -1);
+            _lastFrameButton = toolstrip.AddButton(icons.Generic_SkipFrame, () => ViewFrameIndex = -1);
             _lastFrameButton.LinkTooltip("Current frame");
             toolstrip.AddSeparator();
-            _showOnlyLastUpdateEventsButton = toolstrip.AddButton(editor.Icons.CenterView64, () => ShowOnlyLastUpdateEvents = !ShowOnlyLastUpdateEvents);
+            _showOnlyLastUpdateEventsButton = toolstrip.AddButton(icons.Generic_CenterView, () => ShowOnlyLastUpdateEvents = !ShowOnlyLastUpdateEvents);
             _showOnlyLastUpdateEventsButton.LinkTooltip("Show only last update events and hide events from the other callbacks (e.g. draw or fixed update)");
 
             _tabs = new Tabs
@@ -130,7 +132,7 @@ namespace FlaxEditor.Windows.Profiler
 #if USE_PROFILER
         private void OnLiveRecordingChanged()
         {
-            _liveRecordingButton.Icon = LiveRecording ? Editor.Icons.Stop64 : Editor.Icons.Play64;
+            _liveRecordingButton.Icon = LiveRecording ? Editor.Icons.Generic_Stop : Editor.Icons.Generic_Play;
             ProfilingTools.Enabled = LiveRecording;
         }
 

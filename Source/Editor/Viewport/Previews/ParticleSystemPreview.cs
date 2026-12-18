@@ -54,7 +54,7 @@ namespace FlaxEditor.Viewport.Previews
                 PlaySimulationChanged?.Invoke();
 
                 if (_playPauseButton != null)
-                    _playPauseButton.Icon = value ? Editor.Instance.Icons.Pause64 : Editor.Instance.Icons.Play64;
+                    _playPauseButton.Icon = value ? Editor.Instance.Icons.Generic_Pause : Editor.Instance.Icons.Generic_Play;
             }
         }
 
@@ -195,7 +195,7 @@ namespace FlaxEditor.Viewport.Previews
             // Play/Pause widget
             {
                 var playPauseWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Pause64)
+                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Generic_Pause)
                 {
                     TooltipText = "Simulation playback play (F5) or pause (F6)",
                     Parent = playPauseWidget,
@@ -207,7 +207,7 @@ namespace FlaxEditor.Viewport.Previews
 
         private void UpdateBoundsModel()
         {
-            var bounds = _previewEffect.Box;
+            var bounds = _previewEffect.BoundingBox;
             Transform t = Transform.Identity;
             t.Translation = bounds.Center;
             t.Scale = bounds.Size;
@@ -221,12 +221,12 @@ namespace FlaxEditor.Viewport.Previews
         public void FitIntoView(float targetSize = 300.0f)
         {
             _previewEffect.Scale = Float3.One;
-            float maxSize = Mathf.Max(0.001f, (float)_previewEffect.Box.Size.MaxValue);
+            float maxSize = Mathf.Max(0.001f, (float)_previewEffect.BoundingBox.Size.MaxValue);
             _previewEffect.Scale = new Float3(targetSize / maxSize);
         }
 
         /// <inheritdoc />
-        public override bool HasLoadedAssets => _previewEffect.HasContentLoaded && base.HasLoadedAssets;
+        public override bool HasContentLoaded => _previewEffect.HasContentLoaded && base.HasContentLoaded;
 
         /// <inheritdoc />
         public override void Update(float deltaTime)
@@ -278,7 +278,7 @@ namespace FlaxEditor.Viewport.Previews
             switch (key)
             {
             case KeyboardKeys.F:
-                ViewportCamera.SetArcBallView(_previewEffect.Box);
+                ViewportCamera.SetArcBallView(_previewEffect.BoundingBox);
                 return true;
             case KeyboardKeys.Spacebar:
                 PlaySimulation = !PlaySimulation;

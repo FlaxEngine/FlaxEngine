@@ -1,5 +1,6 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+using System;
 using System.Collections.Generic;
 using FlaxEditor.GUI;
 using FlaxEditor.Scripting;
@@ -84,7 +85,7 @@ namespace FlaxEditor.Surface.Archetypes
                 const int firstBox = 2;
                 const int maxBoxes = 40;
                 bool isInvalid = false;
-                var data = Utils.GetEmptyArray<byte>();
+                var data = Array.Empty<byte>();
 
                 if (valueBox.HasAnyConnection)
                 {
@@ -173,10 +174,10 @@ namespace FlaxEditor.Surface.Archetypes
         {
             Op(1, "==", "Determines whether two values are equal", new[] { "equals" }),
             Op(2, "!=", "Determines whether two values are not equal", new[] { "not equals" }),
-            Op(3, ">", "Determines whether the first value is greater than the other", new[] { "greater than", "larger than", "bigger than" }),
-            Op(4, "<", "Determines whether the first value is less than the other", new[] { "less than", "smaller than" }),
-            Op(5, "<=", "Determines whether the first value is less or equal to the other", new[] { "less equals than", "smaller equals than" }),
-            Op(6, ">=", "Determines whether the first value is greater or equal to the other", new[] { "greater equals than", "larger equals than", "bigger equals than" }),
+            Op(3, ">", "Determines whether the first value is greater than the other", new[] { "greater than", "larger than", "bigger than", "more than" }),
+            Op(4, "<", "Determines whether the first value is less than the other", new[] { "less than", "smaller than", "tinier than" }),
+            Op(5, "<=", "Determines whether the first value is less or equal to the other", new[] { "less equals than", "smaller equals than", "tinier equals than" }),
+            Op(6, ">=", "Determines whether the first value is greater or equal to the other", new[] { "greater equals than", "larger equals than", "bigger equals than", "more equals than" }),
             new NodeArchetype
             {
                 TypeID = 7,
@@ -216,7 +217,7 @@ namespace FlaxEditor.Surface.Archetypes
                 Description = "Returns one of the input values based on the enum value",
                 Flags = NodeFlags.VisualScriptGraph | NodeFlags.AnimGraph,
                 Size = new Float2(160, 60),
-                DefaultValues = new object[] { Utils.GetEmptyArray<byte>() },
+                DefaultValues = new object[] { Array.Empty<byte>() },
                 ConnectionsHints = ConnectionsHint.Enum,
                 Elements = new[]
                 {

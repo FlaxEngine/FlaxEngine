@@ -30,7 +30,6 @@ inline bool operator==(const APP_LOCAL_DEVICE_ID& l, const APP_LOCAL_DEVICE_ID& 
     return Platform::MemoryCompare(&l, &r, sizeof(APP_LOCAL_DEVICE_ID)) == 0;
 }
 
-const Char* GDKPlatform::ApplicationWindowClass = TEXT("FlaxWindow");
 void* GDKPlatform::Instance = nullptr;
 Delegate<> GDKPlatform::Suspended;
 Delegate<> GDKPlatform::Resumed;
@@ -317,7 +316,7 @@ void GDKPlatform::PreInit(void* hInstance)
     windowsClass.style = CS_HREDRAW | CS_VREDRAW;
     windowsClass.lpfnWndProc = WndProc;
     windowsClass.hInstance = (HINSTANCE)Instance;
-    windowsClass.lpszClassName = ApplicationWindowClass;
+    windowsClass.lpszClassName = ApplicationClassName;
     if (!RegisterClassW(&windowsClass))
     {
         Error(TEXT("Window class registration failed!"));
@@ -344,12 +343,12 @@ void GDKPlatform::SignInSilently()
     }
 }
 
-void GDKPlatform::SignInWithUI()
+void GDKPlatform::SignInWithUI(bool allowGuests)
 {
     auto ab = new XAsyncBlock();
     ab->queue = TaskQueue;
     ab->callback = AddUserComplete;
-    HRESULT result = XUserAddAsync(XUserAddOptions::AllowGuests, ab);
+    HRESULT result = XUserAddAsync(allowGuests ? XUserAddOptions::AllowGuests : XUserAddOptions::None, ab);
     if (FAILED(result))
     {
         GDK_LOG(result, "XUserAddAsync");
@@ -477,14 +476,14 @@ void GDKPlatform::Exit()
     if (PlmSignalResume)
         CloseHandle(PlmSignalResume);
 
-    UnregisterClassW(ApplicationWindowClass, nullptr);
+    UnregisterClassW(ApplicationClassName, nullptr);
 
     XGameRuntimeUninitialize();
 }
 
 #if !BUILD_RELEASE
 
-void GDKPlatform::Log(const StringView& msg)
+void GDKPlatform::Log(const StringView& msg, int32 logType)
 {
     Char buffer[512];
     Char* str;
@@ -553,6 +552,8 @@ bool GDKPlatform::CanOpenUrl(const StringView& url)
 
 void GDKPlatform::OpenUrl(const StringView& url)
 {
+    if (Users.IsEmpty())
+        return;
     const StringAsANSI<> urlANSI(url.Get(), url.Length());
     XLaunchUri(Users[0]->UserHandle, urlANSI.Get());
 }

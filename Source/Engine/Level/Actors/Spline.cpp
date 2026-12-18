@@ -496,7 +496,7 @@ namespace
     FORCE_INLINE float NodeSizeByDistance(const Vector3& nodePosition, bool scaleByDistance)
     {
         if (scaleByDistance)
-            return (float)(Vector3::Distance(DebugDraw::GetViewPos(), nodePosition) / 100);
+            return (float)(Vector3::Distance(DebugDraw::GetViewPosition(), nodePosition) / 100);
         return 5.0f;
     }
 
@@ -507,7 +507,7 @@ namespace
             return;
         Spline::Keyframe* prev = spline->Curve.GetKeyframes().Get();
         Vector3 prevPos = transform.LocalToWorld(prev->Value.Translation);
-        float distance = Vector3::Distance(prevPos, DebugDraw::GetViewPos());
+        Real distance = Vector3::Distance(prevPos, DebugDraw::GetViewPosition());
         if (distance < METERS_TO_UNITS(800)) // 800m
         {
             // Bezier curve
@@ -518,7 +518,7 @@ namespace
                 Vector3 nextPos = transform.LocalToWorld(next->Value.Translation);
                 DEBUG_DRAW_WIRE_SPHERE(BoundingSphere(nextPos, NodeSizeByDistance(nextPos, scaleByDistance)), color, 0.0f, depthTest);
                 const float d = (next->Time - prev->Time) / 3.0f;
-                DEBUG_DRAW_BEZIER(prevPos, prevPos + prev->TangentOut.Translation * d, nextPos + next->TangentIn.Translation * d, nextPos, color, 0.0f, depthTest);
+                DEBUG_DRAW_BEZIER(prevPos, transform.LocalToWorld(prev->Value.Translation + prev->TangentOut.Translation * d), transform.LocalToWorld(next->Value.Translation + next->TangentIn.Translation * d), nextPos, color, 0.0f, depthTest);
                 prev = next;
                 prevPos = nextPos;
             }
@@ -540,7 +540,9 @@ namespace
 
 void Spline::OnDebugDraw()
 {
-    if (DebugDraw::GetViewFrustum().Intersects(_sphere))
+    BoundingSphere sphere(_sphere);
+    sphere.Center -= DebugDraw::GetViewOrigin();
+    if (DebugDraw::GetViewFrustum().Intersects(sphere))
         DrawSpline(this, GetSplineColor().AlphaMultiplied(0.7f), _transform, true);
 
     // Base

@@ -12,7 +12,7 @@ class Texture;
 /// <summary>
 /// Android platform settings.
 /// </summary>
-API_CLASS(sealed, Namespace="FlaxEditor.Content.Settings") class FLAXENGINE_API AndroidPlatformSettings : public SettingsBase
+API_CLASS(Sealed, Namespace="FlaxEditor.Content.Settings") class FLAXENGINE_API AndroidPlatformSettings : public SettingsBase
 {
     DECLARE_SCRIPTING_TYPE_MINIMAL(AndroidPlatformSettings);
     API_AUTO_SERIALIZATION();
@@ -82,7 +82,7 @@ API_CLASS(sealed, Namespace="FlaxEditor.Content.Settings") class FLAXENGINE_API 
     /// The minimum Android API level (eg. 20, 28, 34).
     /// </summary>
     API_FIELD(Attributes="EditorOrder(20), EditorDisplay(\"General\")")
-    String MinimumAPILevel = TEXT("23");
+    String MinimumAPILevel = TEXT("28");
 
     /// <summary>
     /// The target Android API level (eg. 20, 28, 34).

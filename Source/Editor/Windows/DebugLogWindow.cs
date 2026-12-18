@@ -77,10 +77,13 @@ namespace FlaxEditor.Windows
             public const float DefaultHeight = 32.0f;
 
             private DebugLogWindow _window;
+            private RichTextBox _richTextBox;
             public LogGroup Group;
             public LogEntryDescription Desc;
             public SpriteHandle Icon;
             public int LogCount = 1;
+
+            private Color Color => Group == LogGroup.Error ? _window._colorError : (Group == LogGroup.Warning ? _window._colorWarning : _window._colorInfo);
 
             public LogEntry(DebugLogWindow window, ref LogEntryDescription desc)
             : base(0, 0, 120, DefaultHeight)
@@ -106,6 +109,24 @@ namespace FlaxEditor.Windows
                     Icon = _window._iconError;
                     break;
                 }
+
+                // Use Rich Text Box to display title if it contains any HTML tags
+                if (desc.Title.Contains('<') && desc.Title.Contains('>'))
+                {
+                    _richTextBox = new RichTextBox
+                    {
+                        ClipText = false,
+                        HasBorder = false,
+                        BackgroundColor = Color.Transparent,
+                        Text = desc.Title,
+                    };
+                    if (_window._colorDebugLogText)
+                    {
+                        var style = _richTextBox.TextStyle;
+                        style.Color = Color;
+                        _richTextBox.TextStyle = style;
+                    }
+                }
             }
 
             /// <summary>
@@ -116,27 +137,24 @@ namespace FlaxEditor.Windows
             /// <inheritdoc />
             public override void Draw()
             {
-                base.Draw();
-
-                // Cache data
                 var style = Style.Current;
                 var index = IndexInParent;
                 var clientRect = new Rectangle(Float2.Zero, Size);
+                var color = Color;
 
                 // Background
                 if (_window._selected == this)
                 {
                     Render2D.FillRectangle(clientRect, style.LightBackground);
+
                     // Small rectangle to signal that entry is selected
-                    Rectangle selectionHighlightRect = clientRect with { Width = 5 };
+                    Rectangle selectionHighlightRect = clientRect with { Width = 4 };
                     Render2D.FillRectangle(selectionHighlightRect, style.BackgroundSelected);
                 }
                 else if (IsMouseOver)
                     Render2D.FillRectangle(clientRect, style.BackgroundHighlighted);
                 else if (index % 2 == 0)
-                    Render2D.FillRectangle(clientRect, style.Background * 0.9f);
-
-                var color = Group == LogGroup.Error ? _window._colorError : (Group == LogGroup.Warning ? _window._colorWarning : _window._colorInfo);
+                    Render2D.FillRectangle(clientRect, style.BackgroundTone);
 
                 // Icon
                 Render2D.DrawSprite(Icon, new Rectangle(8, 0, 32, 32), color);
@@ -145,14 +163,37 @@ namespace FlaxEditor.Windows
                 var textRect = new Rectangle(43, 2, clientRect.Width - 40, clientRect.Height - 10);
                 Render2D.PushClip(ref clientRect);
                 bool coloredText = _window._colorDebugLogText;
-                if (LogCount == 1)
+                if (_richTextBox != null)
+                {
+                    Render2D.PushTransform(Matrix3x3.Translation2D(textRect.Location));
+                    _richTextBox.DrawSelf();
+                    Render2D.PopTransform();
+                }
+                else
                 {
                     Render2D.DrawText(style.FontMedium, Desc.Title, textRect, coloredText ? color : style.Foreground);
                 }
-                else if (LogCount > 1)
+
+                // Adding log counter for collapsed logs
+                if (LogCount > 1)
                 {
-                    Render2D.DrawText(style.FontMedium, $"{Desc.Title} ({LogCount})", textRect, coloredText ? color : style.Foreground);
+                    Float2 logCountPos = Float2.Zero;
+                    if (_richTextBox != null)
+                    {
+                        var blocks = _richTextBox.TextBlocks;
+                        if (blocks.Count != 0)
+                        {
+                            var block = blocks[^1];
+                            logCountPos = new Float2(block.Bounds.Right, block.Bounds.Top);
+                        }
+                    }
+                    else
+                    {
+                        logCountPos.X = style.FontMedium.MeasureText(Desc.Title).X;
+                    }
+                    Render2D.DrawText(style.FontMedium, $" ({LogCount})", color, textRect.Location + logCountPos);
                 }
+
                 Render2D.PopClip();
             }
 
@@ -239,8 +280,13 @@ namespace FlaxEditor.Windows
 
             public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
             {
-                Open();
-                return true;
+                if (button == MouseButton.Left)
+                {
+                    Open();
+                    return true;
+                }
+
+                return false;
             }
 
             /// <inheritdoc />
@@ -291,6 +337,18 @@ namespace FlaxEditor.Windows
 
                 base.OnMouseLeave();
             }
+
+            /// <inheritdoc />
+            public override void OnDestroy()
+            {
+                if (_richTextBox != null)
+                {
+                    _richTextBox.OnDestroy();
+                    _richTextBox = null;
+                }
+
+                base.OnDestroy();
+            }
         }
 
         private readonly SplitPanel _split;
@@ -327,7 +385,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Debug Log";
-            Icon = _iconInfo;
+            Icon = editor.Icons.General_DebugLog;
             FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
 
             // Toolstrip
@@ -352,11 +410,11 @@ namespace FlaxEditor.Windows
                 editor.Options.Apply(editor.Options.Options);
             }).SetAutoCheck(true).LinkTooltip("Performs auto pause on error.");
             toolstrip.AddSeparator();
-            _groupButtons[0] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Error32, () => { OnGroupButtonPressed(0); })
+            _groupButtons[0] = (ToolStripButton)toolstrip.AddButton(editor.Icons.General_Error, () => { OnGroupButtonPressed(0); })
                                                          .SetAutoCheck(true).LinkTooltip("Shows/hides error messages.");
-            _groupButtons[1] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Warning32, () => { OnGroupButtonPressed(1); })
+            _groupButtons[1] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Warning64, () => { OnGroupButtonPressed(1); })
                                                          .SetAutoCheck(true).LinkTooltip("Shows/hides warning messages.");
-            _groupButtons[2] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Info32, () => { OnGroupButtonPressed(2); })
+            _groupButtons[2] = (ToolStripButton)toolstrip.AddButton(editor.Icons.General_Info, () => { OnGroupButtonPressed(2); })
                                                          .SetAutoCheck(true).LinkTooltip("Shows/hides info messages.");
             UpdateCount();
 
@@ -393,9 +451,9 @@ namespace FlaxEditor.Windows
             };
 
             // Cache entries icons
-            _iconInfo = Editor.Icons.Info64;
+            _iconInfo = Editor.Icons.General_Info;
             _iconWarning = Editor.Icons.Warning64;
-            _iconError = Editor.Icons.Error64;
+            _iconError = Editor.Icons.General_Error;
 
             // Bind events
             Editor.Options.OptionsChanged += OnEditorOptionsChanged;
@@ -557,15 +615,15 @@ namespace FlaxEditor.Windows
         {
             if (_iconType == LogType.Warning)
             {
-                Icon = Editor.Icons.Warning32;
+                Icon = Editor.Icons.Warning64;
             }
             else if (_iconType == LogType.Error)
             {
-                Icon = Editor.Icons.Error32;
+                Icon = Editor.Icons.General_Error;
             }
             else
             {
-                Icon = Editor.Icons.Info32;
+                Icon = Editor.Icons.General_DebugLog;
             }
         }
 

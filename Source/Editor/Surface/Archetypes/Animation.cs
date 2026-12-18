@@ -70,6 +70,9 @@ namespace FlaxEditor.Surface.Archetypes
                 if (box.ID != _assetBox.ID)
                     return;
                 _assetSelect.Visible = !box.HasAnyConnection;
+
+                if (!Archetype.Flags.HasFlag(NodeFlags.FixedSize))
+                    ResizeAuto();
             }
         }
 
@@ -212,7 +215,8 @@ namespace FlaxEditor.Surface.Archetypes
             : base(id, context, nodeArch, groupArch)
             {
                 // Add buttons for adding/removing blend poses
-                _addButton = new Button(70, 94, 20, 20)
+                var y = FlaxEditor.Surface.Constants.NodeMarginY + FlaxEditor.Surface.Constants.NodeHeaderHeight + FlaxEditor.Surface.Constants.LayoutOffsetY * 3;
+                _addButton = new Button(70, y, 20, 20)
                 {
                     Text = "+",
                     Parent = this
@@ -243,8 +247,8 @@ namespace FlaxEditor.Surface.Archetypes
                     {
                         Type = NodeElementType.Input,
                         Position = new Float2(
-                                              FlaxEditor.Surface.Constants.NodeMarginX - FlaxEditor.Surface.Constants.BoxOffsetX,
-                                              FlaxEditor.Surface.Constants.NodeMarginY + FlaxEditor.Surface.Constants.NodeHeaderSize + ylevel * FlaxEditor.Surface.Constants.LayoutOffsetY),
+                                              FlaxEditor.Surface.Constants.NodeMarginX,
+                                              FlaxEditor.Surface.Constants.NodeMarginY + FlaxEditor.Surface.Constants.NodeHeaderHeight + ylevel * FlaxEditor.Surface.Constants.LayoutOffsetY),
                         Text = "Pose " + _blendPoses.Count,
                         Single = true,
                         ValueIndex = -1,
@@ -263,7 +267,7 @@ namespace FlaxEditor.Surface.Archetypes
             private void UpdateHeight()
             {
                 float nodeHeight = 10 + (Mathf.Max(_blendPoses.Count, 1) + 3) * FlaxEditor.Surface.Constants.LayoutOffsetY;
-                Height = nodeHeight + FlaxEditor.Surface.Constants.NodeMarginY * 2 + FlaxEditor.Surface.Constants.NodeHeaderSize + FlaxEditor.Surface.Constants.NodeFooterSize;
+                Height = nodeHeight + FlaxEditor.Surface.Constants.NodeMarginY * 2 + FlaxEditor.Surface.Constants.NodeHeaderHeight + FlaxEditor.Surface.Constants.NodeFooterSize;
             }
 
             /// <inheritdoc />
@@ -407,6 +411,7 @@ namespace FlaxEditor.Surface.Archetypes
                     NodeElementArchetype.Factory.Output(2, "Time", typeof(float), 2),
                     NodeElementArchetype.Factory.Output(3, "Length", typeof(float), 3),
                     NodeElementArchetype.Factory.Output(4, "Is Playing", typeof(bool), 4),
+                    NodeElementArchetype.Factory.Output(5, "Animation", typeof(FlaxEngine.Animation), 9),
                     NodeElementArchetype.Factory.Input(0, "Speed", true, typeof(float), 5, 1),
                     NodeElementArchetype.Factory.Input(1, "Loop", true, typeof(bool), 6, 2),
                     NodeElementArchetype.Factory.Input(2, "Start Position", true, typeof(float), 7, 3),
@@ -622,7 +627,7 @@ namespace FlaxEditor.Surface.Archetypes
                 Title = "Multi Blend 1D",
                 Description = "Animation blending in 1D",
                 Flags = NodeFlags.AnimGraph | NodeFlags.VariableValuesSize,
-                Size = new Float2(420, 300),
+                Size = new Float2(420, 320),
                 DefaultValues = new object[]
                 {
                     // Node data
@@ -630,6 +635,7 @@ namespace FlaxEditor.Surface.Archetypes
                     1.0f,
                     true,
                     0.0f,
+                    (int)MultiBlend.AnimationSources.Default,
 
                     // Per blend sample data
                     new Float4(0, 0, 0, 1.0f), Guid.Empty,
@@ -643,12 +649,14 @@ namespace FlaxEditor.Surface.Archetypes
                     NodeElementArchetype.Factory.Input(0, "Speed", true, typeof(float), 1, 1),
                     NodeElementArchetype.Factory.Input(1, "Loop", true, typeof(bool), 2, 2),
                     NodeElementArchetype.Factory.Input(2, "Start Position", true, typeof(float), 3, 3),
+                    NodeElementArchetype.Factory.Text(0, 4 * Surface.Constants.LayoutOffsetY, "Source:"),
+                    NodeElementArchetype.Factory.Enum(45, 4 * Surface.Constants.LayoutOffsetY, 80, 4, typeof(MultiBlend.AnimationSources)),
 
                     // Axis X
                     NodeElementArchetype.Factory.Input(3, "X", true, typeof(float), 4),
-                    NodeElementArchetype.Factory.Text(30, 3 * Surface.Constants.LayoutOffsetY + 2, "(min:                   max:                   )"),
-                    NodeElementArchetype.Factory.Vector_X(60, 3 * Surface.Constants.LayoutOffsetY + 2, 0),
-                    NodeElementArchetype.Factory.Vector_Y(145, 3 * Surface.Constants.LayoutOffsetY + 2, 0),
+                    NodeElementArchetype.Factory.Text(30, 3 * Surface.Constants.LayoutOffsetY, "(min:                   max:                   )"),
+                    NodeElementArchetype.Factory.Vector_X(60, 3 * Surface.Constants.LayoutOffsetY, 0),
+                    NodeElementArchetype.Factory.Vector_Y(145, 3 * Surface.Constants.LayoutOffsetY, 0),
                 }
             },
             new NodeArchetype
@@ -658,7 +666,7 @@ namespace FlaxEditor.Surface.Archetypes
                 Title = "Multi Blend 2D",
                 Description = "Animation blending in 2D",
                 Flags = NodeFlags.AnimGraph | NodeFlags.VariableValuesSize,
-                Size = new Float2(420, 620),
+                Size = new Float2(420, 640),
                 DefaultValues = new object[]
                 {
                     // Node data
@@ -666,6 +674,7 @@ namespace FlaxEditor.Surface.Archetypes
                     1.0f,
                     true,
                     0.0f,
+                    (int)MultiBlend.AnimationSources.Default,
 
                     // Per blend sample data
                     new Float4(0, 0, 0, 1.0f), Guid.Empty,
@@ -679,18 +688,20 @@ namespace FlaxEditor.Surface.Archetypes
                     NodeElementArchetype.Factory.Input(0, "Speed", true, typeof(float), 1, 1),
                     NodeElementArchetype.Factory.Input(1, "Loop", true, typeof(bool), 2, 2),
                     NodeElementArchetype.Factory.Input(2, "Start Position", true, typeof(float), 3, 3),
+                    NodeElementArchetype.Factory.Text(Surface.Constants.NodeMarginX, 5 * Surface.Constants.LayoutOffsetY, "Source:"),
+                    NodeElementArchetype.Factory.Enum(50, 5 * Surface.Constants.LayoutOffsetY, 80, 4, typeof(MultiBlend.AnimationSources)),
 
                     // Axis X
                     NodeElementArchetype.Factory.Input(3, "X", true, typeof(float), 4),
-                    NodeElementArchetype.Factory.Text(30, 3 * Surface.Constants.LayoutOffsetY + 2, "(min:                   max:                   )"),
-                    NodeElementArchetype.Factory.Vector_X(60, 3 * Surface.Constants.LayoutOffsetY + 2, 0),
-                    NodeElementArchetype.Factory.Vector_Y(145, 3 * Surface.Constants.LayoutOffsetY + 2, 0),
+                    NodeElementArchetype.Factory.Text(30, 3 * Surface.Constants.LayoutOffsetY, "(min:                   max:                   )"),
+                    NodeElementArchetype.Factory.Vector_X(60, 3 * Surface.Constants.LayoutOffsetY, 0),
+                    NodeElementArchetype.Factory.Vector_Y(145, 3 * Surface.Constants.LayoutOffsetY, 0),
 
                     // Axis Y
                     NodeElementArchetype.Factory.Input(4, "Y", true, typeof(float), 5),
-                    NodeElementArchetype.Factory.Text(30, 4 * Surface.Constants.LayoutOffsetY + 2, "(min:                   max:                   )"),
-                    NodeElementArchetype.Factory.Vector_Z(60, 4 * Surface.Constants.LayoutOffsetY + 2, 0),
-                    NodeElementArchetype.Factory.Vector_W(145, 4 * Surface.Constants.LayoutOffsetY + 2, 0),
+                    NodeElementArchetype.Factory.Text(30, 4 * Surface.Constants.LayoutOffsetY, "(min:                   max:                   )"),
+                    NodeElementArchetype.Factory.Vector_Z(60, 4 * Surface.Constants.LayoutOffsetY, 0),
+                    NodeElementArchetype.Factory.Vector_W(145, 4 * Surface.Constants.LayoutOffsetY, 0),
                 }
             },
             new NodeArchetype
@@ -714,7 +725,7 @@ namespace FlaxEditor.Surface.Archetypes
                     NodeElementArchetype.Factory.Input(0, "Pose Index", true, typeof(int), 1, 0),
                     NodeElementArchetype.Factory.Input(1, "Blend Duration", true, typeof(float), 2, 1),
                     NodeElementArchetype.Factory.Text(0, Surface.Constants.LayoutOffsetY * 2, "Mode:"),
-                    NodeElementArchetype.Factory.ComboBox(40, Surface.Constants.LayoutOffsetY * 2, 100, 3, typeof(AlphaBlendMode)),
+                    NodeElementArchetype.Factory.ComboBox(40, Surface.Constants.LayoutOffsetY * 2, 120, 3, typeof(AlphaBlendMode)),
 
                     NodeElementArchetype.Factory.Input(3, "Pose 0", true, typeof(void), 3),
                     NodeElementArchetype.Factory.Input(4, "Pose 1", true, typeof(void), 4),
@@ -781,7 +792,7 @@ namespace FlaxEditor.Surface.Archetypes
                 DefaultValues = new object[]
                 {
                     "Locomotion",
-                    Utils.GetEmptyArray<byte>(),
+                    Array.Empty<byte>(),
                     3,
                     true,
                     true,
@@ -815,8 +826,8 @@ namespace FlaxEditor.Surface.Archetypes
                 DefaultValues = new object[]
                 {
                     "State",
-                    Utils.GetEmptyArray<byte>(),
-                    Utils.GetEmptyArray<byte>(),
+                    Array.Empty<byte>(),
+                    Array.Empty<byte>(),
                 },
             },
             new NodeArchetype
@@ -931,7 +942,7 @@ namespace FlaxEditor.Surface.Archetypes
                 TypeID = 27,
                 Title = "Copy Node",
                 Description = "Copies the skeleton node transformation data (in local space)",
-                Flags = NodeFlags.AnimGraph,
+                Flags = NodeFlags.AnimGraph | NodeFlags.FixedSize,
                 Size = new Float2(260, 140),
                 DefaultValues = new object[]
                 {
@@ -1086,8 +1097,69 @@ namespace FlaxEditor.Surface.Archetypes
                 Size = new Float2(100, 0),
                 DefaultValues = new object[]
                 {
-                    Utils.GetEmptyArray<byte>(),
+                    Array.Empty<byte>(),
                 },
+            },
+            new NodeArchetype
+            {
+                TypeID = 35,
+                Title = "Spring Bone Physics",
+                Description = "Simulates a soft physics-based trailing motion―like antennae, tails, or cloth strips―for a connected chain of skeletal bones.",
+                Flags = NodeFlags.AnimGraph,
+                Size = new Float2(250, 160),
+                DefaultValues = new object[]
+                {
+                    string.Empty, // End Node
+                    1, // Nodes
+                    1.0f, // Weight
+                    0.0f, // Stiffness
+                    0.1f, // Drag
+                    0.0f, // Stretch Limit
+                    1.0f, // Gravity Scale
+                    Vector3.Zero, // Force
+                },
+                Elements = new[]
+                {
+                    NodeElementArchetype.Factory.Output(0, string.Empty, typeof(void), 0),
+                    NodeElementArchetype.Factory.Input(0, string.Empty, true, typeof(void), 1),
+                    NodeElementArchetype.Factory.Input(1, "Weight", true, typeof(float), 2, 2),
+                    NodeElementArchetype.Factory.Input(2, "Stiffness", true, typeof(float), 3, 3),
+                    NodeElementArchetype.Factory.Input(3, "Drag", true, typeof(float), 4, 4),
+                    NodeElementArchetype.Factory.Input(4, "Stretch Limit", true, typeof(float), 5, 5),
+                    NodeElementArchetype.Factory.Input(5, "Gravity Scale", true, typeof(float), 6, 6),
+                    NodeElementArchetype.Factory.Input(6, "Force", true, typeof(Vector3), 7, 7),
+                    NodeElementArchetype.Factory.SkeletonNodeNameSelect(60, Surface.Constants.LayoutOffsetY * 7, 140, 0),
+                    NodeElementArchetype.Factory.Integer(60, Surface.Constants.LayoutOffsetY * 8, 1, -1, 1, 32),
+                    NodeElementArchetype.Factory.Text(0, Surface.Constants.LayoutOffsetY * 7, "End Node:", tooltip:"The last (tip) node of the spring bones chain to simulate."),
+                    NodeElementArchetype.Factory.Text(0, Surface.Constants.LayoutOffsetY * 8, "Nodes:", tooltip:"Amount of nodes in a chain to simulate, starting from the End Node going up in the hierarchy. Excluding root node the chain is attached to."),
+                }
+            },
+            new NodeArchetype
+            {
+                TypeID = 36,
+                Title = "Per Instance Random",
+                Description = "Per object instance random value (normalized to range 0-1)",
+                Flags = NodeFlags.AnimGraph,
+                Size = new Float2(200, 30),
+                Elements = new[]
+                {
+                    NodeElementArchetype.Factory.Output(0, "", typeof(float), 0),
+                }
+            },
+            new NodeArchetype
+            {
+                TypeID = 37,
+                Title = "Instance Transform",
+                Description = "Animated model transformation (in world space).",
+                Flags = NodeFlags.AnimGraph,
+                Size = new Float2(200, 80),
+                Elements = new[]
+                {
+                    NodeElementArchetype.Factory.Output(0, "", typeof(Transform), 0),
+                    NodeElementArchetype.Factory.Output(1, "Position", typeof(Vector3), 1),
+                    NodeElementArchetype.Factory.Output(2, "Rotation", typeof(Quaternion), 2),
+                    NodeElementArchetype.Factory.Output(3, "Scale", typeof(Float3), 3),
+                }
             },
         };
     }

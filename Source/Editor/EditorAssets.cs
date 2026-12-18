@@ -47,7 +47,7 @@ namespace FlaxEditor
         /// <summary>
         /// The icons atlas.
         /// </summary>
-        public static string IconsAtlas = "Editor/IconsAtlas";
+        public static string IconsAtlas = "Editor/Icons/EditorIcons";
 
         /// <summary>
         /// The primary font.
@@ -68,6 +68,11 @@ namespace FlaxEditor
         /// The window icon.
         /// </summary>
         public static string WindowIcon = "Editor/EditorIcon";
+
+        /// <summary>
+        /// The material used for the HS color wheel.
+        /// </summary>
+        public static string HSWheelMaterial = "Editor/HSWheel";
 
         /// <summary>
         /// The window icons font.

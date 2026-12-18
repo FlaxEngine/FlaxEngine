@@ -3,11 +3,10 @@
 #pragma once
 
 #include "MaterialShader.h"
-#include "Engine/Core/Math/Rectangle.h"
 #include "Engine/Core/Types/Span.h"
 #include "Engine/Renderer/GI/DynamicDiffuseGlobalIllumination.h"
-#include "Engine/Renderer/GlobalSignDistanceFieldPass.h"
 #include "Engine/Renderer/GI/GlobalSurfaceAtlasPass.h"
+#include "Engine/Renderer/Utils/GlobalSignDistanceFieldPass.h"
 
 // Material shader features are plugin-based functionalities that are reusable between different material domains.
 struct MaterialShaderFeature
@@ -25,14 +24,14 @@ struct ForwardShadingFeature : MaterialShaderFeature
 {
     enum { MaxLocalLights = 4 };
 
-    enum { SRVs = 5 };
+    enum { SRVs = 6 };
 
-    PACK_STRUCT(struct Data
-        {
+    PACK_STRUCT(struct Data {
         ShaderLightData DirectionalLight;
         ShaderLightData SkyLight;
         ShaderEnvProbeData EnvironmentProbe;
         ShaderExponentialHeightFogData ExponentialHeightFog;
+        ShaderVolumetricFogData VolumetricFogData;
         Float3 Dummy2;
         uint32 LocalLightsCount;
         ShaderLightData LocalLights[MaxLocalLights];
@@ -74,10 +73,9 @@ struct LightmapFeature : MaterialShaderFeature
 // Material shader feature that adds Global Illumination sampling feature (light probes).
 struct GlobalIlluminationFeature : MaterialShaderFeature
 {
-    enum { SRVs = 3 };
+    enum { SRVs = 4 };
 
-    PACK_STRUCT(struct Data
-        {
+    PACK_STRUCT(struct Data {
         DynamicDiffuseGlobalIlluminationPass::ConstantsData DDGI;
         });
 
@@ -92,13 +90,10 @@ struct SDFReflectionsFeature : MaterialShaderFeature
 {
     enum { SRVs = 7 };
 
-    PACK_STRUCT(struct Data
-    {
+    PACK_STRUCT(struct Data {
         GlobalSignDistanceFieldPass::ConstantsData GlobalSDF;
         GlobalSurfaceAtlasPass::ConstantsData GlobalSurfaceAtlas;
-    });
-
-    
+        });
 
     static bool Bind(MaterialShader::BindParameters& params, Span<byte>& cb, int32& srv);
 #if USE_EDITOR

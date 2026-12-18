@@ -31,7 +31,7 @@ namespace FlaxEditor.Content
         public override string TypeDescription => "Scene";
 
         /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Scene128;
+        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document_Scene;
 
         /// <inheritdoc />
         public override bool IsOfType(Type type)

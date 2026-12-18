@@ -11,8 +11,8 @@ using FlaxEditor.CustomEditors.GUI;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.Drag;
 using FlaxEditor.GUI.Tabs;
-using FlaxEditor.History;
 using FlaxEditor.Scripting;
+using FlaxEditor.Utilities;
 using FlaxEditor.Viewport.Previews;
 using FlaxEditor.Windows.Assets;
 using FlaxEngine;
@@ -41,6 +41,12 @@ namespace FlaxEditor.Surface
         /// The new parameter types enum type to use. Null to disable adding new parameters.
         /// </summary>
         IEnumerable<ScriptType> NewParameterTypes { get; }
+
+        /// <summary>
+        /// Index of the parameter to start renaming once the properties panel is next rebuilt, or -1 if none.
+        /// Used to auto-start renaming of a freshly added parameter.
+        /// </summary>
+        int ParamToRename { get; set; }
 
         /// <summary>
         /// Event called when surface gets loaded (eg. after opening the window).
@@ -492,7 +498,7 @@ namespace FlaxEditor.Surface
             var style = Style.Current;
             var mousePosition = PointFromScreen(Input.MouseScreenPosition);
             var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-            Render2D.DrawSprite(Editor.Instance.Icons.DragBar12, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+            Render2D.DrawSprite(Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
             if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
             {
                 Render2D.FillRectangle(arrangeTargetRect, style.Selection);
@@ -589,6 +595,7 @@ namespace FlaxEditor.Surface
             if (Utilities.Utils.OnAssetProperties(layout, asset))
                 return;
             var parameters = window.VisjectSurface.Parameters;
+            ParameterPropertyNameLabel labelToRename = null;
             CustomEditors.Editors.GenericEditor.OnGroupsBegin();
             for (int i = 0; i < parameters.Count; i++)
             {
@@ -643,6 +650,8 @@ namespace FlaxEditor.Surface
                     tooltipText += '\n' + tooltip.Text;
                 propertyLabel.MouseLeftDoubleClick += (label, location) => StartParameterRenaming(pIndex, label);
                 propertyLabel.SetupContextMenu += OnPropertyLabelSetupContextMenu;
+                if (pIndex == window.ParamToRename)
+                    labelToRename = propertyLabel;
                 var property = itemLayout.AddPropertyItem(propertyLabel, tooltipText);
                 property.Property("Value", propertyValue);
             }
@@ -654,8 +663,25 @@ namespace FlaxEditor.Surface
             {
                 layout.Space(parameters.Count > 0 ? 10 : 4);
                 var newParam = layout.Button("Add parameter...");
+                newParam.Button.AddIcon(Editor.Instance.Icons.Generic_Add, 12);
                 newParam.Button.ButtonClicked += OnAddParameterButtonClicked;
                 layout.Space(10);
+            }
+
+            // Defer renaming a newly added param once its label is built and laid out
+            // Adding a param can rebuild the panel more than once (disposing earlier labels) 
+            // Because of this every rebuild recaptures the current label, only the surviving one actually calls StartParameterRenaming
+            if (labelToRename != null)
+            {
+                var index = window.ParamToRename;
+                var label = labelToRename;
+                FlaxEngine.Scripting.InvokeOnUpdate(() =>
+                {
+                    if (label.IsDisposing)
+                        return; // A latter rebuild replaced this label, its own callback will handle it
+                    window.ParamToRename = -1;
+                    StartParameterRenaming(index, label);
+                });
             }
         }
 
@@ -695,6 +721,7 @@ namespace FlaxEditor.Surface
             };
             window.VisjectSurface.Undo.AddAction(action);
             action.Do();
+            window.ParamToRename = action.Index;
         }
 
         private DragData OnDragParameter(DraggablePropertyNameLabel label)
@@ -708,10 +735,28 @@ namespace FlaxEditor.Surface
         {
             var index = (int)label.Tag;
             menu.AddSeparator();
+            menu.AddButton("Copy name", () => Clipboard.Text = ((IVisjectSurfaceWindow)Values[0]).VisjectSurface.Parameters[index].Name);
+            // TODO: move 'Copy all names' to context menu of the Properties category (as it's not item-specific)
+            menu.AddButton("Copy all names", CopyAllParameterNamesAsConstantCSharpCode);
+            menu.AddSeparator();
             menu.AddButton("Rename", () => StartParameterRenaming(index, label));
             menu.AddButton("Edit attributes...", () => EditAttributesParameter(index, label));
             menu.AddButton("Delete", () => DeleteParameter(index));
             OnParamContextMenu(index, menu);
+        }
+
+        private void CopyAllParameterNamesAsConstantCSharpCode()
+        {
+            string allParamNames = "";
+            foreach (var param in ((IVisjectSurfaceWindow)Values[0]).VisjectSurface.Parameters)
+            {
+                string cleanParamName = param.Name.Replace(" ", "");
+                // Filter out headers and other non-parameter entries that can be present in the parameters list
+                if (string.IsNullOrEmpty(cleanParamName))
+                    continue;
+                allParamNames += $"private const string {cleanParamName}ParameterName = \"{param.Name}\";\n";
+            }
+            Clipboard.Text = allParamNames;
         }
 
         private void StartParameterRenaming(int index, Control label)
@@ -893,11 +938,6 @@ namespace FlaxEditor.Surface
         protected Tabs _tabs;
 
         /// <summary>
-        /// Save button on a toolstrip.
-        /// </summary>
-        protected ToolStripButton _saveButton;
-
-        /// <summary>
         /// Undo button on a toolstrip.
         /// </summary>
         protected ToolStripButton _undoButton;
@@ -994,7 +1034,7 @@ namespace FlaxEditor.Surface
                 {
                     AnchorPreset = AnchorPresets.StretchAll,
                     Offsets = Margin.Zero,
-                    TabsSize = new Float2(60, 20),
+                    TabsSize = new Float2(60, Tabs.MinSize),
                     TabsTextHorizontalAlignment = TextAlignment.Center,
                     UseScroll = true,
                     Parent = _split2.Panel2
@@ -1090,7 +1130,6 @@ namespace FlaxEditor.Surface
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
 
@@ -1257,6 +1296,9 @@ namespace FlaxEditor.Surface
 
         /// <inheritdoc />
         public abstract IEnumerable<ScriptType> NewParameterTypes { get; }
+
+        /// <inheritdoc />
+        public int ParamToRename { get; set; } = -1;
 
         /// <inheritdoc />
         public event Action SurfaceLoaded;

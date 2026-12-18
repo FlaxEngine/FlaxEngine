@@ -13,8 +13,7 @@ namespace FlaxEditor.GUI
     [HideInEditor]
     public class ClickableLabel : Label
     {
-        private bool _leftClick;
-        private bool _isRightDown;
+        private bool _leftClick, _isRightDown, _isMiddleDown;
 
         /// <summary>
         /// The double click event.
@@ -31,10 +30,16 @@ namespace FlaxEditor.GUI
         /// </summary>
         public Action RightClick;
 
+        /// <summary>
+        /// The middle mouse button click event.
+        /// </summary>
+        public Action MiddleClick;
+
         /// <inheritdoc />
         public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
         {
-            DoubleClick?.Invoke();
+            if (button == MouseButton.Left)
+                DoubleClick?.Invoke();
 
             return base.OnMouseDoubleClick(location, button);
         }
@@ -46,6 +51,8 @@ namespace FlaxEditor.GUI
                 _leftClick = true;
             else if (button == MouseButton.Right)
                 _isRightDown = true;
+            else if (button == MouseButton.Middle)
+                _isMiddleDown = true;
 
             return base.OnMouseDown(location, button);
         }
@@ -63,6 +70,11 @@ namespace FlaxEditor.GUI
                 _isRightDown = false;
                 RightClick?.Invoke();
             }
+            else if (button == MouseButton.Middle && _isMiddleDown)
+            {
+                _isMiddleDown = false;
+                MiddleClick?.Invoke();
+            }
 
             return base.OnMouseUp(location, button);
         }
@@ -72,8 +84,20 @@ namespace FlaxEditor.GUI
         {
             _leftClick = false;
             _isRightDown = false;
+            _isMiddleDown = false;
 
             base.OnMouseLeave();
+        }
+
+        /// <inheritdoc />
+        public override void OnDestroy()
+        {
+            DoubleClick = null;
+            LeftClick = null;
+            RightClick = null;
+            MiddleClick = null;
+
+            base.OnDestroy();
         }
     }
 }

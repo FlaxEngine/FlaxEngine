@@ -20,26 +20,29 @@
 #include <ThirdParty/assimp/scene.h>
 #include <ThirdParty/assimp/version.h>
 #include <ThirdParty/assimp/postprocess.h>
-#include <ThirdParty/assimp/LogStream.hpp>
 #include <ThirdParty/assimp/DefaultLogger.hpp>
 #include <ThirdParty/assimp/Logger.hpp>
 
-class AssimpLogStream : public Assimp::LogStream
+class AssimpLogger final : public Assimp::Logger
 {
 public:
-    AssimpLogStream()
+    AssimpLogger()
+        : Logger(NORMAL)
     {
-        Assimp::DefaultLogger::create("");
-        Assimp::DefaultLogger::get()->attachStream(this);
     }
 
-    ~AssimpLogStream()
+    bool attachStream(Assimp::LogStream*, unsigned int) override
     {
-        Assimp::DefaultLogger::get()->detachStream(this);
-        Assimp::DefaultLogger::kill();
+        return false;
     }
 
-    void write(const char* message) override
+    bool detachStream(Assimp::LogStream*, unsigned int) override
+    {
+        return false;
+    }
+
+private:
+    static void Write(const Char* type, const char* message)
     {
         String s(message);
         if (s.Length() <= 0)
@@ -52,9 +55,48 @@ public:
             else if (c >= 255)
                 c = '?';
         }
-        LOG(Info, "[Assimp]: {0}", s);
+        LOG(Info, "[Assimp]: {0}: {1}", type, s);
+    }
+
+    void OnDebug(const char* message) override
+    {
+        if (m_Severity >= DEBUGGING)
+            Write(TEXT("Debug"), message);
+    }
+
+    void OnVerboseDebug(const char* message) override
+    {
+        if (m_Severity >= VERBOSE)
+            Write(TEXT("Debug"), message);
+    }
+
+    void OnInfo(const char* message) override
+    {
+        Write(TEXT("Info"), message);
+    }
+
+    void OnWarn(const char* message) override
+    {
+        Write(TEXT("Warn"), message);
+    }
+
+    void OnError(const char* message) override
+    {
+        Write(TEXT("Error"), message);
     }
 };
+
+Assimp::Logger* GetAssimpLogger()
+{
+    static Assimp::Logger* logger = []()
+    {
+        auto result = new AssimpLogger();
+        Assimp::DefaultLogger::set(result);
+        LOG(Info, "Assimp {0}.{1}.{2}", aiGetVersionMajor(), aiGetVersionMinor(), aiGetVersionRevision());
+        return result;
+    }();
+    return logger;
+}
 
 Float2 ToFloat2(const aiVector2D& v)
 {
@@ -148,7 +190,6 @@ struct AssimpBone
 struct AssimpImporterData
 {
     Assimp::Importer AssimpImporter;
-    AssimpLogStream AssimpLogStream;
     const String Path;
     const aiScene* Scene = nullptr;
     const ModelTool::Options& Options;
@@ -227,6 +268,8 @@ void ProcessNodes(AssimpImporterData& data, aiNode* aNode, int32 parentIndex)
 
     Matrix transform = ToMatrix(aNode->mTransformation);
     transform.Decompose(node.LocalTransform);
+    if (data.Options.IgnoreNodesScale)
+        node.LocalTransform.Scale = Float3::One;
     data.Nodes.Add(node);
 
     // Process the children
@@ -435,6 +478,12 @@ bool ProcessMesh(ModelData& result, AssimpImporterData& data, const aiMesh* aMes
             }
         }
     }
+
+    if (data.Options.OptimizeMeshes)
+    {
+        mesh.Optimize();
+    }
+
     return false;
 }
 
@@ -463,7 +512,7 @@ bool ImportTexture(ModelData& result, AssimpImporterData& data, aiString& aFilen
     return true;
 }
 
-bool ImportMaterialTexture(ModelData& result, AssimpImporterData& data, const aiMaterial* aMaterial, aiTextureType aTextureType, int32& textureIndex, TextureEntry::TypeHint type)
+bool ImportMaterialTexture(ModelData& result, AssimpImporterData& data, const aiMaterial* aMaterial, aiTextureType aTextureType, int32& textureIndex, TextureEntry::TypeHint type, bool sRGB = false)
 {
     aiString aFilename;
     if (aMaterial->GetTexture(aTextureType, 0, &aFilename, nullptr, nullptr, nullptr, nullptr) == AI_SUCCESS)
@@ -503,6 +552,7 @@ bool ImportMaterialTexture(ModelData& result, AssimpImporterData& data, const ai
         auto& texture = result.Textures.AddOne();
         texture.FilePath = path;
         texture.Type = type;
+        texture.sRGB = sRGB;
         texture.AssetID = Guid::Empty;
         return true;
     }
@@ -540,21 +590,25 @@ bool ImportMaterials(ModelData& result, AssimpImporterData& data, String& errorM
             float aFloat;
             if (aMaterial->Get(AI_MATKEY_OPACITY, aFloat) == AI_SUCCESS)
                 materialSlot.Opacity.Value = aFloat;
-            if (aMaterial->Get(AI_MATKEY_GLOSSINESS_FACTOR, aFloat) == AI_SUCCESS)
+            if (aMaterial->Get(AI_MATKEY_ROUGHNESS_FACTOR, aFloat) == AI_SUCCESS)
+                materialSlot.Roughness.Value = aFloat;
+            else if (aMaterial->Get(AI_MATKEY_GLOSSINESS_FACTOR, aFloat) == AI_SUCCESS)
                 materialSlot.Roughness.Value = 1.0f - aFloat;
             else if (aMaterial->Get(AI_MATKEY_SHININESS, aFloat) == AI_SUCCESS)
                 materialSlot.Roughness.Value = MaterialSlotEntry::ShininessToRoughness(aFloat);
+            if (aMaterial->Get(AI_MATKEY_METALLIC_FACTOR, aFloat) == AI_SUCCESS)
+                materialSlot.Metalness.Value = aFloat;
             if (aMaterial->Get(AI_MATKEY_EMISSIVE_INTENSITY, aFloat) == AI_SUCCESS)
                 materialSlot.Emissive.Color *= aFloat;
 
             if (EnumHasAnyFlags(data.Options.ImportTypes, ImportDataTypes::Textures))
             {
-                ImportMaterialTexture(result, data, aMaterial, aiTextureType_DIFFUSE, materialSlot.Diffuse.TextureIndex, TextureEntry::TypeHint::ColorRGB);
+                ImportMaterialTexture(result, data, aMaterial, aiTextureType_DIFFUSE, materialSlot.Diffuse.TextureIndex, TextureEntry::TypeHint::ColorRGB, true);
                 ImportMaterialTexture(result, data, aMaterial, aiTextureType_EMISSIVE, materialSlot.Emissive.TextureIndex, TextureEntry::TypeHint::ColorRGB);
                 ImportMaterialTexture(result, data, aMaterial, aiTextureType_NORMALS, materialSlot.Normals.TextureIndex, TextureEntry::TypeHint::Normals);
                 ImportMaterialTexture(result, data, aMaterial, aiTextureType_OPACITY, materialSlot.Opacity.TextureIndex, TextureEntry::TypeHint::ColorRGBA);
                 ImportMaterialTexture(result, data, aMaterial, aiTextureType_METALNESS, materialSlot.Metalness.TextureIndex, TextureEntry::TypeHint::ColorRGB);
-                ImportMaterialTexture(result, data, aMaterial, aiTextureType_DIFFUSE_ROUGHNESS, materialSlot.Roughness.TextureIndex, TextureEntry::TypeHint::ColorRGB);
+                ImportMaterialTexture(result, data, aMaterial, aiTextureType_DIFFUSE_ROUGHNESS, materialSlot.Roughness.TextureIndex, TextureEntry::TypeHint::ColorRGB, true);
 
                 if (materialSlot.Roughness.TextureIndex != -1 && (data.Path.EndsWith(TEXT(".gltf")) || data.Path.EndsWith(TEXT(".glb"))))
                 {
@@ -696,12 +750,7 @@ void ImportAnimation(int32 index, ModelData& data, AssimpImporterData& importerD
 
 bool ModelTool::ImportDataAssimp(const String& path, ModelData& data, Options& options, String& errorMsg)
 {
-    static bool AssimpInited = false;
-    if (!AssimpInited)
-    {
-        AssimpInited = true;
-        LOG(Info, "Assimp {0}.{1}.{2}", aiGetVersionMajor(), aiGetVersionMinor(), aiGetVersionRevision());
-    }
+    GetAssimpLogger();
     bool importMeshes = EnumHasAnyFlags(options.ImportTypes, ImportDataTypes::Geometry);
     bool importAnimations = EnumHasAnyFlags(options.ImportTypes, ImportDataTypes::Animations);
     AssimpImporterData context(path, options);
@@ -727,7 +776,7 @@ bool ModelTool::ImportDataAssimp(const String& path, ModelData& data, Options& o
         if (options.ReverseWindingOrder)
             flags &= ~aiProcess_FlipWindingOrder;
         if (options.OptimizeMeshes)
-            flags |= aiProcess_OptimizeMeshes | aiProcess_SplitLargeMeshes | aiProcess_ImproveCacheLocality;
+            flags |= aiProcess_OptimizeMeshes;
         if (options.MergeMeshes)
             flags |= aiProcess_RemoveRedundantMaterials;
     }

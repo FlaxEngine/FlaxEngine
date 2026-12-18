@@ -144,7 +144,7 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
                 "			collision = any(absDir >= size);\n"
                 "		else\n"
                 "			collision = all(absDir <= size);\n"
-                "		kill = kill || collision\n"
+                "		kill = kill || collision;\n"
                 "	}}\n"
             ), position.Value, boxCenter.Value, boxSize.Value, invert);
         break;
@@ -207,7 +207,7 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
         auto roughness = tryGetValue(node->GetBox(3), 5, Value::Zero).AsFloat();
         auto intensity = tryGetValue(node->GetBox(4), 6, Value::Zero).AsFloat();
         auto octavesCount = tryGetValue(node->GetBox(5), 7, Value::Zero).AsInt();
-        _includes.Add(TEXT("./Flax/Noise.hlsl"));
+        _includes.Add(TEXT("./Flax/Math/Noise.hlsl"));
         // TODO: build fieldTransformMatrix and invFieldTransformMatrix on CPU and pass in constant buffer - no need to support field transform per particle
         _writer.Write(
             TEXT(
@@ -619,7 +619,7 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
         String wsPos = position.Value;
         if (IsLocalSimulationSpace())
             wsPos = String::Format(TEXT("mul(float4({0}, 1), WorldMatrix).xyz"), wsPos);
-        _includes.Add(TEXT("./Flax/GlobalSignDistanceField.hlsl"));
+        _includes.Add(TEXT("./Flax/Utils/GlobalSignDistanceField.hlsl"));
         _writer.Write(
             TEXT(
                 "	{{\n"
@@ -843,10 +843,10 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
                 "	{{\n"
                 "		// Collision (depth)\n"
                 "		float3 nextPos = {0} + {1} * DeltaTime;\n"
-                "		nextPos = mul(float4(nextPos, 1), WorldMatrix).xyz;\n" // TODO: don't transform by WorldMatrix if particle system uses World Space simulation
+                "		nextPos = PROJECT_POINT(float4(nextPos, 1), WorldMatrix).xyz;\n" // TODO: don't transform by WorldMatrix if particle system uses World Space simulation
 
-                "		float3 viewPos = mul(float4(nextPos, 1), ViewMatrix);\n"
-                "		float4 projPos = mul(float4(nextPos, 1), ViewProjectionMatrix);\n"
+                "		float3 viewPos = PROJECT_POINT(float4(nextPos, 1), ViewMatrix);\n"
+                "		float4 projPos = PROJECT_POINT(float4(nextPos, 1), ViewProjectionMatrix);\n"
                 "		projPos.xyz /= projPos.w;\n"
                 "		if (all(abs(projPos.xy) < 1.0f))\n"
                 "		{{\n"
@@ -871,8 +871,8 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
                 "				viewPos.z = linearDepth;\n"
                 "				\n"
 
-                "				{0} = mul(float4(viewPos, 1), InvViewMatrix).xyz;\n" // TODO: don't transform by WorldMatrix if particle system uses World Space simulation
-                "				{0} = mul(float4({0}, 1), InvWorldMatrix).xyz;\n" // TODO: don't transform by WorldMatrix if particle system uses World Space simulation
+                "				{0} = PROJECT_POINT(float4(viewPos, 1), InvViewMatrix).xyz;\n" // TODO: don't transform by WorldMatrix if particle system uses World Space simulation
+                "				{0} = PROJECT_POINT(float4({0}, 1), InvWorldMatrix).xyz;\n" // TODO: don't transform by WorldMatrix if particle system uses World Space simulation
                 COLLISION_LOGIC()
 
                 "		}}\n"
@@ -900,7 +900,7 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
         const Value stickForce = GetValue(node->GetBox(3), 5).AsFloat();
 
         auto param = findOrAddGlobalSDF();
-        _includes.Add(TEXT("./Flax/GlobalSignDistanceField.hlsl"));
+        _includes.Add(TEXT("./Flax/Utils/GlobalSignDistanceField.hlsl"));
         _writer.Write(
             TEXT(
                 "	{{\n"
@@ -924,7 +924,7 @@ void ParticleEmitterGPUGenerator::ProcessModule(Node* node)
     {
         COLLISION_BEGIN();
         auto param = findOrAddGlobalSDF();
-        _includes.Add(TEXT("./Flax/GlobalSignDistanceField.hlsl"));
+        _includes.Add(TEXT("./Flax/Utils/GlobalSignDistanceField.hlsl"));
         const Char* format = IsLocalSimulationSpace()
                                  ? TEXT(
                                      "	{{\n"

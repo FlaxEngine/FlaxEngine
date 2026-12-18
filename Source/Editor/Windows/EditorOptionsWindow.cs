@@ -1,9 +1,13 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+// Enables global search from all tabs isnetad of per-tab search
+#define SEARCH_ALL_TABS
+
 using System;
 using System.Collections.Generic;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.GUI;
+using FlaxEditor.GUI.Input;
 using FlaxEditor.GUI.Tabs;
 using FlaxEditor.Options;
 using FlaxEngine;
@@ -25,6 +29,20 @@ namespace FlaxEditor.Windows
         private ToolStripButton _saveButton;
         private readonly Undo _undo;
         private readonly List<Tab> _customTabs = new List<Tab>();
+        private SearchBox _searchBox;
+#if SEARCH_ALL_TABS
+        private List<KeyValuePair<Tab, CustomEditorPresenter>> _presenters = new();
+        private VerticalPanel _searchResultsPanel;
+#endif
+
+        /// <summary>
+        /// The current search field text.
+        /// </summary>
+        public string SearchText
+        {
+            get => _searchBox.Text;
+            set => _searchBox.Text = value;
+        }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="EditorOptionsWindow"/> class.
@@ -34,7 +52,8 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Editor Options";
-            
+            Icon = editor.Icons.General_Settings;
+
             // Undo
             _undo = new Undo();
             _undo.UndoDone += OnUndoRedo;
@@ -45,18 +64,44 @@ namespace FlaxEditor.Windows
             {
                 Parent = this
             };
-            _saveButton = (ToolStripButton)toolstrip.AddButton(editor.Icons.Save64, SaveData).LinkTooltip("Save");
+            _saveButton = (ToolStripButton)toolstrip.AddButton(editor.Icons.Generic_Save, SaveData).LinkTooltip("Save.");
             _saveButton.Enabled = false;
+
+            // Header panel for search
+            CustomEditorsUtil.BuildSearchBar(this, out _searchBox, toolstrip.Bottom);
+            _searchBox.TextChanged += ApplySearchFilter;
 
             _tabs = new Tabs
             {
                 Orientation = Orientation.Vertical,
                 AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, toolstrip.Bottom, 0),
+                Offsets = new Margin(0, 0, _searchBox.Parent.Bottom, 0),
                 TabsSize = new Float2(120, 32),
                 UseScroll = true,
                 Parent = this
             };
+#if !SEARCH_ALL_TABS
+            _tabs.SelectedTabChanged += OnSelectedTabChanged;
+#endif
+
+#if SEARCH_ALL_TABS
+            var searchResultsScrollPanel = new Panel(ScrollBars.Vertical)
+            {
+                AnchorPreset = AnchorPresets.StretchAll,
+                Offsets = _tabs.Offsets,
+                Parent = this
+            };
+            _searchResultsPanel = new VerticalPanel
+            {
+                AnchorPreset = AnchorPresets.HorizontalStretchTop,
+                Offsets = Margin.Zero,
+                Pivot = Float2.Zero,
+                IsScrollable = true,
+                AutoSize = true,
+                Spacing = Utilities.Constants.UIMargin,
+                Parent = searchResultsScrollPanel,
+            };
+#endif
 
             CreateTab("General", () => _options.General);
             CreateTab("Interface", () => _options.Interface);
@@ -94,6 +139,17 @@ namespace FlaxEditor.Windows
             settings.Panel.Parent = panel;
             settings.Panel.Tag = getValue;
             settings.Modified += MarkAsEdited;
+#if SEARCH_ALL_TABS
+            _presenters.Add(new KeyValuePair<Tab, CustomEditorPresenter>(tab, settings));
+#else
+            settings.AfterLayout += layout =>
+            {
+                if (_tabs.SelectedTab == tab)
+                {
+                    ApplySearchFilter();
+                }
+            };
+#endif
 
             return tab;
         }
@@ -104,6 +160,8 @@ namespace FlaxEditor.Windows
             {
                 _saveButton.Enabled = true;
                 _isDataDirty = true;
+                if (!Title.EndsWith('*'))
+                    Title += "*";
             }
         }
 
@@ -113,6 +171,8 @@ namespace FlaxEditor.Windows
             {
                 _saveButton.Enabled = false;
                 _isDataDirty = false;
+                if (Title.EndsWith('*'))
+                    Title = Title.Remove(Title.Length - 1);
             }
         }
 
@@ -275,6 +335,55 @@ namespace FlaxEditor.Windows
             }
 
             return base.OnClosing(reason);
+        }
+
+#if !SEARCH_ALL_TABS
+        private void OnSelectedTabChanged(Tabs tabs)
+        {
+            if (IsDisposing)
+                return;
+            ApplySearchFilter();
+        }
+
+        private CustomEditorPresenter GetTabPresenter(Tab tab)
+        {
+            if (tab == null)
+                return null;
+            var panel = tab.GetChild<Panel>();
+            var settingsPanel = panel?.GetChild<CustomEditorPresenter.PresenterPanel>();
+            return settingsPanel?.Presenter;
+        }
+#endif
+
+        private void ApplySearchFilter()
+        {
+#if SEARCH_ALL_TABS
+            LockChildrenRecursive();
+            bool noSearch = string.IsNullOrEmpty(_searchBox.Text);
+            _tabs.Visible = noSearch;
+            _searchResultsPanel.Visible = !noSearch;
+            foreach (var e in _presenters)
+            {
+                e.Value.ApplySearchFilter(_searchBox.Text);
+                if (noSearch)
+                {
+                    // Move properties back to the tab
+                    e.Value.Panel.AnchorPreset = AnchorPresets.StretchAll;
+                    e.Value.Panel.Parent = e.Key.GetChild<Panel>();
+                }
+                else
+                {
+                    // Show all presenters stacked together
+                    e.Value.Panel.AnchorPreset = AnchorPresets.TopLeft;
+                    e.Value.Panel.Parent = _searchResultsPanel;
+                }
+            }
+            UnlockChildrenRecursive();
+            PerformLayout();
+#else
+            var presenter = GetTabPresenter(_tabs.SelectedTab);
+            presenter?.ApplySearchFilter(_searchBox.Text);
+#endif
         }
     }
 }

@@ -221,7 +221,7 @@ namespace FlaxEditor.GUI.Timeline.Tracks
             {
                 // Draw more visible dot for the event that maintains size even when zooming out
                 var style = Style.Current;
-                var icon = Editor.Instance.Icons.VisjectBoxClosed32;
+                var icon = Editor.Instance.Icons.Visject_DotSolid;
                 var size = Height - 2.0f;
                 var rect = new Rectangle(new Float2(size * -0.5f) + Size * 0.5f, new Float2(size));
                 var outline = Color.Black; // Shadow

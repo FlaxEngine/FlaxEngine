@@ -6,6 +6,8 @@
 #include "Engine/Core/Types/Nullable.h"
 #include "Engine/Platform/Window.h"
 #include "Engine/Engine/EngineService.h"
+#include "Engine/Input/Input.h"
+#include "Engine/Input/Mouse.h"
 #if USE_EDITOR
 #include "Editor/Editor.h"
 #include "Editor/Managed/ManagedEditor.h"
@@ -13,10 +15,16 @@
 #include "Engine/Engine/Engine.h"
 #endif
 
-Nullable<bool> Fullscreen;
-Nullable<Float2> Size;
-bool CursorVisible = true;
-CursorLockMode CursorLock = CursorLockMode::None;
+namespace
+{
+    Nullable<bool> Fullscreen;
+    Nullable<Float2> Size;
+    bool CursorVisible = true;
+    CursorType CachedCursorType = CursorType::Default;
+    CursorLockMode CursorLock = CursorLockMode::None;
+    CursorLockMode PendingCursorLock = CursorLockMode::None;
+    bool LastGameViewportFocus = false;
+}
 
 class ScreenService : public EngineService
 {
@@ -100,10 +108,17 @@ void Screen::SetCursorVisible(const bool value)
 #else
 	const auto win = Engine::MainWindow;
 #endif
-    if (win && Engine::HasGameViewportFocus())
+    if (!value && win)
     {
-        win->SetCursor(value ? CursorType::Default : CursorType::Hidden);
+        // Cache cursor used before hiding it to restore it later (eg. if game uses image cursor and hides it for a while)
+        CachedCursorType = win->GetCursor();
+        if (CachedCursorType == CursorType::Hidden)
+            CachedCursorType = CursorType::Default;
     }
+    if (win && Engine::HasGameViewportFocus())
+        win->SetCursor(value ? CachedCursorType : CursorType::Hidden);
+    else if (win)
+        win->SetCursor(CachedCursorType);
     CursorVisible = value;
 }
 
@@ -116,21 +131,59 @@ void Screen::SetCursorLock(CursorLockMode mode)
 {
 #if USE_EDITOR
     const auto win = Editor::Managed->GetGameWindow(true);
+    Rectangle bounds(Editor::Managed->GameViewportToScreen(Float2::Zero), Editor::Managed->GetGameWindowSize());
+    if (win)
+    {
+        bounds = Rectangle(win->ScreenToClient(bounds.GetTopLeft()), bounds.Size);
+
+        // Don't change lock mode in play mode when viewport doesn't have focus
+        if (mode != CursorLockMode::None && Editor::IsPlayMode && !Engine::HasGameViewportFocus())
+        {
+            PendingCursorLock = mode;
+            return;
+        }
+        PendingCursorLock = CursorLockMode::None;
+    }
 #else
     const auto win = Engine::MainWindow;
-#endif
-    if (win && mode == CursorLockMode::Clipped)
+    Rectangle bounds = Rectangle::Empty;
+    if (win)
+        bounds.Size = win->GetClientSize();
+
+    // Don't change lock mode when window is not focused
+    if (mode != CursorLockMode::None && win && !win->IsFocused())
     {
-#if USE_EDITOR
-        Rectangle bounds(Editor::Managed->GameViewportToScreen(Float2::Zero), Editor::Managed->GetGameWindowSize());
-#else
-        Rectangle bounds = win->GetClientBounds();
-#endif
-        win->StartClippingCursor(bounds);
+        PendingCursorLock = mode;
+        return;
     }
-    else if (win && CursorLock == CursorLockMode::Clipped)
+    PendingCursorLock = CursorLockMode::None;
+#endif
+    if (win)
     {
-        win->EndClippingCursor();
+        bool inRelativeMode = Input::Mouse && Input::Mouse->IsRelative();
+        if (mode == CursorLockMode::Clipped)
+            win->StartClippingCursor(bounds);
+#if PLATFORM_SDL
+        else if (mode == CursorLockMode::Locked)
+        {
+            // Use mouse clip region to restrict the cursor in one spot
+            win->StartClippingCursor(Rectangle(bounds.GetCenter(), Float2(1, 1)));
+        }
+        else if (CursorLock == CursorLockMode::Locked || CursorLock == CursorLockMode::Clipped)
+            win->EndClippingCursor();
+#else
+        else if (CursorLock == CursorLockMode::Clipped)
+            win->EndClippingCursor();
+#endif
+
+        if (Input::Mouse)
+        {
+            // Enable relative mode when cursor is restricted
+            if (mode != CursorLockMode::None)
+                Input::Mouse->SetRelativeMode(true, win);
+            else if (mode == CursorLockMode::None && inRelativeMode)
+                Input::Mouse->SetRelativeMode(false, win);
+        }
     }
     CursorLock = mode;
 }
@@ -164,8 +217,6 @@ void Screen::SetGameWindowMode(GameWindowMode windowMode)
     switch (windowMode)
     {
     case GameWindowMode::Windowed:
-        if (GetIsFullscreen())
-            SetIsFullscreen(false);
         win->SetBorderless(false, false);
         break;
     case GameWindowMode::Fullscreen:
@@ -190,8 +241,16 @@ void ScreenService::Update()
 {
 #if USE_EDITOR
     // Sync current cursor state in Editor (eg. when viewport focus can change)
-    Screen::SetCursorVisible(CursorVisible);
+    const auto win = Editor::Managed->GetGameWindow(true);
+    bool gameViewportFocus = win && Engine::HasGameViewportFocus();
+    if (gameViewportFocus != LastGameViewportFocus)
+        Screen::SetCursorVisible(CursorVisible);
+    LastGameViewportFocus = gameViewportFocus;
 #endif
+
+    // Sync pending cursor lock mode
+    if (PendingCursorLock != CursorLockMode::None && Engine::HasGameViewportFocus())
+        Screen::SetCursorLock(PendingCursorLock);
 }
 
 void ScreenService::Draw()
@@ -218,7 +277,11 @@ void ScreenService::Draw()
 		auto win = Engine::MainWindow;
 		if (win)
 		{
-			win->SetClientSize(Size.GetValue());
+            Float2 sizeDelta = Size.GetValue() - win->GetClientSize();
+            Rectangle newBiunds(win->GetClientPosition(), Size.GetValue());
+            if (!win->IsMaximized())
+                newBiunds -= sizeDelta * 0.5f;
+            win->SetClientBounds(newBiunds);
 		}
 
 		Size.Reset();

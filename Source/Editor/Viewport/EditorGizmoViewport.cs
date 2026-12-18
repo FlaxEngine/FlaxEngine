@@ -76,8 +76,13 @@ namespace FlaxEditor.Viewport
         /// <inheritdoc />
         public bool SnapToVertex => ContainsFocus && Editor.Instance.Options.Options.Input.SnapToVertex.Process(Root);
 
+#if PLATFORM_SDL
+        /// <inheritdoc />
+        public Float2 MouseDelta => FlaxEngine.Input.MousePositionDelta;
+#else
         /// <inheritdoc />
         public Float2 MouseDelta => _mouseDelta;
+#endif
 
         /// <inheritdoc />
         public bool UseSnapping => Root?.GetKey(KeyboardKeys.Control) ?? false;
@@ -158,7 +163,7 @@ namespace FlaxEditor.Viewport
 
             // Transform space widget
             var transformSpaceWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var transformSpaceToggle = new ViewportWidgetButton(string.Empty, editor.Icons.Globe32, null, true)
+            var transformSpaceToggle = new ViewportWidgetButton(string.Empty, editor.Icons.Generic_Globe, null, true)
             {
                 Checked = transformGizmo.ActiveTransformSpace == TransformGizmoBase.TransformSpace.World,
                 TooltipText = $"Gizmo transform space (world or local) ({inputOptions.ToggleTransformSpace})",
@@ -192,7 +197,7 @@ namespace FlaxEditor.Viewport
 
             // Scale snapping widget
             var scaleSnappingWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var enableScaleSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.ScaleSnap32, null, true)
+            var enableScaleSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Transform_ScaleSnap, null, true)
             {
                 Checked = transformGizmo.ScaleSnapEnabled,
                 TooltipText = "Enable scale snapping",
@@ -242,7 +247,7 @@ namespace FlaxEditor.Viewport
 
             // Rotation snapping widget
             var rotateSnappingWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var enableRotateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.RotateSnap32, null, true)
+            var enableRotateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Transform_RotateSnap, null, true)
             {
                 Checked = transformGizmo.RotationSnapEnabled,
                 TooltipText = "Enable rotation snapping",
@@ -292,7 +297,7 @@ namespace FlaxEditor.Viewport
 
             // Translation snapping widget
             var translateSnappingWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-            var enableTranslateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Grid32, null, true)
+            var enableTranslateSnapping = new ViewportWidgetButton(string.Empty, editor.Icons.Transform_Grid, null, true)
             {
                 Checked = transformGizmo.TranslationSnapEnable,
                 TooltipText = "Enable position snapping",
@@ -371,6 +376,7 @@ namespace FlaxEditor.Viewport
             translateSnapping.Parent = translateSnappingWidget;
             translateSnappingWidget.Parent = viewport;
 
+#if false // Those buttons duplicate functionality on toolbar
             // Gizmo mode widget
             var gizmoMode = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
             var gizmoModeTranslate = new ViewportWidgetButton(string.Empty, editor.Icons.Translate32, null, true)
@@ -403,6 +409,7 @@ namespace FlaxEditor.Viewport
                 gizmoModeRotate.Checked = mode == TransformGizmoBase.Mode.Rotate;
                 gizmoModeScale.Checked = mode == TransformGizmoBase.Mode.Scale;
             };
+#endif
 
             // Setup input actions
             viewport.InputActions.Add(options => options.TranslateMode, () =>

@@ -14,16 +14,15 @@ namespace FlaxEditor.GUI.Docking
     public class DockPanelProxy : ContainerControl
     {
         private DockPanel _panel;
-        private InterfaceOptions.TabCloseButtonVisibility closeButtonVisibility;
+        private InterfaceOptions.TabCloseButtonVisibility _closeButtonVisibility;
         private double _dragEnterTime = -1;
-        private float _tabHeight = Editor.Instance.Options.Options.Interface.TabHeight;
-        private bool _useMinimumTabWidth = Editor.Instance.Options.Options.Interface.UseMinimumTabWidth;
-        private float _minimumTabWidth = Editor.Instance.Options.Options.Interface.MinimumTabWidth;
-#if PLATFORM_WINDOWS
-        private readonly bool _hideTabForSingleTab = Editor.Instance.Options.Options.Interface.HideSingleTabWindowTabBars;
-#else
-        private readonly bool _hideTabForSingleTab = false;
-#endif
+        private float _tabHeight, _minimumTabWidth, _scrollOffset;
+        private Float2 _mouseDragOffset;
+        private bool _useMinimumTabWidth, _isMovingWindow;
+        private readonly bool _hideTabForSingleTab = Utilities.Utils.HideSingleTabWindowTabBars();
+        private const float _headerTopMargin = 6;
+        private const bool FillSingleTab = false;
+        internal static float DefaultHeight => Editor.Instance.Options.Options.Interface.TabHeight + 4 + _headerTopMargin;
 
         /// <summary>
         /// The is mouse down flag (left button).
@@ -46,6 +45,11 @@ namespace FlaxEditor.GUI.Docking
         public bool IsMouseDownOverCross;
 
         /// <summary>
+        /// The mouse cursor over window.
+        /// </summary>
+        public DockWindow MouseOverWindow;
+
+        /// <summary>
         /// The mouse down window.
         /// </summary>
         public DockWindow MouseDownWindow;
@@ -56,12 +60,20 @@ namespace FlaxEditor.GUI.Docking
         public Float2 MousePosition = Float2.Minimum;
 
         /// <summary>
+        /// The mouse position.
+        /// </summary>
+        public Float2 MouseStartPosition = Float2.Minimum;
+
+        /// <summary>
         /// The start drag asynchronous window.
         /// </summary>
         public DockWindow StartDragAsyncWindow;
 
-        private Rectangle HeaderRectangle => new Rectangle(0, 0, Width, _tabHeight);
-        private bool IsSingleFloatingWindow => _hideTabForSingleTab && _panel.TabsCount == 1 && _panel.IsFloating && _panel.ChildPanelsCount == 0;
+        internal bool IsUsingDockPanel => MouseOverWindow != null || StartDragAsyncWindow != null || (_panel is FloatWindowDockPanel floatPanel && floatPanel.IsDragging);
+        private bool CanScrollTabs => _panel.TabsCount > 1;
+        private float TabsScroll { get => _scrollOffset; set => _scrollOffset = Mathf.Clamp(value, Mathf.Min(Width - GetTotalTabsWidth(), 0), 0); }
+        private Rectangle HeaderRectangle => new Rectangle(0, 0, Width, _tabHeight + _headerTopMargin);
+        internal bool IsSingleFloatingWindow => _hideTabForSingleTab && _panel.TabsCount == 1 && _panel.IsFloating && _panel.ChildPanelsCount == 0;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DockPanelProxy"/> class.
@@ -74,47 +86,58 @@ namespace FlaxEditor.GUI.Docking
             AnchorPreset = AnchorPresets.StretchAll;
             Offsets = Margin.Zero;
 
-            Editor.Instance.Options.OptionsChanged += OnEditorOptionsChanged;
-            OnEditorOptionsChanged(Editor.Instance.Options.Options);
+            var options = Editor.Instance.Options;
+            var interfaceOptions = options.Options.Interface;
+            _tabHeight = interfaceOptions.TabHeight + 4;
+            _useMinimumTabWidth = interfaceOptions.UseMinimumTabWidth;
+            _minimumTabWidth = interfaceOptions.MinimumTabWidth;
+
+            options.OptionsChanged += OnEditorOptionsChanged;
+            OnEditorOptionsChanged(options.Options);
         }
 
         private void OnEditorOptionsChanged(EditorOptions options)
         {
-            closeButtonVisibility = options.Interface.ShowTabCloseButton;
+            _closeButtonVisibility = options.Interface.ShowTabCloseButton;
         }
 
-        private DockWindow GetTabAtPos(Float2 position, out bool closeButton)
+        private float GetTotalTabsWidth()
+        {
+            float x = 0;
+            for (int i = 0; i < _panel.TabsCount; i++)
+                x += CalculateTabWidth(_panel.GetTab(i), _closeButtonVisibility);
+            return x;
+        }
+
+        private DockWindow GetTabAtPos(Float2 position, out bool closeButton, out Rectangle tabRect)
         {
             DockWindow result = null;
             closeButton = false;
+            tabRect = new Rectangle();
 
             var tabsCount = _panel.TabsCount;
-            if (tabsCount == 1)
+            if (tabsCount == 1 && FillSingleTab)
             {
                 var crossRect = new Rectangle(Width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, (HeaderRectangle.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
-                if (HeaderRectangle.Contains(position))
+                tabRect = HeaderRectangle;
+                if (tabRect.Contains(ref position))
                 {
                     result = _panel.GetTab(0);
-                    closeButton = crossRect.Contains(position) && IsCloseButtonVisible(result, closeButtonVisibility);
+                    closeButton = crossRect.Contains(ref position) && IsCloseButtonVisible(result, _closeButtonVisibility);
                 }
             }
             else
             {
-                float x = 0;
+                float x = _scrollOffset;
                 for (int i = 0; i < tabsCount; i++)
                 {
                     var tab = _panel.GetTab(i);
-                    float width = CalculateTabWidth(tab, closeButtonVisibility);
-
-                    if (_useMinimumTabWidth && width < _minimumTabWidth)
-                        width = _minimumTabWidth;
-
-                    var tabRect = new Rectangle(x, 0, width, HeaderRectangle.Height);
-                    var isMouseOver = tabRect.Contains(position);
-                    if (isMouseOver)
+                    float width = CalculateTabWidth(tab, _closeButtonVisibility);
+                    tabRect = new Rectangle(x, _headerTopMargin, width, _tabHeight);
+                    if (tabRect.Contains(ref position))
                     {
-                        var crossRect = new Rectangle(x + width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, (HeaderRectangle.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
-                        closeButton = crossRect.Contains(position) && IsCloseButtonVisible(tab, closeButtonVisibility);
+                        var crossRect = new Rectangle(x + width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, tabRect.Y + (tabRect.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
+                        closeButton = crossRect.Contains(ref position) && IsCloseButtonVisible(tab, _closeButtonVisibility);
                         result = tab;
                         break;
                     }
@@ -127,9 +150,16 @@ namespace FlaxEditor.GUI.Docking
 
         private bool IsCloseButtonVisible(DockWindow win, InterfaceOptions.TabCloseButtonVisibility visibilityMode)
         {
-            return visibilityMode != InterfaceOptions.TabCloseButtonVisibility.Never &&
-                (visibilityMode == InterfaceOptions.TabCloseButtonVisibility.Always ||
-                (visibilityMode == InterfaceOptions.TabCloseButtonVisibility.SelectedTab && _panel.SelectedTab == win));
+            switch (visibilityMode)
+            {
+                case InterfaceOptions.TabCloseButtonVisibility.Never:
+                    return false;
+                case InterfaceOptions.TabCloseButtonVisibility.SelectedTab:
+                    return _panel.SelectedTab == win || MouseOverWindow == win;
+                case InterfaceOptions.TabCloseButtonVisibility.Always:
+                default:
+                    return true;
+            }
         }
 
         private float CalculateTabWidth(DockWindow win, InterfaceOptions.TabCloseButtonVisibility visibilityMode)
@@ -137,8 +167,11 @@ namespace FlaxEditor.GUI.Docking
             var iconWidth = win.Icon.IsValid ? DockPanel.DefaultButtonsSize + DockPanel.DefaultLeftTextMargin : 0;
             var width = win.TitleSize.X + DockPanel.DefaultLeftTextMargin + DockPanel.DefaultRightTextMargin + iconWidth;
 
-            if (IsCloseButtonVisible(win, visibilityMode))
+            //if (IsCloseButtonVisible(win, visibilityMode))
                 width += 2 * DockPanel.DefaultButtonsMargin + DockPanel.DefaultButtonsSize;
+
+            if (_useMinimumTabWidth && width < _minimumTabWidth)
+                width = _minimumTabWidth;
 
             return width;
         }
@@ -148,22 +181,22 @@ namespace FlaxEditor.GUI.Docking
             FlaxEngine.Assertions.Assert.IsTrue(_panel.ContainsTab(win));
 
             var tabsCount = _panel.TabsCount;
-            if (tabsCount == 1)
+            if (tabsCount == 1 && FillSingleTab)
             {
                 bounds = HeaderRectangle;
                 return;
             }
             else
             {
-                float x = 0;
+                float x = _scrollOffset;
                 for (int i = 0; i < tabsCount; i++)
                 {
                     var tab = _panel.GetTab(i);
                     var titleSize = tab.TitleSize;
-                    float width = CalculateTabWidth(tab, closeButtonVisibility);
+                    float width = CalculateTabWidth(tab, _closeButtonVisibility);
                     if (tab == win)
                     {
-                        bounds = new Rectangle(x, 0, width, HeaderRectangle.Height);
+                        bounds = new Rectangle(x, _headerTopMargin, width, _tabHeight);
                         return;
                     }
                     x += width;
@@ -175,7 +208,14 @@ namespace FlaxEditor.GUI.Docking
 
         private void StartDrag(DockWindow win)
         {
+            if (_isMovingWindow)
+            {
+                _isMovingWindow = false;
+                Cursor = CursorType.Default;
+            }
+
             // Clear cache
+            MouseOverWindow = null;
             MouseDownWindow = null;
             StartDragAsyncWindow = win;
 
@@ -196,7 +236,7 @@ namespace FlaxEditor.GUI.Docking
                 if (_panel.ChildPanelsCount == 0 && _panel.TabsCount == 1 && _panel.IsFloating)
                 {
                     // Create docking hint window but in an async manner
-                    DockHintWindow.Create(_panel as FloatWindowDockPanel);
+                    WindowDragHelper.StartDragging(_panel as FloatWindowDockPanel, win.RootWindow.Window);
                 }
                 else
                 {
@@ -207,8 +247,25 @@ namespace FlaxEditor.GUI.Docking
                     _panel.SelectTab(index - 1);
 
                     // Create docking hint window
-                    DockHintWindow.Create(win);
+                    WindowDragHelper.StartDragging(win, _panel.RootWindow.Window);
                 }
+            }
+        }
+
+        internal void ScrollTabsTo(DockWindow tab)
+        {
+            if (tab != null && _panel.ContainsTab(tab))
+            {
+                GetTabRect(tab, out var bounds);
+                bounds.Location.X -= _scrollOffset; // Exclude existing scroll value
+                float tabLeft = bounds.Left;
+                float tabRight = bounds.Right;
+                float viewLeft = -TabsScroll;
+                float viewRight = Width - TabsScroll;
+                if (tabLeft < viewLeft)
+                    TabsScroll = -tabLeft;
+                else if (tabRight > viewRight)
+                    TabsScroll = Width - tabRight;
             }
         }
 
@@ -217,24 +274,25 @@ namespace FlaxEditor.GUI.Docking
         {
             base.Draw();
 
-            // Cache data
             var style = Style.Current;
             var window = Root;
             bool containsFocus = ContainsFocus && ((WindowRootControl)window).Window.IsFocused;
             var headerRect = HeaderRectangle;
             var tabsCount = _panel.TabsCount;
+            if (!CanScrollTabs)
+                _scrollOffset = 0;
 
             // Return and don't draw tab if only 1 window and it is floating
             if (IsSingleFloatingWindow)
                 return;
 
             // Check if has only one window docked
-            if (tabsCount == 1)
+            if (tabsCount == 1 && FillSingleTab)
             {
                 var tab = _panel.GetTab(0);
 
                 // Draw header
-                bool isMouseOver = headerRect.Contains(MousePosition);
+                bool isMouseOver = headerRect.Contains(ref MousePosition);
                 Render2D.FillRectangle(headerRect, containsFocus ? style.BackgroundSelected : isMouseOver ? style.BackgroundHighlighted : style.LightBackground);
 
                 float iconWidth = tab.Icon.IsValid ? DockPanel.DefaultButtonsSize + DockPanel.DefaultLeftTextMargin : 0;
@@ -243,7 +301,7 @@ namespace FlaxEditor.GUI.Docking
                 {
                     Render2D.DrawSprite(
                         tab.Icon,
-                        new Rectangle(DockPanel.DefaultLeftTextMargin, (HeaderRectangle.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize),
+                        new Rectangle(DockPanel.DefaultLeftTextMargin, (headerRect.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize),
                         style.Foreground);
 
                 }
@@ -252,16 +310,16 @@ namespace FlaxEditor.GUI.Docking
                 Render2D.DrawText(
                     style.FontMedium,
                     tab.Title,
-                    new Rectangle(DockPanel.DefaultLeftTextMargin + iconWidth, 0, Width - DockPanel.DefaultLeftTextMargin - DockPanel.DefaultButtonsSize - 2 * DockPanel.DefaultButtonsMargin, HeaderRectangle.Height),
+                    new Rectangle(DockPanel.DefaultLeftTextMargin + iconWidth, 0, Width - DockPanel.DefaultLeftTextMargin - DockPanel.DefaultButtonsSize - 2 * DockPanel.DefaultButtonsMargin, headerRect.Height),
                     style.Foreground,
                     TextAlignment.Near,
                     TextAlignment.Center);
 
-                if (IsCloseButtonVisible(tab, closeButtonVisibility))
+                if (IsCloseButtonVisible(tab, _closeButtonVisibility))
                 {
                     // Draw cross
-                    var crossRect = new Rectangle(Width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, (HeaderRectangle.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
-                    bool isMouseOverCross = isMouseOver && crossRect.Contains(MousePosition);
+                    var crossRect = new Rectangle(Width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, (headerRect.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
+                    bool isMouseOverCross = isMouseOver && crossRect.Contains(ref MousePosition);
                     if (isMouseOverCross)
                         Render2D.FillRectangle(crossRect, (containsFocus ? style.BackgroundSelected : style.LightBackground) * 1.3f);
                     Render2D.DrawSprite(style.Cross, crossRect, isMouseOverCross ? style.Foreground : style.ForegroundGrey);
@@ -270,80 +328,107 @@ namespace FlaxEditor.GUI.Docking
             else
             {
                 // Draw background
-                Render2D.FillRectangle(headerRect, style.LightBackground);
+                Render2D.FillRectangle(headerRect, style.DarkBackground);
 
                 // Render all tabs
-                float x = 0;
+                float x = 0, selectedX = 0, selectedWidth = 0;
                 for (int i = 0; i < tabsCount; i++)
                 {
-                    // Cache data
                     var tab = _panel.GetTab(i);
-                    var tabColor = Color.Black;
-                    var iconWidth = tab.Icon.IsValid ? DockPanel.DefaultButtonsSize + DockPanel.DefaultLeftTextMargin : 0;
+                    float width = CalculateTabWidth(tab, _closeButtonVisibility);
 
-                    float width = CalculateTabWidth(tab, closeButtonVisibility);
-
-                    if (_useMinimumTabWidth && width < _minimumTabWidth)
-                        width = _minimumTabWidth;
-
-                    var tabRect = new Rectangle(x, 0, width, headerRect.Height);
-                    var isMouseOver = tabRect.Contains(MousePosition);
-                    var isSelected = _panel.SelectedTab == tab;
-
-                    // Check if tab is selected
-                    if (isSelected)
+                    // Draw dragged window on top
+                    if (_isMovingWindow && _panel.SelectedTab == tab)
                     {
-                        tabColor = containsFocus ? style.BackgroundSelected : style.BackgroundNormal;
-                        Render2D.FillRectangle(tabRect, tabColor);
-                    }
-                    // Check if mouse is over
-                    else if (isMouseOver)
-                    {
-                        tabColor = style.BackgroundHighlighted;
-                        Render2D.FillRectangle(tabRect, tabColor);
+                        selectedX = x;
+                        selectedWidth = width;
                     }
                     else
                     {
-                        tabColor = style.BackgroundHighlighted;
-                        Render2D.DrawLine(tabRect.BottomLeft - new Float2(0, 1), tabRect.UpperLeft, tabColor);
-                        Render2D.DrawLine(tabRect.BottomRight - new Float2(0, 1), tabRect.UpperRight, tabColor);
-                    }
-
-                    if (tab.Icon.IsValid)
-                    {
-                        Render2D.DrawSprite(
-                            tab.Icon,
-                            new Rectangle(x + DockPanel.DefaultLeftTextMargin, (HeaderRectangle.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize),
-                            style.Foreground);
-
-                    }
-
-                    // Draw text
-                    Render2D.DrawText(
-                        style.FontMedium,
-                        tab.Title,
-                        new Rectangle(x + DockPanel.DefaultLeftTextMargin + iconWidth, 0, 10000, HeaderRectangle.Height),
-                        style.Foreground,
-                        TextAlignment.Near,
-                        TextAlignment.Center);
-
-                    // Draw cross
-                    if (IsCloseButtonVisible(tab, closeButtonVisibility))
-                    {
-                        var crossRect = new Rectangle(x + width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, (HeaderRectangle.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
-                        bool isMouseOverCross = isMouseOver && crossRect.Contains(MousePosition);
-                        if (isMouseOverCross)
-                            Render2D.FillRectangle(crossRect, tabColor * 1.3f);
-                        Render2D.DrawSprite(style.Cross, crossRect, isMouseOverCross ? style.Foreground : style.ForegroundGrey);
+                        DrawTab(tab, x, width, containsFocus);
                     }
 
                     // Set the start position for the next tab
                     x += width;
                 }
+                if (_isMovingWindow && _panel.SelectedTab != null)
+                {
+                    DrawTab(_panel.SelectedTab, MousePosition.X - _mouseDragOffset.X - _scrollOffset, selectedWidth, containsFocus, 40.0f);
+                }
 
-                // Draw selected tab strip
-                Render2D.FillRectangle(new Rectangle(0, HeaderRectangle.Height - 2, Width, 2), containsFocus ? style.BackgroundSelected : style.BackgroundNormal);
+                // Draw edge shadow to indicate more tabs on right or left
+                var edgeShadowRect = new Rectangle(0, 2, 16, headerRect.Height - 4);
+                var shadowColor = new Color(0, 0, 0, 0.5f);
+                if (_scrollOffset < 0)
+                {
+                    Render2D.FillRectangle(edgeShadowRect, shadowColor, Color.Transparent, Color.Transparent, shadowColor);
+                }
+                if (GetTotalTabsWidth() - Width + _scrollOffset > 0)
+                {
+                    edgeShadowRect.Location.X = Width - edgeShadowRect.Width;
+                    Render2D.FillRectangle(edgeShadowRect, Color.Transparent, shadowColor, shadowColor, Color.Transparent);
+                }
             }
+        }
+
+        private void DrawTab(DockWindow tab, float x, float width, bool containsFocus, float animateSpeed = 5.0f)
+        {
+            var style = Style.Current;
+            var tabColor = Color.Black;
+            var iconWidth = tab.Icon.IsValid ? DockPanel.DefaultButtonsSize + DockPanel.DefaultLeftTextMargin : 0;
+            var isSelected = _panel.SelectedTab == tab;
+
+            // Animate tab position (smoothing)
+            if (tab._animatedTabPosition >= 0)
+                tab._animatedTabPosition = x = Mathf.Lerp(tab._animatedTabPosition, x, Mathf.Clamp(Time.UnscaledDeltaTime * animateSpeed, 0.1f, 0.5f));
+            else
+                tab._animatedTabPosition = x;
+            x += _scrollOffset; // Exclude scroll from tab position animation
+
+            // Draw decorations
+            var tabRect = new Rectangle(x, _headerTopMargin, width, _tabHeight);
+            var isMouseOver = tabRect.Contains(ref MousePosition) && !_isMovingWindow;
+            if (isSelected)
+            {
+                Render2D.FillRectangle(tabRect, style.Background);
+                if (containsFocus)
+                    Render2D.FillRectangle(new Rectangle(tabRect.Location, tabRect.Width, 3), style.BackgroundSelected);
+            }
+            else if (isMouseOver)
+            {
+                Render2D.FillRectangle(tabRect, style.BackgroundHighlighted);
+            }
+
+            // Draw icon
+            if (tab.Icon.IsValid)
+            {
+                Render2D.DrawSprite(
+                    tab.Icon,
+                    new Rectangle(x + DockPanel.DefaultLeftTextMargin, tabRect.Y + (tabRect.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize),
+                    style.Foreground);
+            }
+
+            // Draw text
+            Render2D.DrawText(
+                style.FontMedium,
+                tab.Title,
+                new Rectangle(x + DockPanel.DefaultLeftTextMargin + iconWidth, tabRect.Y, 10000, tabRect.Height),
+                style.Foreground,
+                TextAlignment.Near,
+                TextAlignment.Center);
+
+            // Draw cross
+            if (IsCloseButtonVisible(tab, _closeButtonVisibility))
+            {
+                var crossRect = new Rectangle(x + width - DockPanel.DefaultButtonsSize - DockPanel.DefaultButtonsMargin, tabRect.Y + (tabRect.Height - DockPanel.DefaultButtonsSize) / 2, DockPanel.DefaultButtonsSize, DockPanel.DefaultButtonsSize);
+                var isMouseOverCross = isMouseOver && crossRect.Contains(ref MousePosition);
+                var isMouseMovingTabs = IsMouseLeftButtonDown && Float2.Distance(ref MouseStartPosition, ref MousePosition) > DockPanel.DefaultButtonsSize;
+                var highlightCross = isMouseOverCross && !isMouseMovingTabs;
+                if (highlightCross)
+                    Render2D.FillRectangle(crossRect, tabColor * 1.3f);
+                Render2D.DrawSprite(style.Cross, crossRect, highlightCross ? style.Foreground : style.ForegroundGrey);
+            }
+
         }
 
         /// <inheritdoc />
@@ -353,7 +438,13 @@ namespace FlaxEditor.GUI.Docking
             IsMouseRightButtonDown = false;
             IsMouseMiddleButtonDown = false;
             MouseDownWindow = null;
+            MouseOverWindow = null;
             MousePosition = Float2.Minimum;
+            if (_isMovingWindow)
+            {
+                _isMovingWindow = false;
+                Cursor = CursorType.Default;
+            }
 
             base.OnLostFocus();
         }
@@ -373,7 +464,7 @@ namespace FlaxEditor.GUI.Docking
                 return base.OnMouseDoubleClick(location, button);
 
             // Maximize/restore on double click
-            var tab = GetTabAtPos(location, out _);
+            var tab = GetTabAtPos(location, out _, out _);
             var rootWindow = tab?.RootWindow;
             if (rootWindow != null && button == MouseButton.Left)
             {
@@ -392,7 +483,9 @@ namespace FlaxEditor.GUI.Docking
         {
             if (IsSingleFloatingWindow)
                 return base.OnMouseDown(location, button);
-            MouseDownWindow = GetTabAtPos(location, out IsMouseDownOverCross);
+            MouseOverWindow = GetTabAtPos(location, out IsMouseDownOverCross, out var tabRect);
+            MouseDownWindow = MouseOverWindow;
+            MouseStartPosition = location;
 
             // Check buttons
             if (button == MouseButton.Left)
@@ -400,7 +493,10 @@ namespace FlaxEditor.GUI.Docking
                 // Cache data
                 IsMouseLeftButtonDown = true;
                 if (!IsMouseDownOverCross && MouseDownWindow != null)
+                {
                     _panel.SelectTab(MouseDownWindow);
+                    _mouseDragOffset = location - tabRect.Location;
+                }
             }
             else if (button == MouseButton.Right)
             {
@@ -424,8 +520,14 @@ namespace FlaxEditor.GUI.Docking
             if (IsSingleFloatingWindow)
                 return base.OnMouseUp(location, button);
 
+            if (_isMovingWindow)
+            {
+                _isMovingWindow = false;
+                Cursor = CursorType.Default;
+            }
+
             // Check tabs under mouse position at the beginning and at the end
-            var tab = GetTabAtPos(location, out var overCross);
+            MouseOverWindow = GetTabAtPos(location, out var overCross, out _);
 
             // Check buttons
             if (button == MouseButton.Left && IsMouseLeftButtonDown)
@@ -434,8 +536,8 @@ namespace FlaxEditor.GUI.Docking
                 IsMouseLeftButtonDown = false;
 
                 // Check if tabs are the same and cross was pressed
-                if (tab != null && tab == MouseDownWindow && IsMouseDownOverCross && overCross)
-                    tab.Close(ClosingReason.User);
+                if (MouseOverWindow != null && MouseOverWindow == MouseDownWindow && IsMouseDownOverCross && overCross)
+                    MouseOverWindow.Close(ClosingReason.User);
                 MouseDownWindow = null;
             }
             else if (button == MouseButton.Right && IsMouseRightButtonDown)
@@ -443,20 +545,16 @@ namespace FlaxEditor.GUI.Docking
                 // Clear flag
                 IsMouseRightButtonDown = false;
 
-                if (tab != null)
-                {
-                    ShowContextMenu(tab, ref location);
-                }
+                if (MouseOverWindow != null)
+                    ShowContextMenu(MouseOverWindow, ref location);
             }
             else if (button == MouseButton.Middle && IsMouseMiddleButtonDown)
             {
                 // Clear flag
                 IsMouseMiddleButtonDown = false;
 
-                if (tab != null)
-                {
-                    tab.Close(ClosingReason.User);
-                }
+                if (MouseOverWindow != null)
+                    MouseOverWindow.Close(ClosingReason.User);
             }
 
             return base.OnMouseUp(location, button);
@@ -466,10 +564,11 @@ namespace FlaxEditor.GUI.Docking
         public override void OnMouseMove(Float2 location)
         {
             MousePosition = location;
+            MouseOverWindow = GetTabAtPos(location, out _, out _);
             if (IsMouseLeftButtonDown && !IsSingleFloatingWindow)
             {
                 // Check if mouse is outside the header
-                if (!HeaderRectangle.Contains(location))
+                if (!HeaderRectangle.Contains(ref location))
                 {
                     // Clear flag
                     IsMouseLeftButtonDown = false;
@@ -479,12 +578,34 @@ namespace FlaxEditor.GUI.Docking
                         StartDrag(MouseDownWindow);
                     MouseDownWindow = null;
                 }
+                // Check if single tab is tried to be moved
+                else if (MouseDownWindow != null && _panel.TabsCount <= 1)
+                {
+                    if ((MousePosition - MouseStartPosition).Length > 3)
+                    {
+                        // Clear flag
+                        IsMouseLeftButtonDown = false;
+
+                        // Check tab under the mouse
+                        if (!IsMouseDownOverCross && MouseDownWindow != null)
+                            StartDrag(MouseDownWindow);
+                        MouseDownWindow = null;
+                    }
+                }
                 // Check if has more than one tab to change order
                 else if (MouseDownWindow != null && _panel.TabsCount > 1)
                 {
+                    if ((MousePosition - MouseStartPosition).Length > 3)
+                    {
+                        // Start tab moving over the header
+                        _isMovingWindow = true;
+                        Cursor = CursorType.SizeAll;
+                    }
+
                     // Check if mouse left current tab rect
                     GetTabRect(MouseDownWindow, out Rectangle currWinRect);
-                    if (!currWinRect.Contains(location))
+                    currWinRect.Expand(-2); // Add margin to stabilize reordering near tab borders
+                    if (!currWinRect.Contains(ref location))
                     {
                         int index = _panel.GetTabIndex(MouseDownWindow);
 
@@ -512,6 +633,11 @@ namespace FlaxEditor.GUI.Docking
         /// <inheritdoc />
         public override void OnMouseLeave()
         {
+            if (_isMovingWindow)
+            {
+                _isMovingWindow = false;
+                Cursor = CursorType.Default;
+            }
             if (IsMouseLeftButtonDown)
             {
                 IsMouseLeftButtonDown = false;
@@ -519,13 +645,47 @@ namespace FlaxEditor.GUI.Docking
                 // Check tabs under mouse position
                 if (!IsMouseDownOverCross && MouseDownWindow != null)
                     StartDrag(MouseDownWindow);
-                MouseDownWindow = null;
             }
+            MouseDownWindow = null;
+            MouseOverWindow = null;
             IsMouseRightButtonDown = false;
             IsMouseMiddleButtonDown = false;
             MousePosition = Float2.Minimum;
 
             base.OnMouseLeave();
+        }
+
+        /// <inheritdoc />
+        public override bool OnMouseWheel(Float2 location, float delta)
+        {
+            if (base.OnMouseWheel(location, delta))
+                return true;
+
+            // Scroll tabs
+            if (CanScrollTabs && HeaderRectangle.Contains(ref location))
+            {
+                TabsScroll += delta * 20;
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <inheritdoc />
+        protected override void OnSizeChanged()
+        {
+            base.OnSizeChanged();
+
+            if (GetTotalTabsWidth() <= Width)
+            {
+                // Reset scroll when all tabs fit the header
+                _scrollOffset = 0;
+            }
+            else
+            {
+                // Auto-scroll to selected tab after resize
+                ScrollTabsTo(_panel.SelectedTab);
+            }
         }
 
         /// <inheritdoc />
@@ -565,7 +725,7 @@ namespace FlaxEditor.GUI.Docking
 
         private DragDropEffect TrySelectTabUnderLocation(ref Float2 location)
         {
-            var tab = GetTabAtPos(location, out _);
+            var tab = GetTabAtPos(location, out _, out _);
             if (tab != null)
             {
                 // Auto-select tab only if drag takes some time

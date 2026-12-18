@@ -102,6 +102,80 @@ namespace Flax.Build.NativeCpp
             Version = version;
             Framework = framework;
         }
+
+        internal string GetLibFolder(string nugetPath)
+        {
+            var libFolder = Path.Combine(nugetPath, Name, Version, "lib", Framework);
+            if (Directory.Exists(libFolder))
+                return libFolder;
+
+            // Try to find nearest framework folder
+            if (Framework.StartsWith("netcoreapp"))
+            {
+                var version = System.Version.Parse(Framework.Substring(10));
+                return string.Empty;
+            }
+            if (Framework.StartsWith("net") && Framework.Contains('.') && int.TryParse(Framework.Substring(3, Framework.IndexOf('.') - 3), out int baseVersion))
+            {
+                for (int version = baseVersion - 1; version >= 5; version--)
+                {
+                    var framework = $"net{version}.0";
+                    libFolder = Path.Combine(nugetPath, Name, Version, "lib", framework);
+                    if (Directory.Exists(libFolder))
+                    {
+                        Framework = framework;
+                        return libFolder;
+                    }
+                }
+            }
+
+            // Fallback to netcore or netstandard if original directory
+            var fallbacks = new[]
+            {
+                "netcoreapp3.1",
+                "netcoreapp3.0",
+                "netstandard2.1",
+                "netstandard2.0",
+            };
+            foreach (var fallback in fallbacks)
+            {
+                libFolder = Path.Combine(nugetPath, Name, Version, "lib", fallback);
+                if (Directory.Exists(libFolder))
+                    return libFolder;
+            }
+
+            Log.Error($"Missing NuGet package \"{Name}, {Version}, {Framework}\" (nuget: {nugetPath})");
+            return string.Empty;
+        }
+
+        internal string GetNuspecPath(string nugetPath)
+        {
+            var files = Directory.GetFiles(Path.Combine(nugetPath, Name, Version), "*.nuspec", SearchOption.TopDirectoryOnly);
+            return files[0];
+        }
+
+        internal string GetLibPath(string nugetPath, string libFolder = null)
+        {
+            if (libFolder == null)
+                libFolder = GetLibFolder(nugetPath);
+            if (libFolder == string.Empty)
+                return string.Empty;
+            var dlls = Directory.Exists(libFolder) ? Directory.GetFiles(libFolder, "*.dll", SearchOption.TopDirectoryOnly) : [];
+            if (dlls.Length == 0)
+            {
+                if (!File.Exists(Path.Combine(libFolder, "_._"))) // Skip error for packages without a binary (eg. Microsoft.NET.Test.Sdk)
+                {
+                    Log.Error($"Missing NuGet package \"{Name}, {Version}, {Framework}\" binaries (folder: {libFolder})");
+                }
+                return string.Empty;
+            }
+            return dlls[0];
+        }
+
+        public override string ToString()
+        {
+            return $"{Name}, {Version}, {Framework}";
+        }
     }
 
     /// <summary>
@@ -167,7 +241,7 @@ namespace Flax.Build.NativeCpp
         /// <summary>
         /// The nuget package references.
         /// </summary>
-        public List<NugetPackage> NugetPackageReferences = new List<NugetPackage>();
+        public HashSet<NugetPackage> NugetPackageReferences = new HashSet<NugetPackage>();
 
         /// <summary>
         /// The collection of defines with preprocessing symbol for a source files of this module. Inherited by the modules that include it.

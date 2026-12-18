@@ -1,10 +1,12 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System.Collections.Generic;
 using FlaxEditor.Content.Settings;
 using FlaxEditor.CustomEditors.Elements;
 using FlaxEditor.GUI;
+using FlaxEditor.GUI.ContextMenu;
 using FlaxEngine;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace FlaxEditor.CustomEditors.Editors
 {
@@ -13,7 +15,9 @@ namespace FlaxEditor.CustomEditors.Editors
     /// </summary>
     public sealed class ActorLayerEditor : CustomEditor
     {
-        private ComboBoxElement element;
+        private const string AddOrEditOption = "Add or edit Layers...";
+        private ComboBoxElement _element;
+        private bool _updatingItems;
 
         /// <inheritdoc />
         public override DisplayStyle Style => DisplayStyle.Inline;
@@ -21,15 +25,52 @@ namespace FlaxEditor.CustomEditors.Editors
         /// <inheritdoc />
         public override void Initialize(LayoutElementsContainer layout)
         {
-            element = layout.ComboBox();
-            element.ComboBox.SetItems(LayersAndTagsSettings.GetCurrentLayers());
-            element.ComboBox.SelectedIndex = (int)Values[0];
-            element.ComboBox.SelectedIndexChanged += OnSelectedIndexChanged;
+            _element = layout.ComboBox();
+            UpdateLayerItems((int)Values[0]);
+            _element.ComboBox.PopupShowing += OnPopupShowing;
+            _element.ComboBox.PopupShown += OnPopupShown;
+            _element.ComboBox.SelectedIndexChanged += OnSelectedIndexChanged;
+        }
+
+        private void OnPopupShowing(ComboBox comboBox)
+        {
+            UpdateLayerItems(HasDifferentValues ? -1 : (int)Values[0]);
+        }
+
+        private void OnPopupShown(ComboBox comboBox)
+        {
+            var addOrEditOption = (ContextMenuButton)comboBox.Popup.Items.FirstOrDefault(x => x is ContextMenuButton b && b.Text == AddOrEditOption);
+            if (addOrEditOption != null)
+                addOrEditOption.Icon = Editor.Instance.Icons.General_Settings;
+        }
+
+        private void UpdateLayerItems(int selectedIndex)
+        {
+            _updatingItems = true;
+            var layers = LayersAndTagsSettings.GetCurrentLayers();
+            _element.ComboBox.SetItems(layers);
+            _element.ComboBox.AddItem(AddOrEditOption);
+            _element.ComboBox.SelectedIndex = selectedIndex >= 0 && selectedIndex < layers.Length ? selectedIndex : -1;
+            _updatingItems = false;
+        }
+
+        private void SelectCurrentLayer()
+        {
+            UpdateLayerItems(HasDifferentValues ? -1 : (int)Values[0]);
         }
 
         private void OnSelectedIndexChanged(ComboBox comboBox)
         {
+            if (_updatingItems)
+                return;
+
             int value = comboBox.SelectedIndex;
+            if (value + 1 == comboBox.Items.Count)
+            {
+                Editor.Instance.ContentEditing.OpenSettings<LayersAndTagsSettings>();
+                SelectCurrentLayer();
+                return;
+            }
             if (value == -1)
                 value = 0;
 
@@ -39,12 +80,9 @@ namespace FlaxEditor.CustomEditors.Editors
                 var valueText = comboBox.SelectedItem;
 
                 // Ask user
-                var result = MessageBox.Show(
-                    string.Format("Do you want to change layer to \"{0}\" for all child actors as well?", valueText),
-                    "Change actor layer", MessageBoxButtons.YesNoCancel);
+                var result = MessageBox.Show(string.Format("Do you want to change layer to \"{0}\" for all child actors as well?", valueText), "Change actor layer", MessageBoxButtons.YesNoCancel);
                 if (result == DialogResult.Cancel)
                     return;
-
                 if (result == DialogResult.Yes)
                 {
                     // Note: this possibly breaks the design a little bit
@@ -87,7 +125,7 @@ namespace FlaxEditor.CustomEditors.Editors
             }
             else
             {
-                element.ComboBox.SelectedIndex = (int)Values[0];
+                UpdateLayerItems((int)Values[0]);
             }
         }
     }

@@ -9,6 +9,7 @@
 #include "Engine/Animations/AnimEvent.h"
 #include "Engine/Animations/InverseKinematics.h"
 #include "Engine/Level/Actors/AnimatedModel.h"
+#include "Engine/Physics/Physics.h"
 
 struct AnimSampleData
 {
@@ -17,18 +18,111 @@ struct AnimSampleData
     float PrevTimePos;
     float Length;
     float Speed;
+    Float4 Data;
     ANIM_GRAPH_MULTI_BLEND_INDEX MultiBlendIndex; // Index of the animation in the multi-blend node data array
 
-    AnimSampleData(Animation* anim, float speed = 1.0f, ANIM_GRAPH_MULTI_BLEND_INDEX multiBlendIndex = 0)
-        : Anim(anim)
-        , TimePos(0.0f)
+    AnimSampleData(AnimGraphExecutor* executor, const MultiBlendInputs& inputs, AnimGraphNode* node, ANIM_GRAPH_MULTI_BLEND_INDEX multiBlendIndex)
+        : TimePos(0.0f)
         , PrevTimePos(0.0f)
-        , Length(anim->GetLength())
-        , Speed(speed)
         , MultiBlendIndex(multiBlendIndex)
     {
+        Data = node->Values[inputs.AnimationsStartIndex + multiBlendIndex * 2].AsFloat4();
+        Speed = Data.W;
+        AnimGraphBox* box;
+        switch (inputs.Sources)
+        {
+        case MultiBlendAnimationSources::Default:
+            // Animation asset
+            Anim = node->Assets[multiBlendIndex].As<Animation>();
+            Length = Anim ? Anim->GetLength() : 0;
+            break;
+        case MultiBlendAnimationSources::InputAnimations:
+            // Animation input
+            box = node->TryGetBox(MultiBlendInputs::AnimationInputsStartIndex + multiBlendIndex);
+            Anim = TVariantValueCast<Animation*>::Cast(executor->tryGetValue(box, Variant::Null));
+            Length = Anim ? Anim->GetLength() : 0;
+            break;
+        default:
+            CRASH;
+            break;
+        }
     }
 };
+
+MultiBlendInputs::MultiBlendInputs(AnimGraphNode* node)
+{
+    Range = node->Values[0].AsFloat4();
+    Speed = (float)node->Values[1];
+    Loop = (bool)node->Values[2];
+    StartTime = (float)node->Values[3];
+    SyncLength = false;
+    if (node->Values.Count() > 4 && node->Values[4].Type.IsScalar())
+    {
+        Sources = (MultiBlendAnimationSources)(int32)node->Values[4];
+        AnimationsStartIndex = 5;
+    }
+}
+
+MultiBlendInputs::MultiBlendInputs(AnimGraphExecutor* executor, AnimGraphNode* node)
+{
+    Range = node->Values[0].AsFloat4();
+    Speed = (float)executor->tryGetValue(node->GetBox(1), node->Values[1]);
+    Loop = (bool)executor->tryGetValue(node->GetBox(2), node->Values[2]);
+    StartTime = (float)executor->tryGetValue(node->GetBox(3), node->Values[3]);
+    SyncLength = false; // TODO: make it configurable via node settings? (change node->Values[2] to contain flags)
+    if (node->Values.Count() > 4 && node->Values[4].Type.IsScalar())
+    {
+        Sources = (MultiBlendAnimationSources)(int32)node->Values[4];
+        AnimationsStartIndex = 5;
+    }
+}
+
+float MultiBlendInputs::ComputeMultiBlendLength(AnimGraphExecutor* executor, AnimGraphNode* node) const
+{
+    ANIM_GRAPH_PROFILE_EVENT("Setup Multi Blend Length");
+    float length = 0.0f;
+    switch (Sources)
+    {
+    case MultiBlendAnimationSources::Default:
+        // Read total duration time of all blend point animation
+        // TODO: lock graph or graph asset here? make it thread safe
+        for (int32 i = 0; i < node->Assets.Count(); i++)
+        {
+            auto& asset = node->Assets[i];
+            if (asset)
+            {
+                // TODO: maybe don't update if not all anims are loaded? just skip the node with the bind pose?
+                if (asset->WaitForLoaded())
+                {
+                    asset = nullptr;
+                    LOG(Warning, "Failed to load one of the animations.");
+                }
+                else
+                {
+                    const auto anim = asset.As<Animation>();
+                    const auto aData = node->Values[AnimationsStartIndex + i * 2].AsFloat4();
+                    length = Math::Max(length, anim->GetLength() * Math::Abs(aData.W));
+                }
+            }
+        }
+        break;
+    case MultiBlendAnimationSources::InputAnimations:
+        for (int32 i = 0; i * 2 + AnimationsStartIndex < node->Values.Count(); i++)
+        {
+            auto box = node->TryGetBox(MultiBlendInputs::AnimationInputsStartIndex + i);
+            if (!box)
+                break;
+            auto anim = TVariantValueCast<Animation*>::Cast(executor->tryGetValue(box, Variant::Null));
+            if (anim)
+            {
+                const auto aData = node->Values[AnimationsStartIndex + i * 2].AsFloat4();
+                length = Math::Max(length, anim->GetLength() * Math::Abs(aData.W));
+            }
+        }
+        break;
+    }
+    return length;
+}
 
 struct MultiBlendAnimData
 {
@@ -50,7 +144,7 @@ struct MultiBlendAnimData
             }
         }
 
-        if (speed < 0.0f && bucket.LastUpdateFrame < context.CurrentFrameIndex - 1)
+        if (speed * context.DeltaTime < 0.0f && bucket.LastUpdateFrame < context.CurrentFrameIndex - 1)
         {
             // If speed is negative and it's the first node update then start playing from end
             sample.PrevTimePos = sample.Length;
@@ -109,86 +203,84 @@ namespace
             nodes->RootMotion.Orientation.Normalize();
         }
     }
-
-    Matrix ComputeWorldMatrixRecursive(const SkeletonData& skeleton, int32 index, Matrix localMatrix)
-    {
-        const auto& node = skeleton.Nodes[index];
-        index = node.ParentIndex;
-        while (index != -1)
-        {
-            const auto& parent = skeleton.Nodes[index];
-            localMatrix *= parent.LocalTransform.GetWorld();
-            index = parent.ParentIndex;
-        }
-        return localMatrix;
-    }
-
-    Matrix ComputeInverseParentMatrixRecursive(const SkeletonData& skeleton, int32 index)
-    {
-        Matrix inverseParentMatrix = Matrix::Identity;
-        const auto& node = skeleton.Nodes[index];
-        if (node.ParentIndex != -1)
-        {
-            inverseParentMatrix = ComputeWorldMatrixRecursive(skeleton, index, inverseParentMatrix);
-            inverseParentMatrix = Matrix::Invert(inverseParentMatrix);
-        }
-        return inverseParentMatrix;
-    }
 }
 
-void RetargetSkeletonNode(const SkeletonData& sourceSkeleton, const SkeletonData& targetSkeleton, const SkinnedModel::SkeletonMapping& sourceMapping, Transform& node, int32 targetIndex)
+// Utility for retargeting animation poses between skeletons.
+struct Retargeting
 {
-    // sourceSkeleton - skeleton of Anim Graph (Base Locomotion pack)
-    // targetSkeleton - visual mesh skeleton (City Characters pack)
-    // target - anim graph input/output transformation of that node
-    const auto& targetNode = targetSkeleton.Nodes[targetIndex];
-    const int32 sourceIndex = sourceMapping.NodesMapping[targetIndex];
-    if (sourceIndex == -1)
+private:
+    const Matrix* _sourcePosePtr, * _targetPosePtr;
+    const SkeletonData* _sourceSkeleton, *_targetSkeleton;
+    const SkinnedModel::SkeletonMapping* _sourceMapping;
+
+public:
+    void Init(const SkeletonData& sourceSkeleton, const SkeletonData& targetSkeleton, const SkinnedModel::SkeletonMapping& sourceMapping)
     {
-        // Use T-pose
-        node = targetNode.LocalTransform;
-        return;
+        ASSERT_LOW_LAYER(targetSkeleton.Nodes.Count() == sourceMapping.NodesMapping.Length());
+        
+        // Cache world-space poses for source and target skeletons to avoid redundant calculations during retargeting
+        _sourcePosePtr = sourceSkeleton.GetNodesPose().Get();
+        _targetPosePtr = targetSkeleton.GetNodesPose().Get();
+
+        _sourceSkeleton = &sourceSkeleton;
+        _targetSkeleton = &targetSkeleton;
+        _sourceMapping = &sourceMapping;
     }
-    const auto& sourceNode = sourceSkeleton.Nodes[sourceIndex];
 
-    // [Reference: https://wickedengine.net/2022/09/animation-retargeting/comment-page-1/]
-
-    // Calculate T-Pose of source node, target node and target parent node
-    Matrix bindMatrix = ComputeWorldMatrixRecursive(sourceSkeleton, sourceIndex, sourceNode.LocalTransform.GetWorld());
-    Matrix inverseBindMatrix = Matrix::Invert(bindMatrix);
-    Matrix targetMatrix = ComputeWorldMatrixRecursive(targetSkeleton, targetIndex, targetNode.LocalTransform.GetWorld());
-    Matrix inverseParentMatrix = ComputeInverseParentMatrixRecursive(targetSkeleton, targetIndex);
-
-    // Target node animation is world-space difference of the animated source node inside the target's parent node world-space
-    Matrix localMatrix = inverseBindMatrix * ComputeWorldMatrixRecursive(sourceSkeleton, sourceIndex, node.GetWorld());
-    localMatrix = targetMatrix * localMatrix * inverseParentMatrix;
-
-    // Extract local node transformation
-    localMatrix.Decompose(node);
-}
-
-void RetargetSkeletonPose(const SkeletonData& sourceSkeleton, const SkeletonData& targetSkeleton, const SkinnedModel::SkeletonMapping& mapping, const Transform* sourceNodes, Transform* targetNodes)
-{
-    // TODO: cache source and target skeletons world-space poses for faster retargeting (use some pooled memory)
-    ASSERT_LOW_LAYER(targetSkeleton.Nodes.Count() == mapping.NodesMapping.Length());
-    for (int32 targetIndex = 0; targetIndex < targetSkeleton.Nodes.Count(); targetIndex++)
+    void RetargetNode(const Transform& source, Transform& target, int32 sourceIndex, int32 targetIndex)
     {
-        auto& targetNode = targetSkeleton.Nodes.Get()[targetIndex];
-        const int32 sourceIndex = mapping.NodesMapping.Get()[targetIndex];
-        Transform node;
+        // sourceSkeleton - skeleton of Anim Graph
+        // targetSkeleton - visual mesh skeleton
+        // target - anim graph input/output transformation of that node
+        const SkeletonNode& targetNode = _targetSkeleton->Nodes.Get()[targetIndex];
         if (sourceIndex == -1)
         {
             // Use T-pose
-            node = targetNode.LocalTransform;
+            target = targetNode.LocalTransform;
         }
         else
         {
-            // Retarget
-            node = sourceNodes[sourceIndex];
-            RetargetSkeletonNode(sourceSkeleton, targetSkeleton, mapping, node, targetIndex);
+            // [Reference: https://wickedengine.net/2022/09/animation-retargeting/comment-page-1/]
+
+            // Calculate T-Pose of source node, target node and target parent node
+            const Matrix* sourcePosePtr = _sourcePosePtr;
+            const Matrix* targetPosePtr = _targetPosePtr;
+            const Matrix& bindMatrix = sourcePosePtr[sourceIndex];
+            const Matrix& targetMatrix = targetPosePtr[targetIndex];
+            Matrix inverseParentMatrix;
+            if (targetNode.ParentIndex != -1)
+                Matrix::Invert(targetPosePtr[targetNode.ParentIndex], inverseParentMatrix);
+            else
+                inverseParentMatrix = Matrix::Identity;
+
+            // Target node animation is world-space difference of the animated source node inside the target's parent node world-space
+            const SkeletonNode& sourceNode = _sourceSkeleton->Nodes.Get()[sourceIndex];
+            Matrix localMatrix = source.GetWorld();
+            if (sourceNode.ParentIndex != -1)
+                localMatrix = localMatrix * sourcePosePtr[sourceNode.ParentIndex];
+            localMatrix = Matrix::Invert(bindMatrix) * localMatrix;
+            localMatrix = targetMatrix * localMatrix * inverseParentMatrix;
+
+            // Extract local node transformation
+            localMatrix.Decompose(target);
         }
-        targetNodes[targetIndex] = node;
     }
+
+    FORCE_INLINE void RetargetPose(const Transform* sourceNodes, Transform* targetNodes)
+    {
+        for (int32 targetIndex = 0; targetIndex < _targetSkeleton->Nodes.Count(); targetIndex++)
+        {
+            const int32 sourceIndex = _sourceMapping->NodesMapping.Get()[targetIndex];
+            RetargetNode(sourceNodes[sourceIndex], targetNodes[targetIndex], sourceIndex, targetIndex);
+        }
+    }
+};
+
+void RetargetSkeletonPose(const SkeletonData& sourceSkeleton, const SkeletonData& targetSkeleton, const SkinnedModel::SkeletonMapping& mapping, const Transform* sourceNodes, Transform* targetNodes)
+{
+    Retargeting retargeting;
+    retargeting.Init(sourceSkeleton, targetSkeleton, mapping);
+    retargeting.RetargetPose(sourceNodes, targetNodes);
 }
 
 AnimGraphTraceEvent& AnimGraphContext::AddTraceEvent(const AnimGraphNode* node)
@@ -237,6 +329,7 @@ void AnimGraphExecutor::ProcessAnimEvents(AnimGraphNode* node, bool loop, float 
 
     const float eventTime = (float)(animPos / anim->Data.FramesPerSecond);
     const float eventDeltaTime = (float)((animPos - animPrevPos) / anim->Data.FramesPerSecond);
+    const int32 animDuration = Math::CeilToInt(anim->GetDuration());
     for (const auto& track : anim->Events)
     {
         for (const auto& k : track.Second.GetKeyframes())
@@ -246,11 +339,19 @@ void AnimGraphExecutor::ProcessAnimEvents(AnimGraphNode* node, bool loop, float 
             const float duration = k.Value.Duration > 1 ? k.Value.Duration : 0.0f;
 #define ADD_OUTGOING_EVENT(type) context.Data->OutgoingEvents.Add({ k.Value.Instance, (AnimatedModel*)context.Data->Object, anim, eventTime, eventDeltaTime, AnimGraphInstanceData::OutgoingEvent::type })
             if ((k.Time <= eventTimeMax && eventTimeMin <= k.Time + duration
-                && (Math::FloorToInt(animPos) != 0 && Math::CeilToInt(animPrevPos) != Math::CeilToInt(anim->GetDuration()) && Math::FloorToInt(animPrevPos) != 0 && Math::CeilToInt(animPos) != Math::CeilToInt(anim->GetDuration())))
+                && (Math::FloorToInt(animPos) != 0 && Math::CeilToInt(animPrevPos) != animDuration
+                    && Math::FloorToInt(animPrevPos) != 0 && Math::CeilToInt(animPos) != animDuration))
                 // Handle the edge case of an event on 0 or on max animation duration during looping
-                || (loop && duration == 0.0f && Math::CeilToInt(animPos) == Math::CeilToInt(anim->GetDuration()) && k.Time == anim->GetDuration())
-                || (loop && Math::FloorToInt(animPos) == 0 && Math::CeilToInt(animPrevPos) == Math::CeilToInt(anim->GetDuration()) && k.Time == 0.0f)
-                || (loop && Math::FloorToInt(animPrevPos) == 0 && Math::CeilToInt(animPos) == Math::CeilToInt(anim->GetDuration()) && k.Time == 0.0f)
+                || (!loop && duration == 0.0f && Math::CeilToInt(animPos) == animDuration && Math::CeilToInt(animPrevPos) == animDuration - 1 && Math::NearEqual(k.Time, anim->GetDuration()))
+                || (loop && Math::FloorToInt(animPos) == 0 && Math::CeilToInt(animPrevPos) == animDuration && k.Time == 0.0f)
+                || (loop && Math::FloorToInt(animPrevPos) == 0 && Math::CeilToInt(animPos) == animDuration && k.Time == 0.0f)
+                || (loop && Math::FloorToInt(animPos) == 0 && Math::CeilToInt(animPrevPos) == animDuration && Math::NearEqual(k.Time, anim->GetDuration()))
+                || (loop && Math::FloorToInt(animPrevPos) == 0 && Math::CeilToInt(animPos) == animDuration && Math::NearEqual(k.Time, anim->GetDuration()))
+                || (Math::FloorToInt(animPos) == 1 && Math::FloorToInt(animPrevPos) == 0 && k.Time == 1.0f)
+                || (Math::FloorToInt(animPos) == 0 && Math::FloorToInt(animPrevPos) == 1 && k.Time == 1.0f)
+                || (Math::CeilToInt(animPos) == animDuration && Math::CeilToInt(animPrevPos) == animDuration - 1 && Math::NearEqual(k.Time, anim->GetDuration() - 1.0f))
+                || (Math::CeilToInt(animPos) == animDuration - 1 && Math::CeilToInt(animPrevPos) == animDuration && Math::NearEqual(k.Time, anim->GetDuration() - 1.0f))
+                || (Math::FloorToInt(animPos) == 0 && Math::FloorToInt(animPrevPos) == 0 && k.Time == 0.0f)
                 )
             {
                 int32 stateIndex = -1;
@@ -307,11 +408,11 @@ float GetAnimPos(float& timePos, float startTimePos, float speed, bool loop, flo
         if (loop)
         {
             // Animation looped (revered playback)
-            result = length - result;
+            result = length + Math::Mod(result, length);
         }
         else
         {
-            // Animation ended (revered playback)
+            // Animation ended (reversed playback)
             result = 0;
         }
         timePos = result;
@@ -339,12 +440,14 @@ float GetAnimSamplePos(float length, Animation* anim, float pos)
 {
     // Convert into animation local time (track length may be bigger so fill the gaps with animation clip and include playback speed)
     // Also, scale the animation to fit the total animation node length without cut in a middle
-    const auto animLength = anim->GetLength();
+    const float animLength = anim->GetLength();
+    if (animLength <= ANIM_GRAPH_BLEND_THRESHOLD)
+        return 0;
     const int32 cyclesCount = Math::Max(Math::FloorToInt(length / animLength), 1);
     const float cycleLength = animLength * (float)cyclesCount;
     const float adjustRateScale = length / cycleLength;
-    auto animPos = pos * adjustRateScale;
-    while (animPos > animLength)
+    float animPos = pos * adjustRateScale;
+    animPos = Math::Mod(animPos, animLength);
     {
         animPos -= animLength;
     }
@@ -423,9 +526,13 @@ void AnimGraphExecutor::ProcessAnimation(AnimGraphImpulse* nodes, AnimGraphNode*
     const bool weighted = weight < 1.0f;
     const bool retarget = mapping.SourceSkeleton && mapping.SourceSkeleton != mapping.TargetSkeleton;
     const auto emptyNodes = GetEmptyNodes();
+    Retargeting retargeting;
     SkinnedModel::SkeletonMapping sourceMapping;
     if (retarget)
+    {
         sourceMapping = _graph.BaseModel->GetSkeletonMapping(mapping.SourceSkeleton);
+        retargeting.Init(mapping.SourceSkeleton->Skeleton, mapping.TargetSkeleton->Skeleton, mapping);
+    }
     for (int32 nodeIndex = 0; nodeIndex < nodes->Nodes.Count(); nodeIndex++)
     {
         const int32 nodeToChannel = mapping.NodesMapping[nodeIndex];
@@ -439,7 +546,8 @@ void AnimGraphExecutor::ProcessAnimation(AnimGraphImpulse* nodes, AnimGraphNode*
             // Optionally retarget animation into the skeleton used by the Anim Graph
             if (retarget)
             {
-                RetargetSkeletonNode(mapping.SourceSkeleton->Skeleton, mapping.TargetSkeleton->Skeleton, sourceMapping, srcNode, nodeIndex);
+                const int32 sourceIndex = sourceMapping.NodesMapping[nodeIndex];
+                retargeting.RetargetNode(srcNode, srcNode, sourceIndex, nodeIndex);
             }
 
             // Mark node as used
@@ -484,9 +592,23 @@ void AnimGraphExecutor::ProcessAnimation(AnimGraphImpulse* nodes, AnimGraphNode*
         const bool motionPositionXZ = EnumHasAnyFlags(anim->Data.RootMotionFlags, AnimationRootMotionFlags::RootPositionXZ);
         const bool motionPositionY = EnumHasAnyFlags(anim->Data.RootMotionFlags, AnimationRootMotionFlags::RootPositionY);
         const bool motionRotation = EnumHasAnyFlags(anim->Data.RootMotionFlags, AnimationRootMotionFlags::RootRotation);
-        const Vector3 motionPositionMask(motionPositionXZ ? 1.0f : 0.0f, motionPositionY ? 1.0f : 0.0f, motionPositionXZ ? 1.0f : 0.0f);
         const bool motionPosition = motionPositionXZ | motionPositionY;
+        const Vector3 motionPositionMaskRef(motionPositionXZ ? 1.0f : 0.0f, motionPositionY ? 1.0f : 0.0f, motionPositionXZ ? 1.0f : 0.0f);
+        Vector3 motionPositionMask = motionPositionMaskRef;
         const int32 rootNodeIndex = GetRootNodeIndex(anim);
+        auto& skeleton = _graph.BaseModel->Skeleton;
+        if (motionPosition && EnumHasAnyFlags(anim->Data.RootMotionFlags, AnimationRootMotionFlags::LocalPositionMask))
+        {
+            // Rotate position mask by the rotation of the root node to extract motion in the local space of the model (eg. when skeleton has different coordinate system)
+            Quaternion rootOrientation = Quaternion::Identity;
+            int32 parentIndex = skeleton.Nodes[rootNodeIndex].ParentIndex;
+            while (parentIndex != -1)
+            {
+                rootOrientation = rootOrientation * skeleton.Nodes[parentIndex].LocalTransform.Orientation;
+                parentIndex = skeleton.Nodes[parentIndex].ParentIndex;
+            }
+            Vector3::Transform(motionPositionMask, rootOrientation, motionPositionMask);
+        }
         const Transform& refPose = emptyNodes->Nodes[rootNodeIndex];
         Transform& rootNode = nodes->Nodes[rootNodeIndex];
         Transform& dstNode = nodes->RootMotion;
@@ -530,12 +652,10 @@ void AnimGraphExecutor::ProcessAnimation(AnimGraphImpulse* nodes, AnimGraphNode*
             }
 
             // Convert root motion from local-space to the actor-space (eg. if root node is not actually a root and its parents have rotation/scale)
-            auto& skeleton = _graph.BaseModel->Skeleton;
             int32 parentIndex = skeleton.Nodes[rootNodeIndex].ParentIndex;
             while (parentIndex != -1)
             {
-                const Transform& parentNode = nodes->Nodes[parentIndex];
-                srcNode.Translation = parentNode.LocalToWorld(srcNode.Translation);
+                srcNode.Translation = nodes->Nodes[parentIndex].LocalToWorld(srcNode.Translation);
                 parentIndex = skeleton.Nodes[parentIndex].ParentIndex;
             }
         }
@@ -550,28 +670,28 @@ void AnimGraphExecutor::ProcessAnimation(AnimGraphImpulse* nodes, AnimGraphNode*
         if (mode == ProcessAnimationMode::BlendAdditive)
         {
             if (motionPosition)
-                dstNode.Translation += srcNode.Translation * weight * motionPositionMask;
+                dstNode.Translation += srcNode.Translation * weight * motionPositionMaskRef;
             if (motionRotation)
                 BlendAdditiveWeightedRotation(dstNode.Orientation, srcNode.Orientation, weight);
         }
         else if (mode == ProcessAnimationMode::Add)
         {
             if (motionPosition)
-                dstNode.Translation += srcNode.Translation * weight * motionPositionMask;
+                dstNode.Translation += srcNode.Translation * weight * motionPositionMaskRef;
             if (motionRotation)
                 dstNode.Orientation += srcNode.Orientation * weight;
         }
         else if (weighted)
         {
             if (motionPosition)
-                dstNode.Translation = srcNode.Translation * weight * motionPositionMask;
+                dstNode.Translation = srcNode.Translation * weight * motionPositionMaskRef;
             if (motionRotation)
                 dstNode.Orientation = srcNode.Orientation * weight;
         }
         else
         {
             if (motionPosition)
-                dstNode.Translation = srcNode.Translation * motionPositionMask;
+                dstNode.Translation = srcNode.Translation * motionPositionMaskRef;
             if (motionRotation)
                 dstNode.Orientation = srcNode.Orientation;
         }
@@ -637,7 +757,23 @@ Variant AnimGraphExecutor::SampleAnimationsWithBlend(AnimGraphNode* node, bool l
     if (a.Anim == nullptr || !a.Anim->IsLoaded() ||
         b.Anim == nullptr || !b.Anim->IsLoaded() ||
         c.Anim == nullptr || !c.Anim->IsLoaded())
+    {
+        // Blending a pair of anims to avoid T-Posing
+        if (a.Anim && a.Anim->IsLoaded())
+        {
+            if (b.Anim && b.Anim->IsLoaded())
+                return SampleAnimationsWithBlend(node, loop, startTimePos, a, b, alphaB);
+            if (c.Anim && c.Anim->IsLoaded())
+                return SampleAnimationsWithBlend(node, loop, startTimePos, a, b, alphaB);
+        }
+        if (b.Anim && b.Anim->IsLoaded())
+        {
+            if (c.Anim && c.Anim->IsLoaded())
+                return SampleAnimationsWithBlend(node, loop, startTimePos, a, c, alphaC);
+        }
+
         return Value::Null;
+    }
 
     // Get actual animation position (includes looping and start offset)
     float posA, prevPosA, posB, prevPosB, posC, prevPosC;
@@ -816,34 +952,6 @@ void AnimGraphExecutor::UpdateStateTransitions(AnimGraphContext& context, const 
     }
 }
 
-void ComputeMultiBlendLength(float& length, AnimGraphNode* node)
-{
-    ANIM_GRAPH_PROFILE_EVENT("Setup Multi Blend Length");
-
-    // TODO: lock graph or graph asset here? make it thread safe
-
-    length = 0.0f;
-    for (int32 i = 0; i < node->Assets.Count(); i++)
-    {
-        auto& asset = node->Assets[i];
-        if (asset)
-        {
-            // TODO: maybe don't update if not all anims are loaded? just skip the node with the bind pose?
-            if (asset->WaitForLoaded())
-            {
-                asset = nullptr;
-                LOG(Warning, "Failed to load one of the animations.");
-            }
-            else
-            {
-                const auto anim = asset.As<Animation>();
-                const auto aData = node->Values[4 + i * 2].AsFloat4();
-                length = Math::Max(length, anim->GetLength() * Math::Abs(aData.W));
-            }
-        }
-    }
-}
-
 void AnimGraphExecutor::ProcessGroupParameters(Box* box, Node* node, Value& value)
 {
     auto& context = *Context.Get();
@@ -861,65 +969,41 @@ void AnimGraphExecutor::ProcessGroupParameters(Box* box, Node* node, Value& valu
             switch (param->Type.Type)
             {
             case VariantType::Float2:
-                switch (box->ID)
-                {
-                case 1:
-                case 2:
+                if (box->ID >= 1 && box->ID <= 2)
                     value = value.AsFloat2().Raw[box->ID - 1];
-                    break;
-                }
                 break;
             case VariantType::Float3:
-                switch (box->ID)
-                {
-                case 1:
-                case 2:
-                case 3:
+                if (box->ID >= 1 && box->ID <= 3)
                     value = value.AsFloat3().Raw[box->ID - 1];
-                    break;
-                }
                 break;
             case VariantType::Float4:
             case VariantType::Color:
-                switch (box->ID)
-                {
-                case 1:
-                case 2:
-                case 3:
-                case 4:
+                if (box->ID >= 1 && box->ID <= 4)
                     value = value.AsFloat4().Raw[box->ID - 1];
-                    break;
-                }
                 break;
             case VariantType::Double2:
-                switch (box->ID)
-                {
-                case 1:
-                case 2:
+                if (box->ID >= 1 && box->ID <= 2)
                     value = value.AsDouble2().Raw[box->ID - 1];
-                    break;
-                }
                 break;
             case VariantType::Double3:
-                switch (box->ID)
-                {
-                case 1:
-                case 2:
-                case 3:
+                if (box->ID >= 1 && box->ID <= 3)
                     value = value.AsDouble3().Raw[box->ID - 1];
-                    break;
-                }
                 break;
             case VariantType::Double4:
-                switch (box->ID)
-                {
-                case 1:
-                case 2:
-                case 3:
-                case 4:
+                if (box->ID >= 1 && box->ID <= 4)
                     value = value.AsDouble4().Raw[box->ID - 1];
-                    break;
-                }
+                break;
+            case VariantType::Int2:
+                if (box->ID >= 1 && box->ID <= 2)
+                    value = value.AsInt2().Raw[box->ID - 1];
+                break;
+            case VariantType::Int3:
+                if (box->ID >= 1 && box->ID <= 3)
+                    value = value.AsInt3().Raw[box->ID - 1];
+                break;
+            case VariantType::Int4:
+                if (box->ID >= 1 && box->ID <= 4)
+                    value = value.AsInt4().Raw[box->ID - 1];
                 break;
             case VariantType::Matrix:
             {
@@ -948,6 +1032,21 @@ void AnimGraphExecutor::ProcessGroupParameters(Box* box, Node* node, Value& valu
             // TODO: add warning that no parameter selected
             value = Value::Zero;
         }
+        break;
+    }
+    // Set Parameter
+    case 5:
+    {
+        // Set parameter value
+        int32 paramIndex;
+        const auto param = _graph.GetParameter((Guid)node->Values[0], paramIndex);
+        if (param)
+        {
+            context.Data->Parameters[paramIndex].Value = tryGetValue(node->GetBox(1), 1, Value::Null);
+        }
+
+        // Pass over the pose
+        value = tryGetValue(node->GetBox(2), Value::Null);
         break;
     }
     default:
@@ -1017,7 +1116,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
             const float length = anim ? anim->GetLength() : 0.0f;
 
             // Calculate new time position
-            if (speed < 0.0f && bucket.LastUpdateFrame < context.CurrentFrameIndex - 1)
+            if (speed * context.DeltaTime < 0.0f && bucket.LastUpdateFrame < context.CurrentFrameIndex - 1)
             {
                 // If speed is negative and it's the first node update then start playing from end
                 bucket.TimePosition = length;
@@ -1055,6 +1154,10 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         case 4:
             // If anim was updated during this or a previous frame
             value = bucket.LastUpdateFrame >= context.CurrentFrameIndex - 1;
+            break;
+        // Animation
+        case 9:
+            value = anim;
             break;
         }
         break;
@@ -1186,18 +1289,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         // [Deprecated on 13.05.2020, expires on 13.05.2021]
         // Get input
         auto input = tryGetValue(node->GetBox(1), Value::Null);
-        const auto nodes = node->GetNodes(this);
-        if (ANIM_GRAPH_IS_VALID_PTR(input))
-        {
-            // Use input nodes
-            CopyNodes(nodes, input);
-        }
-        else
-        {
-            // Use default nodes
-            InitNodes(nodes);
-            input = nodes;
-        }
+        const auto nodes = node->GetNodes(this, input);
 
         // Fetch the settings
         const auto srcBoneIndex = (int32)node->Values[0];
@@ -1387,30 +1479,15 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         ANIM_GRAPH_PROFILE_EVENT("Multi Blend 1D");
         ASSERT(box->ID == 0);
         value = Value::Null;
-
-        // Note data layout:
-        // [0]: Float4 Range (minX, maxX, 0, 0)
-        // [1]: float Speed
-        // [2]: bool Loop
-        // [3]: float StartPosition
-        // Per Blend Sample data layout:
-        // [0]: Float4 Info (x=posX, y=0, z=0, w=Speed)
-        // [1]: Guid Animation
-
-        // Prepare
         auto& bucket = context.Data->State[node->BucketIndex].MultiBlend;
-        const auto range = node->Values[0].AsFloat4();
-        const auto speed = (float)tryGetValue(node->GetBox(1), node->Values[1]);
-        const auto loop = (bool)tryGetValue(node->GetBox(2), node->Values[2]);
-        const auto startTimePos = (float)tryGetValue(node->GetBox(3), node->Values[3]);
-        const auto syncLength = false; // TODO: make it configurable via node settings? (change node->Values[2] to contain flags)
+        MultiBlendInputs inputs(this, node);
         auto& data = node->Data.MultiBlend1D;
         if (data.Count == 0)
             break; // Skip if no valid animations added
 
         // Get axis X
         float x = (float)tryGetValue(node->GetBox(4), Value::Zero);
-        x = Math::Clamp(x, range.X, range.Y);
+        x = Math::Clamp(x, inputs.Range.X, inputs.Range.Y);
 
         // Add to trace
         if (context.Data->EnableTracing)
@@ -1421,7 +1498,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
 
         // Check if need to evaluate multi blend length
         if (data.Length < 0)
-            ComputeMultiBlendLength(data.Length, node);
+            data.Length = inputs.ComputeMultiBlendLength(this, node);
         if (data.Length <= ZeroTolerance)
             break;
 
@@ -1433,38 +1510,39 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         {
             const auto aIndex = data.IndicesSorted[i];
             const auto bIndex = data.IndicesSorted[i + 1];
-            const auto aData = node->Values[4 + aIndex * 2].AsFloat4();
-            AnimSampleData a(node->Assets[aIndex].As<Animation>(), aData.W, aIndex);
+            ASSERT_LOW_LAYER(aIndex != ANIM_GRAPH_MULTI_BLEND_INVALID);
+            AnimSampleData a(this, inputs, node, aIndex);
 
             // Check single A case
-            if (x <= aData.X + ANIM_GRAPH_BLEND_THRESHOLD)
+            if (x <= a.Data.X + ANIM_GRAPH_BLEND_THRESHOLD || bIndex == ANIM_GRAPH_MULTI_BLEND_INVALID)
             {
-                MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-                value = SampleAnimation(node, loop, startTimePos, a);
+                MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+                value = SampleAnimation(node, inputs.Loop, inputs.StartTime, a);
                 MultiBlendAnimData::AfterSample(newList, a);
                 break;
             }
 
             // Get B animation data
-            auto bData = node->Values[4 + bIndex * 2].AsFloat4();
-            AnimSampleData b(node->Assets[bIndex].As<Animation>(), bData.W, bIndex);
+            AnimSampleData b(this, inputs, node, bIndex);
+            if (inputs.SyncLength)
+                a.Length = b.Length = data.Length;
 
             // Check single B edge case
-            if (Math::NearEqual(bData.X, x, ANIM_GRAPH_BLEND_THRESHOLD))
+            if (Math::NearEqual(b.Data.X, x, ANIM_GRAPH_BLEND_THRESHOLD))
             {
-                MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, speed);
-                value = SampleAnimation(node, loop, startTimePos, b);
+                MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, inputs.Speed);
+                value = SampleAnimation(node, inputs.Loop, inputs.StartTime, b);
                 MultiBlendAnimData::AfterSample(newList, b);
                 break;
             }
 
             // Blend A and B
-            const float alpha = (x - aData.X) / (bData.X - aData.X);
+            const float alpha = (x - a.Data.X) / (b.Data.X - a.Data.X);
             if (alpha > 1.0f)
                 continue;
-            MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-            MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, speed);
-            value = SampleAnimationsWithBlend(node, loop, startTimePos, a, b, alpha);
+            MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+            MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, inputs.Speed);
+            value = SampleAnimationsWithBlend(node, inputs.Loop, inputs.StartTime, a, b, alpha);
             MultiBlendAnimData::AfterSample(newList, a);
             MultiBlendAnimData::AfterSample(newList, b);
             break;
@@ -1473,10 +1551,9 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         {
             // Sample the last animation if had no result
             const auto aIndex = data.IndicesSorted[data.Count - 1];
-            const auto aData = node->Values[4 + aIndex * 2].AsFloat4();
-            AnimSampleData a(node->Assets[aIndex].As<Animation>(), aData.W, aIndex);
-            MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-            value = SampleAnimation(node, loop, startTimePos, a);
+            AnimSampleData a(this, inputs, node, aIndex);
+            MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+            value = SampleAnimation(node, inputs.Loop, inputs.StartTime, a);
             MultiBlendAnimData::AfterSample(newList, a);
         }
 
@@ -1491,34 +1568,19 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         ANIM_GRAPH_PROFILE_EVENT("Multi Blend 2D");
         ASSERT(box->ID == 0);
         value = Value::Null;
-
-        // Note data layout:
-        // [0]: Float4 Range (minX, maxX, minY, maxY)
-        // [1]: float Speed
-        // [2]: bool Loop
-        // [3]: float StartPosition
-        // Per Blend Sample data layout:
-        // [0]: Float4 Info (x=posX, y=posY, z=0, w=Speed)
-        // [1]: Guid Animation
-
-        // Prepare
         auto& bucket = context.Data->State[node->BucketIndex].MultiBlend;
-        const auto range = node->Values[0].AsFloat4();
-        const auto speed = (float)tryGetValue(node->GetBox(1), node->Values[1]);
-        const auto loop = (bool)tryGetValue(node->GetBox(2), node->Values[2]);
-        const auto startTimePos = (float)tryGetValue(node->GetBox(3), node->Values[3]);
-        const auto syncLength = false; // TODO: make it configurable via node settings? (change node->Values[2] to contain flags)
+        MultiBlendInputs inputs(this, node);
         auto& data = node->Data.MultiBlend2D;
         if (data.TrianglesCount == 0)
             break; // Skip if no valid animations added
 
         // Get axis X
         float x = (float)tryGetValue(node->GetBox(4), Value::Zero);
-        x = Math::Clamp(x, range.X, range.Y);
+        x = Math::Clamp(x, inputs.Range.X, inputs.Range.Y);
 
         // Get axis Y
         float y = (float)tryGetValue(node->GetBox(5), Value::Zero);
-        y = Math::Clamp(y, range.Z, range.W);
+        y = Math::Clamp(y, inputs.Range.Z, inputs.Range.W);
 
         // Add to trace
         if (context.Data->EnableTracing)
@@ -1530,7 +1592,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
 
         // Check if need to evaluate multi blend length
         if (data.Length < 0)
-            ComputeMultiBlendLength(data.Length, node);
+            data.Length = inputs.ComputeMultiBlendLength(this, node);
         if (data.Length <= ZeroTolerance)
             break;
 
@@ -1549,21 +1611,18 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
             const auto aIndex = data.Triangles[t++];
             const auto bIndex = data.Triangles[t++];
             const auto cIndex = data.Triangles[t++];
-            const auto aData = node->Values[4 + aIndex * 2].AsFloat4();
-            const auto bData = node->Values[4 + bIndex * 2].AsFloat4();
-            const auto cData = node->Values[4 + cIndex * 2].AsFloat4();
-            AnimSampleData a(node->Assets[aIndex].As<Animation>(), aData.W, aIndex);
-            AnimSampleData b(node->Assets[bIndex].As<Animation>(), bData.W, bIndex);
-            AnimSampleData c(node->Assets[cIndex].As<Animation>(), cData.W, cIndex);
-            if (syncLength)
+            AnimSampleData a(this, inputs, node, aIndex);
+            AnimSampleData b(this, inputs, node, bIndex);
+            AnimSampleData c(this, inputs, node, cIndex);
+            if (inputs.SyncLength)
                 a.Length = b.Length = c.Length = data.Length;
 
             // Get triangle coords
             byte anims[3] = { aIndex, bIndex, cIndex };
             Float2 points[3] = {
-                Float2(aData.X, aData.Y),
-                Float2(bData.X, bData.Y),
-                Float2(cData.X, cData.Y)
+                Float2(a.Data.X, a.Data.Y),
+                Float2(b.Data.X, b.Data.Y),
+                Float2(c.Data.X, c.Data.Y)
             };
 
             // Check if blend using this triangle
@@ -1572,24 +1631,24 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
                 if (Float2::DistanceSquared(p, points[0]) < ANIM_GRAPH_BLEND_THRESHOLD2)
                 {
                     // Use only vertex A
-                    MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-                    value = SampleAnimation(node, loop, startTimePos, a);
+                    MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+                    value = SampleAnimation(node, inputs.Loop, inputs.StartTime, a);
                     MultiBlendAnimData::AfterSample(newList, a);
                     break;
                 }
                 if (Float2::DistanceSquared(p, points[1]) < ANIM_GRAPH_BLEND_THRESHOLD2)
                 {
                     // Use only vertex B
-                    MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, speed);
-                    value = SampleAnimation(node, loop, startTimePos, b);
+                    MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, inputs.Speed);
+                    value = SampleAnimation(node, inputs.Loop, inputs.StartTime, b);
                     MultiBlendAnimData::AfterSample(newList, b);
                     break;
                 }
                 if (Float2::DistanceSquared(p, points[2]) < ANIM_GRAPH_BLEND_THRESHOLD2)
                 {
                     // Use only vertex C
-                    MultiBlendAnimData::BeforeSample(context, bucket, prevList, c, speed);
-                    value = SampleAnimation(node, loop, startTimePos, c);
+                    MultiBlendAnimData::BeforeSample(context, bucket, prevList, c, inputs.Speed);
+                    value = SampleAnimation(node, inputs.Loop, inputs.StartTime, c);
                     MultiBlendAnimData::AfterSample(newList, c);
                     break;
                 }
@@ -1611,8 +1670,8 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
                     if (xAxis && yAxis)
                     {
                         // Single animation
-                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-                        value = SampleAnimation(node, loop, startTimePos, a);
+                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+                        value = SampleAnimation(node, inputs.Loop, inputs.StartTime, a);
                         MultiBlendAnimData::AfterSample(newList, a);
                     }
                     else if (xAxis || yAxis)
@@ -1648,17 +1707,17 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
                                 blendData = { p.Y - v1.Y, v0.Y - v1.Y, &c, &b };
                         }
                         const float alpha = Math::IsZero(blendData.AlphaY) ? 0.0f : blendData.AlphaX / blendData.AlphaY;
-                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, *blendData.SampleA, speed);
-                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, *blendData.SampleB, speed);
-                        value = SampleAnimationsWithBlend(node, loop, startTimePos, *blendData.SampleA, *blendData.SampleB, alpha);
+                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, *blendData.SampleA, inputs.Speed);
+                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, *blendData.SampleB, inputs.Speed);
+                        value = SampleAnimationsWithBlend(node, inputs.Loop, inputs.StartTime, *blendData.SampleA, *blendData.SampleB, alpha);
                         MultiBlendAnimData::AfterSample(newList, *blendData.SampleA);
                         MultiBlendAnimData::AfterSample(newList, *blendData.SampleB);
                     }
                     else
                     {
                         // Use only vertex A for invalid triangle
-                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-                        value = SampleAnimation(node, loop, startTimePos, a);
+                        MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+                        value = SampleAnimation(node, inputs.Loop, inputs.StartTime, a);
                         MultiBlendAnimData::AfterSample(newList, a);
                     }
                     break;
@@ -1668,10 +1727,10 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
                 const float u = 1.0f - v - w;
 
                 // Blend A and B and C
-                MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, speed);
-                MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, speed);
-                MultiBlendAnimData::BeforeSample(context, bucket, prevList, c, speed);
-                value = SampleAnimationsWithBlend(node, loop, startTimePos, a, b, c, u, v, w);
+                MultiBlendAnimData::BeforeSample(context, bucket, prevList, a, inputs.Speed);
+                MultiBlendAnimData::BeforeSample(context, bucket, prevList, b, inputs.Speed);
+                MultiBlendAnimData::BeforeSample(context, bucket, prevList, c, inputs.Speed);
+                value = SampleAnimationsWithBlend(node, inputs.Loop, inputs.StartTime, a, b, c, u, v, w);
                 MultiBlendAnimData::AfterSample(newList, a);
                 MultiBlendAnimData::AfterSample(newList, b);
                 MultiBlendAnimData::AfterSample(newList, c);
@@ -1679,11 +1738,12 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
             }
 
             // Try to find the best blend weights for blend position being outside the all triangles (edge case)
-            for (int j = 0; j < 3; j++)
+            for (int32 j = 0; j < 3; j++)
             {
+                int32 jNext = (j + 1) % 3;
                 Float2 s[2] = {
                     points[j],
-                    points[(j + 1) % 3]
+                    points[jNext]
                 };
                 Float2 closest;
                 CollisionsHelper::ClosestPointPointLine(p, s[0], s[1], closest);
@@ -1696,7 +1756,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
                     bestWeight = d < ANIM_GRAPH_BLEND_THRESHOLD ? 0 : Float2::Distance(s[0], closest) / d;
 
                     bestAnims[0] = anims[j];
-                    bestAnims[1] = anims[(j + 1) % 3];
+                    bestAnims[1] = anims[jNext];
                 }
             }
         }
@@ -1706,23 +1766,21 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         {
             const auto best0Index = bestAnims[0];
             const auto best1Index = bestAnims[1];
-            const auto best0Data = node->Values[4 + best0Index * 2].AsFloat4();
-            const auto best1Data = node->Values[4 + best1Index * 2].AsFloat4();
-            AnimSampleData best0(node->Assets[best0Index].As<Animation>(), best0Data.W, best0Index);
-            AnimSampleData best1(node->Assets[best1Index].As<Animation>(), best1Data.W, best1Index);
-            if (syncLength)
+            AnimSampleData best0(this, inputs, node, best0Index);
+            AnimSampleData best1(this, inputs, node, best1Index);
+            if (inputs.SyncLength)
                 best0.Length = best1.Length = data.Length;
 
             // Check if use only one sample
-            MultiBlendAnimData::BeforeSample(context, bucket, prevList, best0, speed);
+            MultiBlendAnimData::BeforeSample(context, bucket, prevList, best0, inputs.Speed);
             if (bestWeight < ANIM_GRAPH_BLEND_THRESHOLD)
             {
-                value = SampleAnimation(node, loop, startTimePos, best0);
+                value = SampleAnimation(node, inputs.Loop, inputs.StartTime, best0);
             }
             else
             {
-                MultiBlendAnimData::BeforeSample(context, bucket, prevList, best1, speed);
-                value = SampleAnimationsWithBlend(node, loop, startTimePos, best0, best1, bestWeight);
+                MultiBlendAnimData::BeforeSample(context, bucket, prevList, best1, inputs.Speed);
+                value = SampleAnimationsWithBlend(node, inputs.Loop, inputs.StartTime, best0, best1, bestWeight);
                 MultiBlendAnimData::AfterSample(newList, best1);
             }
             MultiBlendAnimData::AfterSample(newList, best0);
@@ -2194,18 +2252,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
     {
         // Get input
         auto input = tryGetValue(node->GetBox(1), Value::Null);
-        const auto nodes = node->GetNodes(this);
-        if (ANIM_GRAPH_IS_VALID_PTR(input))
-        {
-            // Use input nodes
-            CopyNodes(nodes, input);
-        }
-        else
-        {
-            // Use default nodes
-            InitNodes(nodes);
-            input = nodes;
-        }
+        const auto nodes = node->GetNodes(this, input);
 
         // Fetch the settings
         const auto srcNodeIndex = node->Data.CopyNode.SrcNodeIndex;
@@ -2259,22 +2306,10 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         float weight = (float)tryGetValue(node->GetBox(3), node->Values[1]);
         if (nodeIndex < 0 || nodeIndex >= _skeletonNodesCount || weight < ANIM_GRAPH_BLEND_THRESHOLD)
         {
-            // Pass through the input
             value = input;
             break;
         }
-        const auto nodes = node->GetNodes(this);
-        if (ANIM_GRAPH_IS_VALID_PTR(input))
-        {
-            // Use input nodes
-            CopyNodes(nodes, input);
-        }
-        else
-        {
-            // Use default nodes
-            InitNodes(nodes);
-            input = nodes;
-        }
+        const auto nodes = node->GetNodes(this, input);
         const Vector3 target = (Vector3)tryGetValue(node->GetBox(2), Vector3::Zero);
         weight = Math::Saturate(weight);
 
@@ -2316,22 +2351,10 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         float weight = (float)tryGetValue(node->GetBox(4), node->Values[1]);
         if (nodeIndex < 0 || nodeIndex >= _skeletonNodesCount || weight < ANIM_GRAPH_BLEND_THRESHOLD)
         {
-            // Pass through the input
             value = input;
             break;
         }
-        const auto nodes = node->GetNodes(this);
-        if (ANIM_GRAPH_IS_VALID_PTR(input))
-        {
-            // Use input nodes
-            CopyNodes(nodes, input);
-        }
-        else
-        {
-            // Use default nodes
-            InitNodes(nodes);
-            input = nodes;
-        }
+        const auto nodes = node->GetNodes(this, input);
         const Vector3 target = (Vector3)tryGetValue(node->GetBox(2), Vector3::Zero);
         const Vector3 jointTarget = (Vector3)tryGetValue(node->GetBox(3), Vector3::Zero);
         const bool allowStretching = (bool)tryGetValue(node->GetBox(5), node->Values[2]);
@@ -2399,7 +2422,8 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
                 {
                     // Start playing animation
                     bucket.Index = i;
-                    // Keep bucket time position and blend in time for if blending between two anims in the same slot.
+
+                    // Keep bucket time position and blend in time for if blending between two anims in the same slot
                     bucket.TimePosition = bucket.TimePosition;
                     bucket.BlendInPosition = bucket.BlendInPosition;
                     bucket.BlendOutPosition = 0.0f;
@@ -2411,7 +2435,8 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
             if (bucket.Index == -1 || !slots[bucket.Index].Animation->IsLoaded())
             {
                 value = tryGetValue(node->GetBox(1), Value::Null);
-                // Reset times if time is left over from playing between different anims in the same slot.
+
+                // Reset times if time is left over from playing between different anims in the same slot
                 if (bucket.BlendInPosition > 0)
                 {
                     bucket.TimePosition = 0;
@@ -2433,10 +2458,14 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         {
             if (bucket.LoopsLeft == 0)
             {
-                // End playing animation
+                // End playing animation and reset bucket params
                 value = tryGetValue(node->GetBox(1), Value::Null);
                 bucket.Index = -1;
                 slot.Animation = nullptr;
+                bucket.TimePosition = 0.0f;
+                bucket.BlendInPosition = 0.0f;
+                bucket.BlendOutPosition = 0.0f;
+                bucket.LoopsDone = 0;
                 return;
             }
 
@@ -2450,30 +2479,39 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         bucket.TimePosition = newTimePos;
 
         // On animation slot stop
-        if (slot.Reset)
+        if (slot.Stop)
         {
-            // Blend between last anim and new anim if found, otherwise blend back to input.
-            Animation* sAnim = nullptr;
+            // Blend between last anim and new anim if found, otherwise blend back to input
+            Animation* otherAnim = nullptr;
             for (int32 i = 0; i < slots.Count(); i++)
             {
                 if (bucket.Index == i)
                     continue;
-
-                auto& s = slots[i];
-                if (s.Animation && s.Name == slotName)
+                auto& other = slots[i];
+                if (other.Animation && other.Name == slotName)
                 {
-                    sAnim = s.Animation;
+                    otherAnim = other.Animation;
+                    other.ActiveBlend = true;
+                    if (other.Rewind)
+                    {
+                        other.Rewind = false;
+                        bucket.BlendOutPosition = 0;
+                    }
+                }
+                else if (other.Name == slotName)
+                {
+                    other.ActiveBlend = false;
                 }
             }
             float oldTimePos = bucket.BlendOutPosition;
             bucket.BlendOutPosition += deltaTime;
             bucket.BlendInPosition = bucket.BlendOutPosition;
-            const float alpha = bucket.BlendOutPosition / slot.BlendOutTime;
-            if (sAnim != nullptr)
+            const float alpha = slot.BlendOutTime > ANIM_GRAPH_BLEND_THRESHOLD ? bucket.BlendOutPosition / slot.BlendOutTime : 1.0f;
+            if (otherAnim != nullptr)
             {
-                auto sValue = SampleAnimation(node, false, sAnim->GetLength(), 0.0f, oldTimePos, bucket.BlendInPosition, sAnim, 1);
+                auto otherValue = SampleAnimation(node, false, otherAnim->GetLength(), 0.0f, oldTimePos, bucket.BlendInPosition, otherAnim, 1);
                 //value = SampleAnimationsWithBlend(node, false, length, 0.0f, bucket.TimePosition, newTimePos, anim, sAnim, 1, 1, alpha);
-                value = Blend(node, value, sValue, alpha, AlphaBlendMode::HermiteCubic);
+                value = Blend(node, value, otherValue, alpha, AlphaBlendMode::HermiteCubic);
             }
             else
             {
@@ -2483,10 +2521,11 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
 
             if (bucket.BlendOutPosition >= slot.BlendOutTime)
             {
-                // Start from the beginning or the blend in position if next anim found.
+                // Start from the beginning or the blend in position if next anim found
                 slot.Animation = nullptr;
-                slot.Reset = false;
-                if (!sAnim)
+                slot.Stop = false;
+                slot.ActiveBlend = false;
+                if (!otherAnim)
                 {
                     bucket.TimePosition = 0;
                     bucket.BlendInPosition = 0;
@@ -2499,7 +2538,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
             break;
         }
 
-        if (bucket.LoopsLeft == 0 && slot.BlendOutTime > 0.0f && length - slot.BlendOutTime < bucket.TimePosition)
+        if (bucket.LoopsLeft == 0 && slot.BlendOutTime > ANIM_GRAPH_BLEND_THRESHOLD && length - slot.BlendOutTime < bucket.TimePosition)
         {
             // Blend out
             auto input = tryGetValue(node->GetBox(1), Value::Null);
@@ -2507,7 +2546,7 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
             const float alpha = bucket.BlendOutPosition / slot.BlendOutTime;
             value = Blend(node, value, input, alpha, AlphaBlendMode::HermiteCubic);
         }
-        else if (bucket.LoopsDone == 0 && slot.BlendInTime > 0.0f && bucket.BlendInPosition < slot.BlendInTime)
+        else if (bucket.LoopsDone == 0 && slot.BlendInTime > ANIM_GRAPH_BLEND_THRESHOLD && bucket.BlendInPosition < slot.BlendInTime)
         {
             // Blend in
             auto input = tryGetValue(node->GetBox(1), Value::Null);
@@ -2529,6 +2568,174 @@ void AnimGraphExecutor::ProcessGroupAnimation(Box* boxBase, Node* nodeBase, Valu
         value = *(Float4*)bucket.Data;
         break;
     }
+    // Spring Bone Physics
+    case 35:
+    {
+        // Get bucket
+        auto& bucket = context.Data->State[node->BucketIndex].SpringBonePhysics;
+        Transform objectTransform = context.Data->GetObjectTransform();
+
+        // Get input
+        auto input = tryGetValue(node->GetBox(1), Value::Null);
+        const auto endNodeIndex = node->Data.TransformNode.NodeIndex;
+        float weight = (float)tryGetValue(node->GetBox(2), node->Values[2]);
+        if (endNodeIndex < 0 || endNodeIndex >= _skeletonNodesCount || weight < ANIM_GRAPH_BLEND_THRESHOLD)
+        {
+            value = input;
+            break;
+        }
+        const auto nodes = node->GetNodes(this, input);
+
+        // Get parameters
+        weight = Math::Min(weight, 1.0f);
+        float deltaTime = context.DeltaTime;
+        int32 nodesCount = Math::Clamp((int32)node->Values[1] + 1, 1, _skeletonNodesCount);
+        float stiffness = (float)tryGetValue(node->GetBox(3), node->Values[3]);
+        float drag = (float)tryGetValue(node->GetBox(4), node->Values[4]);
+        float stretchLimit = (float)tryGetValue(node->GetBox(5), node->Values[5]) + 1.0f;
+        float gravityScale = (float)tryGetValue(node->GetBox(6), node->Values[6]);
+        Vector3 force = (Vector3)tryGetValue(node->GetBox(7), node->Values[7]) + Physics::GetGravity() * gravityScale;
+
+        // Get world-space transforms of the nodes (from root to end)
+        Array<int32, InlinedAllocation<8>> nodesIndices;
+        Array<Transform, InlinedAllocation<8>> nodesRef;
+        nodesIndices.Resize(nodesCount);
+        nodesRef.Resize(nodesCount);
+        auto& skeleton = _graph.BaseModel->Skeleton;
+        for (int32 i = nodesCount - 1, nodeIndex = endNodeIndex; i >= 0; i--)
+        {
+            nodesIndices[i] = nodeIndex;
+            nodeIndex = skeleton.Nodes[nodeIndex].ParentIndex;
+        }
+        nodesRef[0] = nodes->GetNodeWorldTransformation(context, skeleton, nodesIndices[0]); // Root comes from animation (incl. animated model movement)
+        for (int32 i = 1; i < nodesCount; i++)
+            nodesRef[i] = nodesRef[i - 1].LocalToWorld(nodes->Nodes[nodesIndices[i]]);
+
+        // Check if we reset the simulation (start from the reference pose)
+        bool reset = bucket.LastUpdateFrame < context.CurrentFrameIndex - 1 || context.CurrentFrameIndex == 1;
+        if (bucket.StateDataStart == -1)
+        {
+            // Allocate a dynamic state
+            bucket.StateDataStart = context.Data->DynamicState.Count();
+            context.Data->DynamicState.AddUninitialized(sizeof(AnimGraphInstanceData::SpringBonePhysicsDynamic) * nodesCount);
+            reset = true;
+        }
+        auto* dynamic = (AnimGraphInstanceData::SpringBonePhysicsDynamic*)&context.Data->DynamicState[bucket.StateDataStart];
+        if (reset)
+        {
+            // Initialize the simulation from the reference pose
+            for (int32 i = 0; i < nodesCount; i++)
+                dynamic[i].CurrentPosition = dynamic[i].PreviousPosition = nodesRef[i].Translation;
+        }
+        bucket.LastUpdateFrame = context.CurrentFrameIndex;
+
+        // Move each node by velocity and forces
+        dynamic[0].PreviousPosition = dynamic[0].CurrentPosition;
+        dynamic[0].CurrentPosition = nodesRef[0].Translation;
+        for (int32 i = 1; i < nodesCount; i++)
+        {
+            Vector3 position = dynamic[i].CurrentPosition;
+            Vector3 prevPosition = dynamic[i].PreviousPosition;
+            Vector3 refPosition = nodesRef[i].Translation;
+
+            // Stiffness force
+            Vector3 delta = (refPosition - position) * stiffness;
+
+            // Gravity and wind forces
+            delta += force * (deltaTime * deltaTime);
+
+            // Verlet integration
+            delta += (position - prevPosition) * (1 - drag);
+
+            dynamic[i].PreviousPosition = position;
+            dynamic[i].CurrentPosition = position + delta;
+        }
+
+        // Length constraints
+        for (int32 i = 1; i < nodesCount; i++)
+        {
+            Vector3 offset = dynamic[i].CurrentPosition - dynamic[i - 1].CurrentPosition;
+            Real dist = offset.Length();
+            Real boneLength = Vector3::Distance(nodesRef[i].Translation, nodesRef[i - 1].Translation);
+            Real maxBoneLength = boneLength * stretchLimit;
+            if (dist > maxBoneLength && dist > ANIM_GRAPH_BLEND_THRESHOLD)
+            {
+                Real scale = ((dist - maxBoneLength) / dist);
+                dynamic[i].CurrentPosition -= offset * scale;
+            }
+        }
+
+        // Update the nodes with the new transforms (move back from world-space to node-space)
+        Quaternion prevRotation = Quaternion::Identity;
+        for (int32 i = 0; i < nodesCount; i++)
+        {
+            Transform nodeTransform = nodesRef[i];
+            nodeTransform.Translation = dynamic[i].CurrentPosition;
+
+            // Move back from world-space to model-space
+            nodeTransform = objectTransform.WorldToLocal(nodeTransform);
+
+            if (i + 1 < nodesCount)
+            {
+                // Orient node to point to the next node in the chain
+                Vector3 childNewPos = objectTransform.WorldToLocal(dynamic[i + 1].CurrentPosition);
+                int32 childIndex = nodesIndices[i + 1];
+                Vector3 childRefPos = nodes->Nodes[childIndex].Translation;
+                Vector3 childOldPos = nodeTransform.LocalToWorld(childRefPos);
+                Vector3 oldDir = (childOldPos - nodeTransform.Translation).GetNormalized();
+                Vector3 newDir = (childNewPos - nodeTransform.Translation).GetNormalized();
+                nodeTransform.Orientation = Quaternion::FindBetween(oldDir, newDir) * nodeTransform.Orientation;
+                prevRotation = nodeTransform.Orientation;
+            }
+            else
+            {
+                // Tip (last) node copies the orientation of the parent
+                nodeTransform.Orientation = prevRotation;
+            }
+
+            nodes->SetNodeModelTransformation(skeleton, nodesIndices[i], nodeTransform, weight);
+        }
+
+        // When we blend between animated and simulated poses then fetch the final pose from the nodes instead of using the simulated pose directly
+        if (weight < 1.0f)
+        {
+            // TODO: optimize it by getting root node, then using LocalToWorld for following children
+            for (int32 i = 1; i < nodesCount; i++)
+                dynamic[i].CurrentPosition = nodes->GetNodeWorldTransformation(context, skeleton, nodesIndices[i]).Translation;
+        }
+
+        value = nodes;
+        break;
+    }
+    // Per Instance Random
+    case 36:
+    {
+        auto* actor = ScriptingObject::Cast<Actor>(context.Data->Object);
+        value = actor ? actor->GetPerInstanceRandom() : 0.0f;
+        break;
+    }
+    // Instance Transform
+    case 37:
+    {
+        auto* actor = ScriptingObject::Cast<Actor>(context.Data->Object);
+        const auto& transform = actor ? actor->GetTransform() : Transform::Identity;
+        switch (box->ID)
+        {
+        case 0:
+            value = Value(transform);
+            break;
+        case 1:
+            value = transform.Translation;
+            break;
+        case 2:
+            value = transform.Orientation;
+            break;
+        case 3:
+            value = transform.Scale;
+            break;
+        }
+        break;
+    }
     default:
         break;
     }
@@ -2545,9 +2752,15 @@ void AnimGraphExecutor::ProcessGroupFunction(Box* boxBase, Node* node, Value& va
     // Function Input
     case 1:
     {
+        // Skip when graph is too small (eg. preview) and fallback with default value from the function graph
+        if (context.GraphStack.Count() < 2)
+        {
+            value = tryGetValue(node->TryGetBox(1), Value::Zero);
+            break;
+        }
+
         // Find the function call
         AnimGraphNode* functionCallNode = nullptr;
-        ASSERT(context.GraphStack.Count() >= 2);
         Graph* graph;
         for (int32 i = context.CallStack.Count() - 1; i >= 0; i--)
         {

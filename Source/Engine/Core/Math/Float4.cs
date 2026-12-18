@@ -60,7 +60,7 @@ namespace FlaxEngine
 #if FLAX_EDITOR
     [System.ComponentModel.TypeConverter(typeof(TypeConverters.Float4Converter))]
 #endif
-    partial struct Float4 : IEquatable<Float4>, IFormattable
+    partial struct Float4 : IEquatable<Float4>, IFormattable, Json.ICustomValueEquals
     {
         private static readonly string _formatString = "X:{0:F2} Y:{1:F2} Z:{2:F2} W:{3:F2}";
 
@@ -179,6 +179,40 @@ namespace FlaxEngine
             Y = value.Y;
             Z = z;
             W = w;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Float4" /> struct.
+        /// </summary>
+        /// <param name="value">A vector containing the values with which to initialize the X, Y and Z components.</param>
+        public Float4(Vector3 value)
+        {
+            X = (float)value.X;
+            Y = (float)value.Y;
+            Z = (float)value.Z;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Float4" /> struct.
+        /// </summary>
+        /// <param name="value">A vector containing the values with which to initialize the X, Y and Z components.</param>
+        public Float4(Double3 value)
+        {
+            X = (float)value.X;
+            Y = (float)value.Y;
+            Z = (float)value.Z;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Float4" /> struct.
+        /// </summary>
+        /// <param name="value">A vector containing the values with which to initialize the X, Y and Z components.</param>
+        public Float4(Vector4 value)
+        {
+            X = (float)value.X;
+            Y = (float)value.Y;
+            Z = (float)value.Z;
+            W = (float)value.W;
         }
 
         /// <summary>
@@ -976,7 +1010,7 @@ namespace FlaxEngine
         /// Returns the absolute value of a vector.
         /// </summary>
         /// <param name="v">The value.</param>
-        /// <returns> A vector which components are less or equal to 0.</returns>
+        /// <returns> A vector which components are absolute values of that vector.</returns>
         public static Float4 Abs(Float4 v)
         {
             return new Float4(Math.Abs(v.X), Math.Abs(v.Y), Math.Abs(v.Z), Math.Abs(v.W));
@@ -1410,6 +1444,13 @@ namespace FlaxEngine
                 hashCode = (hashCode * 397) ^ W.GetHashCode();
                 return hashCode;
             }
+        }
+
+        /// <inheritdoc />
+        public bool ValueEquals(object other)
+        {
+            var o = (Float4)other;
+            return Equals(ref o);
         }
 
         /// <summary>

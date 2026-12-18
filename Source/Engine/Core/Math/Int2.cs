@@ -14,7 +14,7 @@ namespace FlaxEngine
 #if FLAX_EDITOR
     [System.ComponentModel.TypeConverter(typeof(TypeConverters.Int2Converter))]
 #endif
-    partial struct Int2 : IEquatable<Int2>, IFormattable
+    partial struct Int2 : IEquatable<Int2>, IFormattable, Json.ICustomValueEquals
     {
         private static readonly string _formatString = "X:{0} Y:{1}";
 
@@ -72,6 +72,36 @@ namespace FlaxEngine
         {
             X = x;
             Y = y;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Int2" /> struct.
+        /// </summary>
+        /// <param name="value">A vector containing the values with which to initialize the X and Y components.</param>
+        public Int2(Float2 value)
+        {
+            X = (int)value.X;
+            Y = (int)value.Y;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Int2" /> struct.
+        /// </summary>
+        /// <param name="value">A vector containing the values with which to initialize the X and Y components.</param>
+        public Int2(Double2 value)
+        {
+            X = (int)value.X;
+            Y = (int)value.Y;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Int2" /> struct.
+        /// </summary>
+        /// <param name="value">A vector containing the values with which to initialize the X and Y components.</param>
+        public Int2(Vector2 value)
+        {
+            X = (int)value.X;
+            Y = (int)value.Y;
         }
 
         /// <summary>
@@ -588,7 +618,7 @@ namespace FlaxEngine
         /// Returns the absolute value of a vector.
         /// </summary>
         /// <param name="v">The value.</param>
-        /// <returns> A vector which components are less or equal to 0.</returns>
+        /// <returns> A vector which components are absolute values of that vector.</returns>
         public static Int2 Abs(Int2 v)
         {
             return new Int2(Math.Abs(v.X), Math.Abs(v.Y));
@@ -938,6 +968,13 @@ namespace FlaxEngine
             {
                 return (X.GetHashCode() * 397) ^ Y.GetHashCode();
             }
+        }
+
+        /// <inheritdoc />
+        public bool ValueEquals(object other)
+        {
+            var o = (Int2)other;
+            return Equals(ref o);
         }
 
         /// <summary>

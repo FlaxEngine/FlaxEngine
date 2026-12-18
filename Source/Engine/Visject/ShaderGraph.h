@@ -167,6 +167,15 @@ public:
         // Base
         return Base::onNodeLoaded(n);
     }
+    void Clear() override
+    {
+        FloatCurves.Clear();
+        Float2Curves.Clear();
+        Float3Curves.Clear();
+        Float4Curves.Clear();
+
+        Base::Clear();
+    }
 };
 
 /// <summary>
@@ -254,6 +263,8 @@ protected:
     SerializedMaterialParam findOrAddSceneTexture(MaterialSceneTextures type);
     SerializedMaterialParam& findOrAddTextureGroupSampler(int32 index);
     SerializedMaterialParam& findOrAddGlobalSDF();
+
+    bool SanitizeMathValue(Value& value, Node* node, Box* box, Value* resultOnInvalid = nullptr);
 
     static String getLocalName(int32 index);
     static String getParamName(int32 index);

@@ -1,6 +1,8 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 #if FLAX_EDITOR
 using FlaxEditor.Options;
 #endif
@@ -40,7 +42,40 @@ namespace FlaxEngine.GUI
             '\\',
             '>',
             '<',
+            '=',
         };
+
+        /// <summary>
+        /// The allowable characters to use for the text.
+        /// </summary>
+        [Flags]
+        public enum AllowableCharacters
+        {
+            /// <summary>
+            /// Wether to not allow any character in the text.
+            /// </summary>
+            None = 0,
+            
+            /// <summary>
+            /// Whether to use letters in the text.
+            /// </summary>
+            Letters = 1 << 0,
+
+            /// <summary>
+            /// Whether to use numbers in the text.
+            /// </summary>
+            Numbers = 1 << 1,
+
+            /// <summary>
+            /// Whether to use symbols in the text.
+            /// </summary>
+            Symbols = 1 << 2,
+            
+            /// <summary>
+            /// Whether to use all characters in the text.
+            /// </summary>
+            All = Letters | Numbers | Symbols,
+        }
 
         /// <summary>
         /// Default height of the text box
@@ -86,6 +121,11 @@ namespace FlaxEngine.GUI
         /// Flag used to indicate whenever text can contain multiple lines.
         /// </summary>
         protected bool _isMultiline;
+        
+        /// <summary>
+        /// The characters to allow in the text.
+        /// </summary>
+        protected AllowableCharacters _charactersToAllow = AllowableCharacters.All;
 
         /// <summary>
         /// Flag used to indicate whenever text is read-only and cannot be modified by the user.
@@ -189,16 +229,30 @@ namespace FlaxEngine.GUI
         }
 
         /// <summary>
+        /// The character to allow in the text.
+        /// </summary>
+        [EditorOrder(41), Tooltip("The character to allow in the text.")]
+        public AllowableCharacters CharactersToAllow
+        { 
+            get => _charactersToAllow;
+            set => _charactersToAllow = value;
+        }
+
+        /// <summary>
         /// Gets or sets the maximum number of characters the user can type into the text box control.
         /// </summary>
-        [EditorOrder(50), Tooltip("The maximum number of characters the user can type into the text box control.")]
+        [EditorOrder(50), Limit(-1), Tooltip("The maximum number of characters the user can type into the text box control.")]
         public int MaxLength
         {
             get => _maxLength;
             set
             {
-                if (_maxLength <= 0)
-                    throw new ArgumentOutOfRangeException(nameof(MaxLength));
+                // Cap at min of -1 for no max length
+                if (value <= 0)
+                {
+                    _maxLength = -1;
+                    return;
+                }
 
                 if (_maxLength != value)
                 {
@@ -275,7 +329,7 @@ namespace FlaxEngine.GUI
         /// Gets or sets the speed of the caret flashing animation.
         /// </summary>
         [EditorDisplay("Caret Style"), EditorOrder(2021), Tooltip("The speed of the caret flashing animation.")]
-        public float CaretFlashSpeed { get; set; } = 6.0f;
+        public float CaretFlashSpeed { get; set; } = 6.5f;
 
         /// <summary>
         /// Gets or sets the speed of the selection background flashing animation.
@@ -381,7 +435,7 @@ namespace FlaxEngine.GUI
                 value = value.Replace(DelChar.ToString(), "");
 
             // Clamp length
-            if (value.Length > MaxLength)
+            if (value.Length > MaxLength && MaxLength != -1)
                 value = value.Substring(0, MaxLength);
 
             // Ensure to use only single line
@@ -391,15 +445,42 @@ namespace FlaxEngine.GUI
                 value = value.GetLines()[0];
             }
 
-            if (_text != value)
+            if (_text.Equals(value, StringComparison.Ordinal))
+                return;
+
+            if (CharactersToAllow != AllowableCharacters.All)
             {
-                Deselect();
-                ResetViewOffset();
-
-                _text = value;
-
-                OnTextChanged();
+                if (CharactersToAllow == AllowableCharacters.None)
+                {
+                    value = string.Empty;
+                }
+                else
+                {
+                    if (!CharactersToAllow.HasFlag(AllowableCharacters.Letters))
+                    {
+                        if (value != null)
+                            value = new string(value.Where(c => !char.IsLetter(c)).ToArray());
+                    }
+                    if (!CharactersToAllow.HasFlag(AllowableCharacters.Numbers))
+                    {
+                        if (value != null)
+                            value = new string(value.Where(c => !char.IsNumber(c)).ToArray());
+                    }
+                    if (!CharactersToAllow.HasFlag(AllowableCharacters.Symbols))
+                    {
+                        if (value != null)
+                            value = new string(value.Where(c => !char.IsSymbol(c)).ToArray());
+                    }
+                    value ??= string.Empty;
+                }
             }
+                
+            Deselect();
+            ResetViewOffset();
+
+            _text = value;
+
+            OnTextChanged();
         }
 
         /// <summary>
@@ -475,11 +556,14 @@ namespace FlaxEngine.GUI
             {
                 const float caretWidth = 1.2f;
                 Float2 caretPos = GetCharPosition(CaretPosition, out var height);
+#if PLATFORM_MAC && !PLATFORM_SDL
+                height /= (float)Platform.Dpi / 96.0f; // TODO: refactor DPI support on macOS to skip such hacks
+#endif
                 return new Rectangle(
                                      caretPos.X - (caretWidth * 0.5f),
                                      caretPos.Y,
                                      caretWidth,
-                                     height * DpiScale);
+                                     height);
             }
         }
 
@@ -514,7 +598,7 @@ namespace FlaxEngine.GUI
             AutoFocus = true;
 
             _isMultiline = isMultiline;
-            _maxLength = 2147483646;
+            _maxLength = -1;
             _selectionStart = _selectionEnd = -1;
 
             var style = Style.Current;
@@ -710,7 +794,7 @@ namespace FlaxEngine.GUI
                 str = str.Replace("\n", "");
 
             int selectionLength = SelectionLength;
-            int charactersLeft = MaxLength - _text.Length + selectionLength;
+            int charactersLeft = (MaxLength != -1 ? MaxLength : int.MaxValue) - _text.Length + selectionLength;
             Assert.IsTrue(charactersLeft >= 0);
             if (charactersLeft == 0)
                 return;
@@ -1139,6 +1223,8 @@ namespace FlaxEngine.GUI
 
             if (IsReadOnly)
                 return;
+            
+            StartTextInput();
             OnEditBegin();
         }
 
@@ -1149,6 +1235,8 @@ namespace FlaxEngine.GUI
 
             if (IsReadOnly)
                 return;
+            
+            EndTextInput();
             OnEditEnd();
         }
 

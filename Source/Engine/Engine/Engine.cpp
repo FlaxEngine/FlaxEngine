@@ -26,6 +26,7 @@
 #include "Engine/Core/Config/GameSettings.h"
 #include "Engine/Graphics/RenderTargetPool.h"
 #include "Engine/Graphics/RenderTask.h"
+#include "Engine/Platform/CPUInfo.h"
 #include "Engine/Profiler/Profiler.h"
 #include "Engine/Threading/TaskGraph.h"
 #if USE_EDITOR
@@ -40,15 +41,11 @@
 #include "Engine/Scripting/ManagedCLR/MClass.h"
 #include "Engine/Scripting/ManagedCLR/MMethod.h"
 #include "Engine/Scripting/ManagedCLR/MException.h"
-#include "Engine/Core/Config/PlatformSettings.h"
 #endif
 
 namespace EngineImpl
 {
     bool IsReady = false;
-#if !USE_EDITOR
-    bool RunInBackground = false;
-#endif
     String CommandLine = nullptr;
     int32 Fps = 0, FpsAccumulatedFrames = 0;
     double FpsAccumulated = 0.0;
@@ -78,7 +75,7 @@ int32 Engine::ExitCode = 0;
 Window* Engine::MainWindow = nullptr;
 double EngineIdleTime = 0;
 
-int32 Engine::Main(const Char* cmdLine)
+int32 Engine::OnInit(const Char* cmdLine)
 {
 #if COMPILE_WITH_PROFILER
     extern void InitProfilerMemory(const Char* cmdLine, int32 stage);
@@ -91,31 +88,34 @@ int32 Engine::Main(const Char* cmdLine)
 
     EngineService::Sort();
 
-    if (CommandLine::Parse(cmdLine))
+    extern bool InitCommandLine(const Char* cmdLine);
+    if (InitCommandLine(cmdLine))
     {
         Platform::Fatal(TEXT("Invalid command line."));
         return -1;
     }
 
-#if FLAX_TESTS
-    // Configure engine for test running environment
-    CommandLine::Options.Headless = true;
-    CommandLine::Options.Null = true;
-    CommandLine::Options.Mute = true;
-    CommandLine::Options.Std = true;
-#endif
-
+    // Init platform
+    Platform::SetHighDpiAwarenessEnabled(!CommandLine::Options.LowDPI.IsTrue());
     if (Platform::Init())
     {
         Platform::Fatal(TEXT("Cannot init platform."));
         return -1;
     }
+    int32 coreLimit;
+    if (CommandLine::Get(TEXT("CoreLimit"), coreLimit) && coreLimit > 0)
+    {
+        // Limit CPU cores availability for the engine
+        extern CPUInfo CpuInfo;
+        CpuInfo.ProcessorCoreCount = Math::Min<uint32>(CpuInfo.ProcessorCoreCount, coreLimit);
+        CpuInfo.LogicalProcessorCount = Math::Min<uint32>(CpuInfo.LogicalProcessorCount, coreLimit);
+    }
 #if COMPILE_WITH_PROFILER
     InitProfilerMemory(cmdLine, 1);
 #endif
-
-    Platform::SetHighDpiAwarenessEnabled(!CommandLine::Options.LowDPI.IsTrue());
     Time::StartupTime = DateTime::Now();
+
+    // Setup paths and folders
     Globals::StartupFolder = Globals::BinariesFolder = Platform::GetMainDirectory();
 #if USE_EDITOR
     Globals::StartupFolder /= TEXT("../../../..");
@@ -130,31 +130,28 @@ int32 Engine::Main(const Char* cmdLine)
 #endif
     StringUtils::PathRemoveRelativeParts(Globals::StartupFolder);
     FileSystem::NormalizePath(Globals::BinariesFolder);
-
     FileSystem::GetSpecialFolderPath(SpecialFolder::Temporary, Globals::TemporaryFolder);
     if (Globals::TemporaryFolder.IsEmpty())
         Platform::Fatal(TEXT("Failed to gather temporary folder directory."));
     Globals::TemporaryFolder /= Guid::New().ToString(Guid::FormatType::D);
 
     // Load game info or project info
-    {
-        const int32 result = Application::LoadProduct();
-        if (result != 0)
-            return result;
-    }
+    const int32 result = Application::LoadProduct();
+    if (result != 0)
+        return result;
 
+    // Init logging
     EngineImpl::InitPaths();
     EngineImpl::InitLog();
 
 #if USE_EDITOR
     if (Editor::CheckProjectUpgrade())
     {
-        // End
         LOG(Warning, "Loading project cancelled. Closing...");
 #if LOG_ENABLE
         Log::Logger::Dispose();
 #endif
-        return 0;
+        return 1;
     }
 #endif
 
@@ -168,97 +165,102 @@ int32 Engine::Main(const Char* cmdLine)
     Platform::BeforeRun();
     EngineImpl::InitMainWindow();
     Application::BeforeRun();
-#if !USE_EDITOR && (PLATFORM_WINDOWS || PLATFORM_LINUX || PLATFORM_MAC)
-    EngineImpl::RunInBackground = PlatformSettings::Get()->RunInBackground;
-#endif
     LOG_FLOOR();
     LOG_FLUSH();
-    Time::Synchronize();
+    Time::Synchronize(true);
     EngineImpl::IsReady = true;
     PROFILE_MEM_END();
 
+    return 0;
+}
+
+void Engine::OnLoop()
+{
+    // Reduce CPU usage by introducing idle time if the engine is running very fast and has enough time to spend
+    const bool useSleep = !PLATFORM_WEB; // TODO: this should probably be a platform setting
+    if ((useSleep && Time::UpdateFPS > ZeroTolerance) || !Platform::GetHasFocus())
+    {
+        double nextTick = Time::GetNextTick();
+        double timeToTick = nextTick - Platform::GetTimeSeconds();
+
+        // Sleep less than needed, some platforms may sleep slightly more than requested
+        if (timeToTick > 0.002)
+        {
+            PROFILE_CPU_NAMED("Idle");
+            auto sleepStart = Platform::GetTimeSeconds();
+            Platform::Sleep(1);
+            auto sleepEnd = Platform::GetTimeSeconds();
+            EngineIdleTime += sleepEnd - sleepStart;
+        }
+    }
+
+    // App paused logic
+    if (Platform::GetIsPaused())
+    {
+        OnPause();
+        do
+        {
+            Platform::Sleep(10);
+            Platform::Tick();
+        } while (Platform::GetIsPaused() && !ShouldExit());
+        if (ShouldExit())
+            return;
+        OnUnpause();
+    }
+
+    // Use the same time for all ticks to improve synchronization
+    const double time = Platform::GetTimeSeconds();
+
+    // Update application (will gather data and other platform related events)
+    {
+        PROFILE_CPU_NAMED("Platform.Tick");
+        Platform::Tick();
+#if COMPILE_WITH_PROFILER
+        extern void TickProfilerMemory();
+        TickProfilerMemory();
+#endif
+    }
+
+    // Update game logic
+    if (Time::OnBeginUpdate(time))
+    {
+        OnUpdate();
+        OnLateUpdate();
+        Time::OnEndUpdate();
+        EngineIdleTime = 0;
+    }
+
+    // Start physics simulation
+    if (Time::OnBeginPhysics(time))
+    {
+        OnFixedUpdate();
+        OnLateFixedUpdate();
+        Time::OnEndPhysics();
+    }
+
+    // Draw frame
+    if (Time::OnBeginDraw(time))
+    {
+        OnDraw();
+        Time::OnEndDraw();
+    }
+}
+
+int32 Engine::Main(const Char* cmdLine)
+{
+    // Initialize
+    ExitCode = OnInit(cmdLine);
+    if (ExitCode != 0)
+        return ExitCode;
+
     // Main engine loop
-    const bool useSleep = true; // TODO: this should probably be a platform setting
     while (!ShouldExit())
     {
-        // Reduce CPU usage by introducing idle time if the engine is running very fast and has enough time to spend
-        if ((useSleep && Time::UpdateFPS > ZeroTolerance) || !Platform::GetHasFocus())
-        {
-            double nextTick = Time::GetNextTick();
-            double timeToTick = nextTick - Platform::GetTimeSeconds();
-
-            // Sleep less than needed, some platforms may sleep slightly more than requested
-            if (timeToTick > 0.002)
-            {
-                PROFILE_CPU_NAMED("Idle");
-                auto sleepStart = Platform::GetTimeSeconds();
-                Platform::Sleep(1);
-                auto sleepEnd = Platform::GetTimeSeconds();
-                EngineIdleTime += sleepEnd - sleepStart;
-            }
-        }
-
-        // App paused logic
-        if (Platform::GetIsPaused())
-        {
-            OnPause();
-            do
-            {
-                Platform::Sleep(10);
-                Platform::Tick();
-            } while (Platform::GetIsPaused() && !ShouldExit());
-            if (ShouldExit())
-                break;
-            OnUnpause();
-        }
-
-        // Use the same time for all ticks to improve synchronization
-        const double time = Platform::GetTimeSeconds();
-
-        // Update application (will gather data and other platform related events)
-        {
-            PROFILE_CPU_NAMED("Platform.Tick");
-            Platform::Tick();
-#if COMPILE_WITH_PROFILER
-            extern void TickProfilerMemory();
-            TickProfilerMemory();
-#endif
-        }
-
-        // Update game logic
-        if (Time::OnBeginUpdate(time))
-        {
-            OnUpdate();
-            OnLateUpdate();
-            Time::OnEndUpdate();
-            EngineIdleTime = 0;
-        }
-
-        // Start physics simulation
-        if (Time::OnBeginPhysics(time))
-        {
-            OnFixedUpdate();
-            OnLateFixedUpdate();
-            Time::OnEndPhysics();
-        }
-
-        // Draw frame
-        if (Time::OnBeginDraw(time))
-        {
-            OnDraw();
-            Time::OnEndDraw();
-        }
+        OnLoop();
     }
 
-    // Call on exit event
+    // Shutdown
     OnExit();
-
-    // Delete temporary directory only if Engine is closing normally (after crash user/developer can restore some data)
-    if (FileSystem::DirectoryExists(Globals::TemporaryFolder))
-    {
-        FileSystem::DeleteDirectory(Globals::TemporaryFolder);
-    }
-
     return ExitCode;
 }
 
@@ -353,20 +355,8 @@ void Engine::OnUpdate()
 
     UpdateCount++;
 
-    const auto mainWindow = MainWindow;
-
-#if !USE_EDITOR
-    // Pause game if window lost focus and cannot run in a background
-    bool isGameRunning = true;
-    if (mainWindow && !mainWindow->IsFocused())
-    {
-        isGameRunning = EngineImpl::RunInBackground;
-    }
-    Time::SetGamePaused(!isGameRunning);
-#endif
-
     // Determine if application has focus (flag used by the other parts of the engine)
-    HasFocus = (mainWindow && mainWindow->IsFocused()) || Platform::GetHasFocus();
+    HasFocus = (MainWindow && MainWindow->IsFocused()) || Platform::GetHasFocus();
 
     // Simulate lags
     //Platform::Sleep(100);
@@ -404,6 +394,7 @@ void Engine::OnDraw()
     PROFILE_CPU_NAMED("Draw");
 
     // Begin frame rendering
+    Globals::RenderThreadID = Platform::GetCurrentThreadID();
     FrameCount++;
     const double time = Platform::GetTimeSeconds();
     auto device = GPUDevice::Instance;
@@ -574,6 +565,12 @@ void Engine::OnExit()
 #endif
 
     Platform::Exit();
+
+    // Delete temporary directory only if Engine is closing normally (after crash user/developer can restore some data)
+    if (ExitCode == 0 && FileSystem::DirectoryExists(Globals::TemporaryFolder))
+    {
+        FileSystem::DeleteDirectory(Globals::TemporaryFolder);
+    }
 }
 
 void EngineImpl::InitLog()
@@ -595,7 +592,11 @@ void EngineImpl::InitLog()
 #if COMPILE_WITH_DEV_ENV
     LOG(Info, "Compiled for Dev Environment");
 #endif
+#if defined(FLAXENGINE_BRANCH) && defined(FLAXENGINE_COMMIT)
+    LOG(Info, "Version " FLAXENGINE_VERSION_TEXT ", {}, {}", StringAsUTF16<>(FLAXENGINE_BRANCH).Get(), StringAsUTF16<>(FLAXENGINE_COMMIT).Get());
+#else
     LOG(Info, "Version " FLAXENGINE_VERSION_TEXT);
+#endif
     const Char* cpp = TEXT("?");
     if (__cplusplus == 202101L) cpp = TEXT("C++23");
     else if (__cplusplus == 202002L) cpp = TEXT("C++20");
@@ -618,7 +619,7 @@ void EngineImpl::InitLog()
 
     // Log product info
     LOG(Info, "Product: {0}, Company: {1}", Globals::ProductName, Globals::CompanyName);
-    LOG(Info, "Current culture: {0}", Platform::GetUserLocaleName());
+    LOG(Info, "Current language: {}, culture: {}", Platform::GetUserLanguage(), Platform::GetUserLocaleName());
     LOG(Info, "Command line: {0}", CommandLine);
     LOG(Info, "Base folder: {0}", Globals::StartupFolder);
     LOG(Info, "Binaries folder: {0}", Globals::BinariesFolder);
@@ -646,34 +647,11 @@ void EngineImpl::InitPaths()
 #endif
 #if USE_EDITOR
     Globals::EngineContentFolder = Globals::StartupFolder / TEXT("Content");
-#if USE_MONO
-#if PLATFORM_WINDOWS
-    Globals::MonoPath = Globals::StartupFolder / TEXT("Source/Platforms/Editor/Windows/Mono");
-#elif PLATFORM_LINUX
-    Globals::MonoPath = Globals::StartupFolder / TEXT("Source/Platforms/Editor/Linux/Mono");
-#elif PLATFORM_MAC
-    Globals::MonoPath = Globals::StartupFolder / TEXT("Source/Platforms/Editor/Mac/Mono");
-#else
-    #error "Please specify the Mono data location for Editor on this platform."
-#endif
-#endif
-#else
-#if USE_MONO
-    Globals::MonoPath = Globals::StartupFolder / TEXT("Mono");
-#endif
 #endif
     Globals::ProjectContentFolder = Globals::ProjectFolder / TEXT("Content");
 #if USE_EDITOR
     Globals::ProjectSourceFolder = Globals::ProjectFolder / TEXT("Source");
     Globals::ProjectCacheFolder = Globals::ProjectFolder / TEXT("Cache");
-#endif
-
-#if USE_MONO
-    // We must ensure that engine is located in folder which path contains only ANSI characters
-    // Why? Mono lib must have etc and lib folders at ANSI path
-    // But project can be located on Unicode path
-    if (!Globals::StartupFolder.IsANSI())
-        Platform::Fatal(TEXT("Cannot start application in directory which name contains non-ANSI characters."));
 #endif
 
 #if !PLATFORM_SWITCH && !FLAX_TESTS

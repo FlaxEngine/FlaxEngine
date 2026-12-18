@@ -23,7 +23,7 @@ void NetworkLagDriver::SetDriver(INetworkDriver* value)
         return;
 
     // Cleanup created proxy driver object
-    if (auto* driver = FromInterface(_driver, INetworkDriver::TypeInitializer))
+    if (auto* driver = FromInterface(_driver))
         Delete(driver);
 
     _driver = value;
@@ -62,6 +62,7 @@ void NetworkLagDriver::Dispose()
     _driver->Dispose();
     _messages.Clear();
     _events.Clear();
+    _usedEventsData.Clear();
 }
 
 bool NetworkLagDriver::Listen()
@@ -105,6 +106,7 @@ bool NetworkLagDriver::PopEvent(NetworkEvent& eventPtr)
             continue;
 
         eventPtr = e.Event;
+        _usedEventsData.Add(MoveTemp(e.Data));
         _events.RemoveAtKeepOrder(i);
         return true;
     }
@@ -118,7 +120,15 @@ bool NetworkLagDriver::PopEvent(NetworkEvent& eventPtr)
         auto& e = _events.AddOne();
         e.Lag = (double)Lag;
         e.Event = eventPtr;
+
+        // Copy event data to preserve it
+        e.Data.Set(e.Event.Message.Buffer, e.Event.Message.BufferSize);
+        e.Event.Message.Buffer = e.Data.Get();
     }
+
+    // Drain used events data to free memory
+    _usedEventsData.Clear();
+
     return false;
 }
 
@@ -134,8 +144,8 @@ void NetworkLagDriver::SendMessage(const NetworkChannelType channelType, const N
     msg.Lag = (double)Lag;
     msg.ChannelType = channelType;
     msg.Type = 0;
-    msg.MessageData.Set(message.Buffer, message.Length);
-    msg.MessageLength = message.Length;
+    msg.MessageData.Set(message.Buffer, message.Position);
+    msg.MessageLength = message.Position;
 }
 
 void NetworkLagDriver::SendMessage(NetworkChannelType channelType, const NetworkMessage& message, NetworkConnection target)
@@ -151,8 +161,8 @@ void NetworkLagDriver::SendMessage(NetworkChannelType channelType, const Network
     msg.ChannelType = channelType;
     msg.Type = 1;
     msg.Target = target;
-    msg.MessageData.Set(message.Buffer, message.Length);
-    msg.MessageLength = message.Length;
+    msg.MessageData.Set(message.Buffer, message.Position);
+    msg.MessageLength = message.Position;
 }
 
 void NetworkLagDriver::SendMessage(const NetworkChannelType channelType, const NetworkMessage& message, const Array<NetworkConnection, HeapAllocation>& targets)
@@ -168,8 +178,8 @@ void NetworkLagDriver::SendMessage(const NetworkChannelType channelType, const N
     msg.ChannelType = channelType;
     msg.Type = 2;
     msg.Targets = targets;
-    msg.MessageData.Set(message.Buffer, message.Length);
-    msg.MessageLength = message.Length;
+    msg.MessageData.Set(message.Buffer, message.Position);
+    msg.MessageLength = message.Position;
 }
 
 NetworkDriverStats NetworkLagDriver::GetStats()
@@ -203,7 +213,7 @@ void NetworkLagDriver::OnUpdate()
         // Use this helper message as a container to send the stored data and length to the ENet driver
         NetworkMessage message;
         message.Buffer = msg.MessageData.Get();
-        message.Length = msg.MessageLength;
+        message.BufferSize = message.Position = msg.MessageLength;
 
         switch (msg.Type)
         {

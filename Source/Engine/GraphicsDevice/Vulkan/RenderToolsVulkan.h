@@ -35,7 +35,7 @@ private:
 
 public:
 #if GPU_ENABLE_RESOURCE_NAMING
-    static void SetObjectName(VkDevice device, uint64 objectHandle, VkObjectType objectType, const String& name);
+    static void SetObjectName(VkDevice device, uint64 objectHandle, VkObjectType objectType, const StringView& name);
     static void SetObjectName(VkDevice device, uint64 objectHandle, VkObjectType objectType, const char* name);
 #endif
 
@@ -283,11 +283,14 @@ public:
         VkCompareOp result;
         switch (samplerComparisonFunction)
         {
+        case GPUSamplerCompareFunction::Never:
+            result = VK_COMPARE_OP_NEVER;
+            break;
         case GPUSamplerCompareFunction::Less:
             result = VK_COMPARE_OP_LESS;
             break;
-        case GPUSamplerCompareFunction::Never:
-            result = VK_COMPARE_OP_NEVER;
+        case GPUSamplerCompareFunction::Greater:
+            result = VK_COMPARE_OP_GREATER;
             break;
         default:
             CRASH;

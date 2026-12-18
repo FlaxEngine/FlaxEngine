@@ -17,6 +17,7 @@
 #include "Engine/Threading/Threading.h"
 #if TERRAIN_EDITING
 #include "Engine/Core/Math/Packed.h"
+#include "Engine/Core/Collections/ArrayExtensions.h"
 #include "Engine/Graphics/PixelFormatExtensions.h"
 #include "Engine/Graphics/RenderTools.h"
 #include "Engine/Graphics/RenderView.h"
@@ -27,11 +28,6 @@
 #include "Editor/Editor.h"
 #include "Engine/ContentImporters/AssetsImportingManager.h"
 #endif
-#endif
-#if TERRAIN_EDITING || TERRAIN_UPDATING
-#include "Engine/Core/Collections/ArrayExtensions.h"
-#endif
-#if USE_EDITOR
 #include "Engine/Debug/DebugDraw.h"
 #endif
 #if TERRAIN_USE_PHYSICS_DEBUG
@@ -90,7 +86,7 @@ void TerrainPatch::Init(Terrain* terrain, int16 x, int16 z)
         Splatmap[i] = nullptr;
     }
     _heightfield = nullptr;
-#if TERRAIN_UPDATING
+#if TERRAIN_EDITING
     _cachedHeightMap.Resize(0);
     _cachedHolesMask.Resize(0);
     _wasHeightModified = false;
@@ -114,24 +110,27 @@ void TerrainPatch::Init(Terrain* terrain, int16 x, int16 z)
 
 TerrainPatch::~TerrainPatch()
 {
-#if TERRAIN_UPDATING
+    if (HasCollision())
+        DestroyCollision();
+#if TERRAIN_EDITING
     SAFE_DELETE(_dataHeightmap);
     for (int32 i = 0; i < TERRAIN_MAX_SPLATMAPS_COUNT; i++)
     {
         SAFE_DELETE(_dataSplatmap[i]);
     }
 #endif
-#if TERRAIN_USE_PHYSICS_DEBUG
-    SAFE_DELETE_GPU_RESOURCE(_debugLines);
-#endif
-#if USE_EDITOR
-    SAFE_DELETE_GPU_RESOURCE(_collisionTrianglesBuffer);
-#endif
 }
 
 RawDataAsset* TerrainPatch::GetHeightfield() const
 {
     return _heightfield.Get();
+}
+
+void TerrainPatch::GetTextures(GPUTexture*& heightmap, GPUTexture*& splatmap0, GPUTexture*& splatmap1) const
+{
+    heightmap = Heightmap->GetTexture();
+    splatmap0 = Splatmap[0] ? Splatmap[0]->GetTexture() : nullptr;
+    splatmap1 = Splatmap[1] ? Splatmap[1]->GetTexture() : nullptr;
 }
 
 void TerrainPatch::RemoveLightmap()
@@ -178,7 +177,7 @@ void TerrainPatch::UpdateTransform()
     _collisionVertices.Resize(0);
 }
 
-#if TERRAIN_EDITING || TERRAIN_UPDATING
+#if TERRAIN_EDITING
 
 bool IsValidMaterial(const JsonAssetReference<PhysicalMaterial>& e)
 {
@@ -217,7 +216,7 @@ struct TerrainDataUpdateInfo
     // When using physical materials, then get splatmaps data required for per-triangle material indices
     void GetSplatMaps()
     {
-#if TERRAIN_UPDATING
+#if TERRAIN_EDITING
         if (SplatMaps[0])
             return;
         if (UsePhysicalMaterials())
@@ -436,7 +435,7 @@ void UpdateNormalsAndHoles(const TerrainDataUpdateInfo& info, const float* heigh
             // Calculate normals for quad two vertices
             Float3 n0 = Float3::Normalize((v00 - v01) ^ (v01 - v10));
             Float3 n1 = Float3::Normalize((v11 - v10) ^ (v10 - v01));
-            Float3 n2 = n0 + n1;
+            Float3 n2 = Float3::Normalize(n0 + n1);
 
             // Apply normal to each vertex using it
             normalsPerVertex[i00] += n1;
@@ -1021,7 +1020,7 @@ bool TerrainPatch::SetupHeightMap(int32 heightMapLength, const float* heightMap,
     _terrain->UpdateBounds();
     _terrain->UpdateLayerBits();
 
-#if TERRAIN_UPDATING
+#if TERRAIN_EDITING
     // Invalidate cache
     _cachedHeightMap.Resize(0);
     _cachedHolesMask.Resize(0);
@@ -1169,7 +1168,7 @@ bool TerrainPatch::SetupSplatMap(int32 index, int32 splatMapLength, const Color3
     }
 #endif
 
-#if TERRAIN_UPDATING
+#if TERRAIN_EDITING
     // Invalidate cache
     _cachedSplatMap[index].Resize(0);
     _wasSplatmapModified[index] = false;
@@ -1191,7 +1190,7 @@ bool TerrainPatch::InitializeHeightMap()
     return SetupHeightMap(heightmap.Count(), heightmap.Get());
 }
 
-#if TERRAIN_UPDATING
+#if TERRAIN_EDITING
 
 float* TerrainPatch::GetHeightmapData()
 {
@@ -1269,7 +1268,8 @@ void TerrainPatch::CacheHeightData()
     // Get the LOD0 mip map data and extract the heightmap
     auto lock = Heightmap->LockData();
     BytesContainer mipLOD0;
-    Heightmap->GetMipDataWithLoading(0, mipLOD0);
+    uint32 rowPitchLOD0, slicePicthLOD0;
+    Heightmap->GetMipData(0, mipLOD0, rowPitchLOD0, slicePicthLOD0, true);
     if (mipLOD0.IsInvalid())
     {
         LOG(Error, "Failed to get patch heightmap data.");
@@ -1351,7 +1351,8 @@ void TerrainPatch::CacheSplatData()
         // Get the LOD0 mip map data and extract the splatmap
         auto lock = Splatmap[index]->LockData();
         BytesContainer mipLOD0;
-        Splatmap[index]->GetMipDataWithLoading(0, mipLOD0);
+        uint32 rowPitchLOD0, slicePicthLOD0;
+        Splatmap[index]->GetMipData(0, mipLOD0, rowPitchLOD0, slicePicthLOD0, true);
         if (mipLOD0.IsInvalid())
         {
             LOG(Error, "Failed to get patch splatmap data.");
@@ -2228,9 +2229,9 @@ void TerrainPatch::DestroyCollision()
     ScopeLock lock(_collisionLocker);
     ASSERT(HasCollision());
 
-    void* scene = _terrain->GetPhysicsScene()->GetPhysicsScene();
+    void* scene = _terrain->GetPhysicsScene() ? _terrain->GetPhysicsScene()->GetPhysicsScene() : nullptr;
     PhysicsBackend::RemoveCollider(_terrain);
-    if (_terrain->IsDuringPlay() && _terrain->IsActiveInHierarchy())
+    if (scene && _terrain->IsDuringPlay() && _terrain->IsActiveInHierarchy())
         PhysicsBackend::RemoveSceneActor(scene, _physicsActor);
     PhysicsBackend::DestroyActor(_physicsActor);
     PhysicsBackend::DestroyShape(_physicsShape);
@@ -2241,11 +2242,11 @@ void TerrainPatch::DestroyCollision()
     _physicsHeightField = nullptr;
 #if TERRAIN_USE_PHYSICS_DEBUG
     _debugLinesDirty = true;
-    SAFE_DELETE(_debugLines);
+    SAFE_DELETE_GPU_RESOURCE(_debugLines);
 #endif
 #if USE_EDITOR
     _collisionTriangles.Resize(0);
-    SAFE_DELETE(_collisionTrianglesBuffer);
+    SAFE_DELETE_GPU_RESOURCE(_collisionTrianglesBuffer);
     _collisionTrianglesBufferDirty = true;
 #endif
     _collisionVertices.Resize(0);
@@ -2569,9 +2570,9 @@ void TerrainPatch::ExtractCollisionGeometry(Array<Float3>& vertexBuffer, Array<i
             const int32 vertexCount = rows * cols;
             _collisionVertices.Resize(vertexCount);
             Float3* vb = _collisionVertices.Get();
-            for (int32 row = 0; row < rows; row++)
+            for (int32 col = 0; col < cols; col++)
             {
-                for (int32 col = 0; col < cols; col++)
+                for (int32 row = 0; row < rows; row++)
                 {
                     Float3 v((float)row, PhysicsBackend::GetHeightFieldHeight(_physicsHeightField, row, col) / TERRAIN_PATCH_COLLISION_QUANTIZATION, (float)col);
                     Float3::Transform(v, world, v);
@@ -2592,7 +2593,7 @@ void TerrainPatch::ExtractCollisionGeometry(Array<Float3>& vertexBuffer, Array<i
     {
         for (int32 col = 0; col < cols - 1; col++)
         {
-#define GET_INDEX(x, y) *ib++ = (col + (y)) + (row + (x)) * cols
+#define GET_INDEX(x, y) *ib++ = (col + (y)) * cols + (row + (x))
 
             GET_INDEX(0, 0);
             GET_INDEX(1, 1);
@@ -2631,7 +2632,7 @@ void TerrainPatch::Serialize(SerializeStream& stream, const void* otherObj)
     }
     stream.EndArray();
 
-#if TERRAIN_UPDATING
+#if TERRAIN_EDITING
     SaveHeightData();
     SaveSplatData();
 #endif

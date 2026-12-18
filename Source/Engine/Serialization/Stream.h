@@ -10,13 +10,14 @@
 
 class ReadStream;
 class WriteStream;
-struct CommonValue;
 struct Variant;
 struct VariantType;
 class ISerializable;
 class ScriptingObject;
 template<typename T>
 class ScriptingObjectReference;
+template<typename T>
+class ScriptingObjectInterfaceReference;
 template<typename T>
 class SoftObjectReference;
 template<typename T>

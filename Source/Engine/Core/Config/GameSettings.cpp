@@ -44,10 +44,43 @@ public:
 IMPLEMENT_ENGINE_SETTINGS_GETTER(BuildSettings, GameCooking);
 
 #include "Engine/Content/Deprecated.h"
+
+PRAGMA_DISABLE_DEPRECATION_WARNINGS;
+
+bool GraphicsSettings::GetUeeHDRProbes() const
+{
+    return UseHDRProbes;
+}
+
 void GraphicsSettings::SetUeeHDRProbes(bool value)
 {
     MARK_CONTENT_DEPRECATED();
-    UseHDRProbes = value;
+    DefaultProbeCubemapFormat = value ? ProbeCubemapFormats::R11G11B10 : ProbeCubemapFormats::R8G8B8A8;
+}
+
+bool GraphicsSettings::GetUseHDRProbes() const
+{
+    return UseHDRProbes;
+}
+
+void GraphicsSettings::SetUseHDRProbes(bool value)
+{
+    DefaultProbeCubemapFormat = value ? ProbeCubemapFormats::R11G11B10 : ProbeCubemapFormats::R8G8B8A8;
+}
+
+PRAGMA_ENABLE_DEPRECATION_WARNINGS;
+
+void GraphicsSettings::OnDeserializing(const CallbackContext& context)
+{
+#if 0 // TODO: move to Linear color space as default once it's ready for production
+    // [Deprecated on 9.01.2026, expires on 9.01.2028]
+    if (context.Modifier && context.Modifier->EngineBuild < 6901)
+    {
+        // Old projects were made in Gamma color space
+        GammaColorSpace = true;
+        MARK_CONTENT_DEPRECATED();
+    }
+#endif
 }
 
 IMPLEMENT_ENGINE_SETTINGS_GETTER(GraphicsSettings, Graphics);
@@ -82,6 +115,8 @@ IMPLEMENT_ENGINE_SETTINGS_GETTER(SwitchPlatformSettings, SwitchPlatform);
 IMPLEMENT_ENGINE_SETTINGS_GETTER(MacPlatformSettings, MacPlatform);
 #elif PLATFORM_IOS
 IMPLEMENT_ENGINE_SETTINGS_GETTER(iOSPlatformSettings, iOSPlatform);
+#elif PLATFORM_WEB
+IMPLEMENT_ENGINE_SETTINGS_GETTER(WebPlatformSettings, WebPlatform);
 #else
 #error Unknown platform
 #endif
@@ -267,6 +302,7 @@ void GameSettings::Deserialize(DeserializeStream& stream, ISerializeModifier* mo
     DESERIALIZE(PS5Platform);
     DESERIALIZE(MacPlatform);
     DESERIALIZE(iOSPlatform);
+    DESERIALIZE(WebPlatform);
 }
 
 #if USE_EDITOR

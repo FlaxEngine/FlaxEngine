@@ -330,7 +330,6 @@ namespace
 {
     android_app* App = nullptr;
     ANativeWindow* AppWindow = nullptr;
-    CPUInfo AndroidCpu;
     int ClockSource;
     bool HasFocus = false;
     bool IsStarted = false;
@@ -754,11 +753,6 @@ bool AndroidPlatform::Is64BitPlatform()
 #endif
 }
 
-CPUInfo AndroidPlatform::GetCPUInfo()
-{
-    return AndroidCpu;
-}
-
 MemoryStats AndroidPlatform::GetMemoryStats()
 {
     const uint64 pageSize = getpagesize();
@@ -881,27 +875,26 @@ bool AndroidPlatform::Init()
 	ProgramSizeMemory = Platform::GetProcessMemoryStats().UsedPhysicalMemory;
 
     // Set info about the CPU
+    extern CPUInfo CpuInfo;
     cpu_set_t cpus;
     CPU_ZERO(&cpus);
     if (sched_getaffinity(0, sizeof(cpus), &cpus) == 0)
     {
-        AndroidCpu.ProcessorCoreCount = AndroidCpu.LogicalProcessorCount = CPU_COUNT(&cpus);
+        CpuInfo.ProcessorCoreCount = CpuInfo.LogicalProcessorCount = CPU_COUNT(&cpus);
     }
     else
     {
-        AndroidCpu.ProcessorCoreCount = AndroidCpu.LogicalProcessorCount = 1;
+        CpuInfo.ProcessorCoreCount = CpuInfo.LogicalProcessorCount = 1;
     }
-    AndroidCpu.ProcessorPackageCount = 1;
-    AndroidCpu.L1CacheSize = 0;
-    AndroidCpu.L2CacheSize = 0;
-    AndroidCpu.L3CacheSize = 0;
-    AndroidCpu.PageSize = sysconf(_SC_PAGESIZE);
-    AndroidCpu.ClockSpeed = GetClockFrequency();
-    AndroidCpu.CacheLineSize = sysconf(_SC_LEVEL1_DCACHE_LINESIZE);
-    if (!AndroidCpu.CacheLineSize)
-    {
-        AndroidCpu.CacheLineSize = PLATFORM_CACHE_LINE_SIZE;
-    }
+    CpuInfo.ProcessorPackageCount = 1;
+    CpuInfo.L1CacheSize = 0;
+    CpuInfo.L2CacheSize = 0;
+    CpuInfo.L3CacheSize = 0;
+    CpuInfo.PageSize = sysconf(_SC_PAGESIZE);
+    CpuInfo.ClockSpeed = GetClockFrequency();
+    CpuInfo.CacheLineSize = sysconf(_SC_LEVEL1_DCACHE_LINESIZE);
+    if (!CpuInfo.CacheLineSize)
+        CpuInfo.CacheLineSize = PLATFORM_CACHE_LINE_SIZE;
 
     UnixGetMacAddress(MacAddress);
 
@@ -924,7 +917,7 @@ bool AndroidPlatform::Init()
         DeviceId.C = (uint32)Platform::GetMemoryStats().TotalPhysicalMemory;
 
         // D - cpuid
-        DeviceId.D = (uint32)AndroidCpu.ClockSpeed * AndroidCpu.LogicalProcessorCount * AndroidCpu.ProcessorCoreCount * AndroidCpu.CacheLineSize;
+        DeviceId.D = (uint32)CpuInfo.ClockSpeed * CpuInfo.LogicalProcessorCount * CpuInfo.ProcessorCoreCount * CpuInfo.CacheLineSize;
     }
 
     AndroidRegisterCrashHandling();
@@ -963,7 +956,7 @@ void AndroidPlatform::Tick()
     // Pool app events
     int events;
     android_poll_source* source;
-    while (ALooper_pollAll(0, nullptr, &events, reinterpret_cast<void**>(&source)) >= 0)
+    while (ALooper_pollOnce(0, nullptr, &events, reinterpret_cast<void**>(&source)) >= 0)
     {
         // Process event
         if (source != nullptr)
@@ -992,11 +985,16 @@ void AndroidPlatform::Exit()
 
 #if !BUILD_RELEASE
 
-void AndroidPlatform::Log(const StringView& msg)
+void AndroidPlatform::Log(const StringView& msg, int32 logType)
 {
     const StringAsANSI<512> msgAnsi(*msg, msg.Length());
     const char* str = msgAnsi.Get();
-    __android_log_write(ANDROID_LOG_INFO, "Flax", str);
+    int prio = ANDROID_LOG_INFO;
+    if (logType == (int32)LogType::Warning)
+        prio = ANDROID_LOG_WARN;
+    if (logType == (int32)LogType::Error)
+        prio = ANDROID_LOG_ERROR;
+    __android_log_write(prio, "Flax", str);
 }
 
 #endif

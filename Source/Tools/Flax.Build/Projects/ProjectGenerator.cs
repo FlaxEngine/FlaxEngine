@@ -1,7 +1,8 @@
-// Copyright (c) 2012-2024 Flax Engine. All rights reserved.
+// Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
 using System.Collections.Generic;
+using Flax.Build.Projects.CMake;
 using Flax.Build.Projects.VisualStudio;
 using Flax.Build.Projects.VisualStudioCode;
 
@@ -12,6 +13,94 @@ namespace Flax.Build.Projects
     /// </summary>
     public abstract class ProjectGenerator
     {
+        protected class JsonWriter : IDisposable
+        {
+            private readonly List<string> _lines = new List<string>();
+            private string _tabs = "";
+
+            public void BeginRootObject()
+            {
+                BeginObject();
+            }
+
+            public void EndRootObject()
+            {
+                EndObject();
+                if (_tabs.Length > 0)
+                {
+                    throw new Exception("Invalid EndRootObject call before all objects and arrays have been closed.");
+                }
+            }
+
+            public void BeginObject(string name = null)
+            {
+                string prefix = name == null ? "" : Quoted(name) + ": ";
+                _lines.Add(_tabs + prefix + "{");
+                _tabs += "\t";
+            }
+
+            public void EndObject()
+            {
+                _lines[_lines.Count - 1] = _lines[_lines.Count - 1].TrimEnd(',');
+                _tabs = _tabs.Remove(_tabs.Length - 1);
+                _lines.Add(_tabs + "},");
+            }
+
+            public void BeginArray(string name = null)
+            {
+                string prefix = name == null ? "" : Quoted(name) + ": ";
+                _lines.Add(_tabs + prefix + "[");
+                _tabs += "\t";
+            }
+
+            public void EndArray()
+            {
+                _lines[_lines.Count - 1] = _lines[_lines.Count - 1].TrimEnd(',');
+                _tabs = _tabs.Remove(_tabs.Length - 1);
+                _lines.Add(_tabs + "],");
+            }
+
+            public void AddField(string name, bool value)
+            {
+                _lines.Add(_tabs + Quoted(name) + ": " + value.ToString().ToLower() + ",");
+            }
+
+            public void AddField(string name, int value)
+            {
+                _lines.Add(_tabs + Quoted(name) + ": " + value + ",");
+            }
+
+            public void AddField(string name, string value)
+            {
+                _lines.Add(_tabs + Quoted(name) + ": " + Quoted(value) + ",");
+            }
+
+            public void AddUnnamedField(string value)
+            {
+                _lines.Add(_tabs + Quoted(value) + ",");
+            }
+
+            private string Quoted(string value)
+            {
+                value = value.Replace("\\", "\\\\");
+                value = value.Replace("\"", "\\\"");
+                return "\"" + value + "\"";
+            }
+
+            public void Save(string path)
+            {
+                _lines[_lines.Count - 1] = _lines[_lines.Count - 1].TrimEnd(',');
+                Utilities.WriteFileIfChanged(path, string.Join(Environment.NewLine, _lines.ToArray()));
+            }
+
+            /// <inheritdoc />
+            public void Dispose()
+            {
+                _lines.Clear();
+                _tabs = null;
+            }
+        }
+
         /// <summary>
         /// Gets the project file extension (excluding the leading dot).
         /// </summary>
@@ -81,34 +170,10 @@ namespace Flax.Build.Projects
         /// <returns>The generator.</returns>
         public static ProjectGenerator Create(ProjectFormat format, TargetType type)
         {
-            // Pick the newest installed Visual Studio version
+            // Visual Studio default project format is Visual Studio 2026 (.slnx)
             if (format == ProjectFormat.VisualStudio)
             {
-                if (VisualStudioInstance.HasIDE(VisualStudioVersion.VisualStudio2026))
-                {
-                    format = ProjectFormat.VisualStudio2026;
-                }
-                else if (VisualStudioInstance.HasIDE(VisualStudioVersion.VisualStudio2022))
-                {
-                    format = ProjectFormat.VisualStudio2022;
-                }
-                else if (VisualStudioInstance.HasIDE(VisualStudioVersion.VisualStudio2019))
-                {
-                    format = ProjectFormat.VisualStudio2019;
-                }
-                else if (VisualStudioInstance.HasIDE(VisualStudioVersion.VisualStudio2017))
-                {
-                    format = ProjectFormat.VisualStudio2017;
-                }
-                else if (VisualStudioInstance.HasIDE(VisualStudioVersion.VisualStudio2015))
-                {
-                    format = ProjectFormat.VisualStudio2015;
-                }
-                else
-                {
-                    Log.Warning("Failed to find default Visual Studio installation");
-                    format = ProjectFormat.VisualStudio2015;
-                }
+                format = ProjectFormat.VisualStudio2026;
             }
 
             switch (format)
@@ -150,7 +215,10 @@ namespace Flax.Build.Projects
             case ProjectFormat.VisualStudioCode: return type == TargetType.DotNet 
                 ? (ProjectGenerator)new CSProjectGenerator(VisualStudioVersion.VisualStudio2015)
                 : (ProjectGenerator)new VisualStudioCodeProjectGenerator();
+            case ProjectFormat.CMake: return new CMakeProjectGenerator();
+            case ProjectFormat.Clangd: return new ClangdProjectGenerator();
             case ProjectFormat.XCode: return new XCodeProjectGenerator();
+            case ProjectFormat.Omnisharp: return new OmnisharpProjectGenerator();
             case ProjectFormat.Custom:
                 if (CustomProjectTypes.TryGetValue(Configuration.ProjectFormatCustom, out var factory))
                     return factory(type);

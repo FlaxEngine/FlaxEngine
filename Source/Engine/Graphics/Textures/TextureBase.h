@@ -25,17 +25,17 @@ API_CLASS(Abstract, NoSpawn) class FLAXENGINE_API TextureBase : public BinaryAss
         struct MipData
         {
             BytesContainer Data;
-            uint32 RowPitch;
-            uint32 SlicePitch;
+            uint32 RowPitch = 0;
+            uint32 SlicePitch = 0;
 
             MipData() = default;
             MipData(MipData&& other) noexcept;
         };
 
-        PixelFormat Format;
-        int32 Width;
-        int32 Height;
-        int32 ArraySize;
+        PixelFormat Format = PixelFormat::Unknown;
+        int32 Width = 0;
+        int32 Height = 0;
+        int32 ArraySize = 1;
         Array<MipData, FixedAllocation<14>> Mips;
 
         InitData() = default;
@@ -139,12 +139,12 @@ public:
     API_PROPERTY() uint64 GetTotalMemoryUsage() const;
 
     /// <summary>
-    /// Gets the index of the texture group used by this texture.
+    /// Gets the index of the texture group used by this texture - see Streaming Settings. Each Texture Group defines a set of streaming and rendering options for all texture using specific group.
     /// </summary>
     API_PROPERTY() int32 GetTextureGroup() const;
 
     /// <summary>
-    /// Sets the index of the texture group used by this texture.
+    /// Sets the index of the texture group used by this texture - see Streaming Settings. Each Texture Group defines a set of streaming and rendering options for all texture using specific group.
     /// </summary>
     API_PROPERTY() void SetTextureGroup(int32 textureGroup);
 
@@ -153,10 +153,16 @@ public:
     /// </summary>
     API_PROPERTY() bool HasStreamingError() const;
 
+    /// <summary>
+    /// Sets the texture as visible this frame to inform streaming about usage which will stream boost its priority for the streaming.
+    /// </summary>
+    API_FUNCTION() void SetStreamingVisible() const;
+
 public:
     /// <summary>
     /// Gets the mip data.
     /// </summary>
+    /// <remarks>Use with caution as this operation loads texture data from the file.</remarks>
     /// <param name="mipIndex">The mip index (zero-based).</param>
     /// <param name="rowPitch">The data row pitch (in bytes).</param>
     /// <param name="slicePitch">The data slice pitch (in bytes).</param>
@@ -166,6 +172,7 @@ public:
     /// <summary>
     /// Loads the texture data from the asset.
     /// </summary>
+    /// <remarks>Use with caution as this operation loads texture data from the file.</remarks>
     /// <param name="result">The result data.</param>
     /// <param name="copyData">True if copy asset data to the result buffer, otherwise texture data will be linked to the internal storage (then the data is valid while asset is loaded and there is no texture data copy operations - faster).</param>
     /// <returns>True if cannot load data, otherwise false.</returns>
@@ -174,6 +181,7 @@ public:
     /// <summary>
     /// Loads the texture data from the asset (single mip).
     /// </summary>
+    /// <remarks>Use with caution as this operation loads texture data from the file.</remarks>
     /// <param name="result">The result data.</param>
     /// <param name="mipIndex">The mip index (zero-based).</param>
     /// <param name="arrayIndex">The array or depth slice index (zero-based).</param>
@@ -184,6 +192,7 @@ public:
     /// <summary>
     /// Gets the texture pixels as Color32 array.
     /// </summary>
+    /// <remarks>Use with caution as this operation loads texture data from the file.</remarks>
     /// <remarks>Supported only for 'basic' texture formats (uncompressed, single plane).</remarks>
     /// <param name="pixels">The result texture pixels array.</param>
     /// <param name="mipIndex">The mip index (zero-based).</param>
@@ -194,6 +203,7 @@ public:
     /// <summary>
     /// Gets the texture pixels as Color array.
     /// </summary>
+    /// <remarks>Use with caution as this operation loads texture data from the file.</remarks>
     /// <remarks>Supported only for 'basic' texture formats (uncompressed, single plane).</remarks>
     /// <param name="pixels">The result texture pixels array.</param>
     /// <param name="mipIndex">The mip index (zero-based).</param>
@@ -247,6 +257,7 @@ private:
 #if !COMPILE_WITHOUT_CSHARP
     // Internal bindings
     API_FUNCTION(NoProxy) bool InitCSharp(void* ptr);
+    API_FUNCTION(NoProxy) TextureData* GetTextureData();
 #endif
 
 public:
@@ -258,9 +269,7 @@ public:
     CriticalSection& GetOwnerLocker() const override;
     Task* RequestMipDataAsync(int32 mipIndex) override;
     FlaxStorage::LockData LockData() override;
-    void GetMipData(int32 mipIndex, BytesContainer& data) const override;
-    void GetMipDataWithLoading(int32 mipIndex, BytesContainer& data) const override;
-    bool GetMipDataCustomPitch(int32 mipIndex, uint32& rowPitch, uint32& slicePitch) const override;
+    void GetMipData(int32 mipIndex, BytesContainer& data, uint32& rowPitch, uint32& slicePitch, bool canLoad = false) const override;
 
 protected:
     // [BinaryAsset]

@@ -3,10 +3,10 @@
 #if COMPILE_WITH_PARTICLE_GPU_GRAPH
 
 #include "ParticleEmitterGraph.GPU.h"
+#include "Engine/Core/Math/Matrix.h"
 #include "Engine/Serialization/FileReadStream.h"
 #include "Engine/Visject/ShaderGraphUtilities.h"
 #include "Engine/Engine/Globals.h"
-#include "Engine/Core/Types/CommonValue.h"
 
 /// <summary>
 /// GPU particles shader source code template has special marks for generated code.
@@ -498,6 +498,8 @@ void ParticleEmitterGPUGenerator::PrepareGraph(ParticleEmitterGraphGPU* graph)
             }
             if (StringUtils::Compare(param->Type.TypeName, "FlaxEngine.GPUTexture") == 0)
                 mp.Type = MaterialParameterType::GPUTexture;
+            else if (StringUtils::Compare(param->Type.TypeName, "FlaxEngine.GPUBuffer") == 0)
+                mp.Type = MaterialParameterType::GPUBuffer;
             else
                 OnError(nullptr, nullptr, String::Format(TEXT("Invalid or unsupported particle parameter type {0}."), param->Type));
             mp.AsGuid = (Guid)param->Value;

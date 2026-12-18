@@ -44,13 +44,16 @@ static_assert(sizeof(double) == 8, "Invalid double type size.");
 
 // Check configuration
 static_assert((PLATFORM_THREADS_LIMIT & (PLATFORM_THREADS_LIMIT - 1)) == 0, "Threads limit must be power of two.");
-static_assert(PLATFORM_THREADS_LIMIT % 4 == 0, "Threads limit must be multiple of 4.");
+static_assert(PLATFORM_THREADS_LIMIT % 4 == 0 || PLATFORM_THREADS_LIMIT == 1, "Threads limit must be multiple of 4.");
 
+const Char* PlatformBase::ApplicationClassName = TEXT("FlaxWindow");
 float PlatformBase::CustomDpiScale = 1.0f;
 Array<User*, FixedAllocation<8>> PlatformBase::Users;
 Delegate<User*> PlatformBase::UserAdded;
 Delegate<User*> PlatformBase::UserRemoved;
 void* OutOfMemoryBuffer = nullptr;
+volatile int64 FatalReporting = 0;
+CPUInfo CpuInfo;
 
 const Char* ToString(NetworkConnectionType value)
 {
@@ -225,7 +228,7 @@ void PlatformBase::OnMemoryAlloc(void* ptr, uint64 size)
 
 #if TEST_MALLOC
     if (GetMallocTester().OnMalloc(ptr, size))
-        LOG(Fatal, "Invalid mallloc detected for pointer 0x{0:x} ({1} bytes)!\n{2}", (uintptr)ptr, size, Platform::GetStackTrace(3));
+        LOG(Fatal, "Invalid malloc detected for pointer 0x{0:x} ({1} bytes)!\n{2}", (uintptr)ptr, size, Platform::GetStackTrace(3));
 #endif
 
 #if TRACY_ENABLE_MEMORY
@@ -299,6 +302,20 @@ bool PlatformBase::Is64BitApp()
 #endif
 }
 
+bool PlatformBase::Is64BitPlatform()
+{
+#if PLATFORM_64BITS
+    return true;
+#else
+    return false;
+#endif
+}
+
+CPUInfo PlatformBase::GetCPUInfo()
+{
+    return CpuInfo;
+}
+
 int32 PlatformBase::GetCacheLineSize()
 {
     return (int32)Platform::GetCPUInfo().CacheLineSize;
@@ -306,11 +323,20 @@ int32 PlatformBase::GetCacheLineSize()
 
 void PlatformBase::Fatal(const StringView& msg, void* context, FatalErrorType error)
 {
+    // Let only one thread to report the error (and wait for it to end to have valid log before crash)
+RETRY:
+    if (Platform::InterlockedCompareExchange(&FatalReporting, 1, 0) != 0)
+    {
+        Platform::Sleep(1);
+        goto RETRY;
+    }
+
     // Check if is already during fatal state
     if (Engine::FatalError != FatalErrorType::None)
     {
         // Just send one more error to the log and back
         LOG(Error, "Error after fatal error: {0}", msg);
+        Platform::AtomicStore(&FatalReporting, 0);
         return;
     }
 
@@ -365,9 +391,13 @@ void PlatformBase::Fatal(const StringView& msg, void* context, FatalErrorType er
                     StringAsUTF16<ARRAY_COUNT(StackFrame::FileName)> fileName(frame.FileName);
                     LOG(Error, "    at {0}{1}() in {2}:line {3}", moduleName.Get(), functionName.Get(), fileName.Get(), frame.LineNumber);
                 }
-                else if (StringUtils::Length(frame.FunctionName) != 0)
+                else if (StringUtils::Length(frame.ModuleName) != 0 && StringUtils::Length(frame.FunctionName) != 0)
                 {
                     LOG(Error, "    at {0}{1}()", moduleName.Get(), functionName.Get());
+                }
+                else if (StringUtils::Length(frame.FunctionName) != 0)
+                {
+                    LOG(Error, "    at {0}0x{1:x}", functionName.Get(), (uint64)frame.ProgramCounter);
                 }
                 else if (StringUtils::Length(frame.ModuleName) != 0)
                 {
@@ -428,6 +458,8 @@ void PlatformBase::Fatal(const StringView& msg, void* context, FatalErrorType er
         LOG_FLOOR();
     }
 #endif
+
+    Platform::AtomicStore(&FatalReporting, 0);
 
     // Show error message
     if (Engine::ReportCrash.IsBinded())
@@ -495,7 +527,7 @@ void PlatformBase::Fatal(const StringView& msg, FatalErrorType error)
     Fatal(msg, nullptr, error);
 }
 
-void PlatformBase::Log(const StringView& msg)
+void PlatformBase::Log(const StringView& msg, int32 logType)
 {
 }
 
@@ -581,6 +613,11 @@ NetworkConnectionType PlatformBase::GetNetworkConnectionType()
 ScreenOrientationType PlatformBase::GetScreenOrientationType()
 {
     return ScreenOrientationType::Unknown;
+}
+
+String PlatformBase::GetUserLanguage()
+{
+    return Platform::GetUserLocaleName();
 }
 
 String PlatformBase::GetUserName()
@@ -761,6 +798,26 @@ void PlatformBase::CollectCrashData(const String& crashDataFolder, void* context
 {
 }
 
+#if USE_EDITOR
+
+#include "Engine/Core/Math/Color32.h"
+
+Delegate<Color32> PlatformBase::PickScreenColorDone;
+
+Color32 PlatformBase::GetScreenColorAt(const Float2& pos)
+{
+    // No supported
+    return Color32::Transparent;
+}
+
+void PlatformBase::PickScreenColor()
+{
+    // Just return transparent color when not implemented/supported
+    PickScreenColorDone(Color32::Transparent);
+}
+
+#endif
+
 const Char* ToString(PlatformType type)
 {
     switch (type)
@@ -787,6 +844,41 @@ const Char* ToString(PlatformType type)
         return TEXT("Mac");
     case PlatformType::iOS:
         return TEXT("iOS");
+    case PlatformType::Web:
+        return TEXT("Web");
+    default:
+        return TEXT("");
+    }
+}
+
+const Char* ToStringExact(PlatformType type)
+{
+    switch (type)
+    {
+    case PlatformType::Windows:
+        return TEXT("Windows");
+    case PlatformType::XboxOne:
+        return TEXT("XboxOne");
+    case PlatformType::UWP:
+        return TEXT("UWP");
+    case PlatformType::Linux:
+        return TEXT("Linux");
+    case PlatformType::PS4:
+        return TEXT("PS4");
+    case PlatformType::XboxScarlett:
+        return TEXT("XboxScarlett");
+    case PlatformType::Android:
+        return TEXT("Android");
+    case PlatformType::Switch:
+        return TEXT("Switch");
+    case PlatformType::PS5:
+        return TEXT("PS5");
+    case PlatformType::Mac:
+        return TEXT("Mac");
+    case PlatformType::iOS:
+        return TEXT("iOS");
+    case PlatformType::Web:
+        return TEXT("Web");
     default:
         return TEXT("");
     }

@@ -12,6 +12,7 @@ namespace FlaxEditor.Options
     /// Source code options data container.
     /// </summary>
     [CustomEditor(typeof(Editor<SourceCodeOptions>))]
+    [HideInEditor]
     public sealed class SourceCodeOptions
     {
         /// <summary>

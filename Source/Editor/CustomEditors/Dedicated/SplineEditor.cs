@@ -21,7 +21,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
     public class SplineEditor : ActorEditor
     {
         /// <summary>
-        /// Storage undo spline data
+        /// Stores undo spline data.
         /// </summary>
         private struct UndoData
         {
@@ -161,7 +161,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         }
 
         /// <summary>
-        /// Edit curve options manipulate the curve as free mode
+        /// Edit curve options manipulate the curve as free mode.
         /// </summary>
         private sealed class FreeTangentMode : EditTangentOptionBase
         {
@@ -176,7 +176,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         }
 
         /// <summary>
-        /// Edit curve options to set tangents to linear
+        /// Edit curve options to set tangents to linear.
         /// </summary>
         private sealed class LinearTangentMode : EditTangentOptionBase
         {
@@ -191,7 +191,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         }
 
         /// <summary>
-        /// Edit curve options to align tangents of selected spline
+        /// Edit curve options to align tangents of selected spline.
         /// </summary>
         private sealed class AlignedTangentMode : EditTangentOptionBase
         {
@@ -246,8 +246,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         }
 
         /// <summary>
-        /// Edit curve options manipulate the curve setting selected point 
-        /// tangent in as smoothed but tangent out as linear
+        /// Edit curve options manipulate the curve setting selected point tangent in as smoothed but tangent out as linear.
         /// </summary>
         private sealed class SmoothInTangentMode : EditTangentOptionBase
         {
@@ -260,8 +259,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         }
 
         /// <summary>
-        /// Edit curve options manipulate the curve setting selected point 
-        /// tangent in as linear but tangent out as smoothed
+        /// Edit curve options manipulate the curve setting selected point tangent in as linear but tangent out as smoothed.
         /// </summary>
         private sealed class SmoothOutTangentMode : EditTangentOptionBase
         {
@@ -270,66 +268,6 @@ namespace FlaxEditor.CustomEditors.Dedicated
             {
                 SetTangentSmoothOut(Editor, spline, index);
                 Editor.SetSelectTangentOut(spline, index);
-            }
-        }
-
-        private sealed class IconTab : Tab
-        {
-            private sealed class IconTabHeader : Tabs.TabHeader
-            {
-                public IconTabHeader(Tabs tabs, Tab tab)
-                : base(tabs, tab)
-                {
-                }
-
-                public override bool OnMouseUp(Float2 location, MouseButton button)
-                {
-                    if (EnabledInHierarchy && Tab.Enabled)
-                        ((IconTab)Tab)._action();
-                    return true;
-                }
-
-                public override void Draw()
-                {
-                    base.Draw();
-
-                    var tab = (IconTab)Tab;
-                    var enabled = EnabledInHierarchy && tab.EnabledInHierarchy;
-                    var style = FlaxEngine.GUI.Style.Current;
-                    var size = Size;
-                    var textHeight = 16.0f;
-                    var iconSize = size.Y - textHeight;
-                    var iconRect = new Rectangle((Width - iconSize) / 2, 0, iconSize, iconSize);
-                    if (tab._mirrorIcon)
-                    {
-                        iconRect.Location.X += iconRect.Size.X;
-                        iconRect.Size.X *= -1;
-                    }
-                    var color = style.Foreground;
-                    if (!enabled)
-                        color *= 0.6f;
-                    Render2D.DrawSprite(tab._customIcon, iconRect, color);
-                    Render2D.DrawText(style.FontMedium, tab._customText, new Rectangle(0, iconSize, size.X, textHeight), color, TextAlignment.Center, TextAlignment.Center);
-                }
-            }
-
-            private readonly Action _action;
-            private readonly string _customText;
-            private readonly SpriteHandle _customIcon;
-            private readonly bool _mirrorIcon;
-
-            public IconTab(Action action, string text, SpriteHandle icon, bool mirrorIcon = false)
-            : base(string.Empty, SpriteHandle.Invalid)
-            {
-                _action = action;
-                _customText = text;
-                _customIcon = icon;
-                _mirrorIcon = mirrorIcon;
-            }
-
-            public override Tabs.TabHeader CreateHeader()
-            {
-                return new IconTabHeader((Tabs)Parent, this);
             }
         }
 
@@ -369,35 +307,37 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 return;
             _selectedSpline = spline;
 
-            layout.Space(10);
-            var tabSize = 46;
+            var tabSize = 60;
             var icons = Editor.Instance.Icons;
 
-            layout.Header("Selected spline point");
+            var group = layout.Group("Selected Point");
             _selectedPointsTabs = new Tabs
             {
                 Height = tabSize,
                 TabsSize = new Float2(tabSize),
                 AutoTabsSize = true,
-                Parent = layout.ContainerControl,
+                Parent = group.ContainerControl,
             };
-            _linearTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedLinear, "Linear", icons.SplineLinear64));
-            _freeTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedFree, "Free", icons.SplineFree64));
-            _alignedTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedAligned, "Aligned", icons.SplineAligned64));
-            _smoothInTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedSmoothIn, "Smooth In", icons.SplineSmoothIn64));
-            _smoothOutTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedSmoothOut, "Smooth Out", icons.SplineSmoothIn64, true));
+            // Move the group above the group containing spline points
+            group.Control.IndexInParent = 3;
+
+            _linearTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedLinear, "Linear", icons.Spline_Linear));
+            _freeTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedFree, "Free", icons.Spline_Free));
+            _alignedTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedAligned, "Aligned", icons.Spline_Aligned));
+            _smoothInTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedSmoothIn, "Smooth In", icons.Spline_Smooth));
+            _smoothOutTangentTab = _selectedPointsTabs.AddTab(new IconTab(OnSetSelectedSmoothOut, "Smooth Out", icons.Spline_Smooth, true));
             _selectedPointsTabs.SelectedTabIndex = -1;
 
-            layout.Header("All spline points");
+            group = layout.Group("All Points");
             _allPointsTabs = new Tabs
             {
                 Height = tabSize,
                 TabsSize = new Float2(tabSize),
                 AutoTabsSize = true,
-                Parent = layout.ContainerControl,
+                Parent = group.ContainerControl,
             };
-            _setLinearAllTangentsTab = _allPointsTabs.AddTab(new IconTab(OnSetTangentsLinear, "Set Linear Tangents", icons.SplineLinear64));
-            _setSmoothAllTangentsTab = _allPointsTabs.AddTab(new IconTab(OnSetTangentsSmooth, "Set Smooth Tangents", icons.SplineAligned64));
+            _setLinearAllTangentsTab = _allPointsTabs.AddTab(new IconTab(OnSetTangentsLinear, "Set Linear Tangents", icons.Spline_Linear));
+            _setSmoothAllTangentsTab = _allPointsTabs.AddTab(new IconTab(OnSetTangentsSmooth, "Set Smooth Tangents", icons.Spline_Aligned));
             _allPointsTabs.SelectedTabIndex = -1;
 
             if (_selectedSpline)

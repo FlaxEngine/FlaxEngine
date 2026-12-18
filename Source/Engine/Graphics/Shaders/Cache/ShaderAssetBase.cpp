@@ -252,6 +252,7 @@ bool ShaderAssetBase::LoadShaderCache(ShaderCacheResult& result)
         options.SourceLength = sourceLength;
         options.Profile = shaderProfile;
         options.Output = &cacheStream;
+        options.DevelopmentShaders = GPU_ENABLE_DEVELOPMENT;
         if (CommandLine::Options.ShaderDebug.IsTrue())
         {
             options.GenerateDebugData = true;
@@ -264,10 +265,13 @@ bool ShaderAssetBase::LoadShaderCache(ShaderCacheResult& result)
         auto& platformDefine = options.Macros.AddOne();
 #if PLATFORM_WINDOWS
         platformDefine.Name = "PLATFORM_WINDOWS";
+        options.Platform = PlatformType::Windows;
 #elif PLATFORM_LINUX
         platformDefine.Name = "PLATFORM_LINUX";
+        options.Platform = PlatformType::Linux;
 #elif PLATFORM_MAC
         platformDefine.Name = "PLATFORM_MAC";
+        options.Platform = PlatformType::Mac;
 #else
 #error "Unknown platform."
 #endif
@@ -360,14 +364,12 @@ bool ShaderAssetBase::LoadShaderCache(ShaderCacheResult& result)
         return true;
     }
 
-    ASSERT(result.Data.IsValid());
-
 #if COMPILE_WITH_SHADER_COMPILER
     // Read includes from cache
     IsValidShaderCache(result.Data, result.Includes);
 #endif
 
-    return false;
+    return result.Data.IsInvalid();
 }
 
 #if COMPILE_WITH_SHADER_COMPILER

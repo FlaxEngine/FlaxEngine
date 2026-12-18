@@ -12,15 +12,20 @@ struct android_app;
 /// <summary>
 /// The Android platform implementation and application management utilities.
 /// </summary>
+API_CLASS(Static, Tag="NoTypeInitializer")
 class FLAXENGINE_API AndroidPlatform : public UnixPlatform
 {
 public:
 
     static android_app* GetApp();
-    static String GetAppPackageName();
-    static String GetDeviceManufacturer();
-    static String GetDeviceModel();
-    static String GetDeviceBuildNumber();
+    // Gets 'getPackageName()' value.
+    API_PROPERTY() static String GetAppPackageName();
+    // Gets 'android.os.Build.MANUFACTURER' value.
+    API_PROPERTY() static String GetDeviceManufacturer();
+    // Gets 'android.os.Build.MODEL' value.
+    API_PROPERTY() static String GetDeviceModel();
+    // Gets 'android.os.Build.DISPLAY' value.
+    API_PROPERTY() static String GetDeviceBuildNumber();
     static void PreInit(android_app* app);
 
 public:
@@ -61,27 +66,26 @@ public:
     FORCE_INLINE static int32 AtomicRead(int32 const volatile* dst)
     {
         int32 result;
-        __atomic_load(dst, &result, __ATOMIC_RELAXED);
+        __atomic_load(dst, &result, __ATOMIC_SEQ_CST);
         return result;
     }
     FORCE_INLINE static int64 AtomicRead(int64 const volatile* dst)
     {
         int64 result;
-        __atomic_load(dst, &result, __ATOMIC_RELAXED);
+        __atomic_load(dst, &result, __ATOMIC_SEQ_CST);
         return result;
     }
     FORCE_INLINE static void AtomicStore(int32 volatile* dst, int32 value)
     {
-        __atomic_store(dst, &value, __ATOMIC_RELAXED);
+        __atomic_store(dst, &value, __ATOMIC_SEQ_CST);
     }
     FORCE_INLINE static void AtomicStore(int64 volatile* dst, int64 value)
     {
-        __atomic_store(dst, &value, __ATOMIC_RELAXED);
+        __atomic_store(dst, &value, __ATOMIC_SEQ_CST);
     }
     static bool Is64BitPlatform();
     static String GetSystemName();
     static Version GetSystemVersion();
-    static CPUInfo GetCPUInfo();
     static MemoryStats GetMemoryStats();
     static ProcessMemoryStats GetProcessMemoryStats();
     static uint64 GetCurrentThreadID()
@@ -94,11 +98,6 @@ public:
     static void Yield();
     static double GetTimeSeconds();
     static uint64 GetTimeCycles();
-    FORCE_INLINE static uint64 GetClockFrequency()
-    {
-        // Dummy value
-        return 1000000;
-    }
     static void GetSystemTime(int32& year, int32& month, int32& dayOfWeek, int32& day, int32& hour, int32& minute, int32& second, int32& millisecond);
     static void GetUTCTime(int32& year, int32& month, int32& dayOfWeek, int32& day, int32& hour, int32& minute, int32& second, int32& millisecond);
     static bool Init();
@@ -108,7 +107,7 @@ public:
     static void BeforeExit();
     static void Exit();
 #if !BUILD_RELEASE
-    static void Log(const StringView& msg);
+    static void Log(const StringView& msg, int32 logType = 1);
 #endif
     static int32 GetDpi();
     static NetworkConnectionType GetNetworkConnectionType();

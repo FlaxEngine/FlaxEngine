@@ -2,6 +2,7 @@
 
 using FlaxEditor.Content;
 using FlaxEditor.GUI.ContextMenu;
+using FlaxEditor.GUI.Drag;
 using FlaxEngine;
 using FlaxEngine.GUI;
 
@@ -14,6 +15,7 @@ namespace FlaxEditor.Windows.Search
     internal class SearchItem : ContainerControl
     {
         private ContentFinder _finder;
+        private bool _isMouseDown;
 
         /// <summary>
         /// The item icon.
@@ -60,23 +62,27 @@ namespace FlaxEditor.Windows.Search
             var logoSize = 15.0f;
             var icon = new Image
             {
-                Size = new Float2(logoSize),
-                Location = new Float2(7, (height - logoSize) / 2)
+                Bounds = new Rectangle(7, (height - logoSize) / 2, logoSize, logoSize),
+                Parent = this,
             };
+            if (item is EditorWindow editorWindow && editorWindow.Icon.IsValid)
+                icon.Brush = new SpriteBrush(editorWindow.Icon);
             _icon = icon;
 
             var nameLabel = AddChild<Label>();
             nameLabel.Height = 25;
-            nameLabel.Location = new Float2(icon.X + icon.Width + 5, (height - nameLabel.Height) / 2);
+            nameLabel.ClipText = false;
+            nameLabel.Location = new Float2(icon.Right + 5, (height - nameLabel.Height) / 2);
             nameLabel.Text = Name;
             nameLabel.HorizontalAlignment = TextAlignment.Near;
 
             var typeLabel = AddChild<Label>();
             typeLabel.Height = 25;
-            typeLabel.Location = new Float2((height - nameLabel.Height) / 2, X + width - typeLabel.Width - 17);
+            typeLabel.ClipText = false;
+            typeLabel.Location = new Float2(X + width - typeLabel.Width - 17, (height - nameLabel.Height) / 2);
             typeLabel.HorizontalAlignment = TextAlignment.Far;
             typeLabel.Text = Type;
-            typeLabel.TextColor = Style.Current.ForegroundGrey;
+            typeLabel.TextColor = Style.Current.ForegroundGrey.AlphaMultiplied(0.8f);
         }
 
         /// <inheritdoc />
@@ -90,6 +96,10 @@ namespace FlaxEditor.Windows.Search
                 Focus();
                 return true;
             }
+
+            if (button == MouseButton.Left)
+                _isMouseDown = true;
+
             return base.OnMouseUp(location, button);
         }
 
@@ -98,6 +108,7 @@ namespace FlaxEditor.Windows.Search
         {
             if (button == MouseButton.Left)
             {
+                _isMouseDown = false;
                 _finder.Hide();
                 Editor.Instance.ContentFinding.Open(Item);
             }
@@ -122,6 +133,30 @@ namespace FlaxEditor.Windows.Search
             var root = RootWindow;
             if (root != null)
                 root.Cursor = CursorType.Hand;
+        }
+
+        /// <inheritdoc />
+        public override void OnMouseLeave()
+        {
+            // Check if start drag and drop
+            if (_isMouseDown)
+            {
+                // Clear flag
+                _isMouseDown = false;
+
+                // Start
+                DoDragDrop();
+            }
+
+            // Base
+            base.OnMouseLeave();
+        }
+
+        /// <summary>
+        /// Begins the drag drop operation.
+        /// </summary>
+        protected virtual void DoDragDrop()
+        {
         }
 
         /// <inheritdoc />
@@ -178,6 +213,14 @@ namespace FlaxEditor.Windows.Search
             return false;
         }
 
+        protected override void DoDragDrop()
+        {
+            DragData data = DragItems.GetDragData(_asset);
+            DoDragDrop(data);
+
+            base.DoDragDrop();
+        }
+
         /// <inheritdoc />
         public override bool OnMouseUp(Float2 location, MouseButton button)
         {
@@ -190,6 +233,8 @@ namespace FlaxEditor.Windows.Search
                 ContextMenuButton b;
                 var cm = new ContextMenu { Tag = contentItem };
                 b = cm.AddButton("Open", () => Editor.Instance.ContentFinding.Open(Item));
+                proxy?.OnContentWindowContextMenu(cm, contentItem);
+                contentItem.OnContextMenu(cm);
                 cm.AddSeparator();
                 cm.AddButton(Utilities.Constants.ShowInExplorer, () => FileSystem.ShowFileExplorer(System.IO.Path.GetDirectoryName(contentItem.Path)));
                 cm.AddButton("Show in Content window", () => Editor.Instance.Windows.ContentWin.Select(contentItem, true));
@@ -213,8 +258,6 @@ namespace FlaxEditor.Windows.Search
                     cm.AddButton("Copy path to Clipboard", () => Clipboard.Text = assetItem.Path);
                     cm.AddSeparator();
                 }
-                proxy?.OnContentWindowContextMenu(cm, contentItem);
-                contentItem.OnContextMenu(cm);
                 cm.Show(this, location);
                 _cm = cm;
                 return true;
@@ -236,8 +279,8 @@ namespace FlaxEditor.Windows.Search
             _asset.DrawThumbnail(ref iconRect);
 
             // Draw color strip
-            var rect = iconRect with { Width = 2, Height = Height, Location = new Float2(2, 0) };
-            Render2D.FillRectangle(rect, _accentColor);
+            var accentRect = new Rectangle(2, 0, 2, Height);
+            Render2D.FillRectangle(accentRect, _accentColor);
         }
 
         /// <inheritdoc />

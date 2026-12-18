@@ -5,9 +5,9 @@
 #include "Engine/Level/Actors/Camera.h"
 #include "Engine/Core/Math/Double4x4.h"
 #include "Engine/Renderer/RenderList.h"
-#include "Engine/Renderer/RendererPass.h"
 #include "RenderBuffers.h"
-#include "RenderTask.h"
+#include "RenderTools.h"
+#include "RenderContext.h"
 
 void RenderView::Prepare(RenderContext& renderContext)
 {
@@ -29,8 +29,8 @@ void RenderView::Prepare(RenderContext& renderContext)
 
         // Calculate jitter
         const float jitterSpread = renderContext.List->Settings.AntiAliasing.TAA_JitterSpread;
-        const float jitterX = (RendererUtils::TemporalHalton(TaaFrameIndex + 1, 2) - 0.5f) * jitterSpread;
-        const float jitterY = (RendererUtils::TemporalHalton(TaaFrameIndex + 1, 3) - 0.5f) * jitterSpread;
+        const float jitterX = (RenderTools::TemporalHalton(TaaFrameIndex + 1, 2) - 0.5f) * jitterSpread;
+        const float jitterY = (RenderTools::TemporalHalton(TaaFrameIndex + 1, 3) - 0.5f) * jitterSpread;
         taaJitter = Float2(jitterX * 2.0f / width, jitterY * 2.0f / height);
 
         // Modify projection matrix
@@ -65,7 +65,11 @@ void RenderView::Prepare(RenderContext& renderContext)
 void RenderView::PrepareCache(const RenderContext& renderContext, float width, float height, const Float2& temporalAAJitter, const RenderView* mainView)
 {
     // The same format used by the Flax common shaders and postFx materials
-    ViewInfo = Float4(1.0f / Projection.M11, 1.0f / Projection.M22, Far / (Far - Near), (-Far * Near) / (Far - Near) / Far);
+#if REVERSE_Z
+    ViewInfo = Float4(1.0f / Projection.M11, 1.0f / Projection.M22, -Near / (Far - Near), (Far * Near) / (Far - Near) / Far);
+#else
+    ViewInfo = Float4(1.0f / Projection.M11, 1.0f / Projection.M22, Far / (Far - Near), -(Far * Near) / (Far - Near) / Far);
+#endif
     ScreenSize = Float4(width, height, 1.0f / width, 1.0f / height);
 
     TemporalAAJitter.Z = TemporalAAJitter.X;
@@ -121,7 +125,7 @@ void RenderView::SetUp(const Matrix& view, const Matrix& projection)
     CullingFrustum = Frustum;
 }
 
-void RenderView::SetUpCube(float nearPlane, float farPlane, const Float3& position)
+void RenderView::SetUpCube(float nearPlane, float farPlane, const Float3& position, float fov)
 {
     // Copy data
     Near = nearPlane;
@@ -129,7 +133,7 @@ void RenderView::SetUpCube(float nearPlane, float farPlane, const Float3& positi
     Position = position;
 
     // Create projection matrix
-    Matrix::PerspectiveFov(PI_OVER_2, 1.0f, nearPlane, farPlane, Projection);
+    Matrix::PerspectiveFov(fov, 1.0f, nearPlane, farPlane, Projection);
     NonJitteredProjection = Projection;
     Matrix::Invert(Projection, IP);
 }
@@ -195,7 +199,7 @@ void RenderView::CopyFrom(const Camera* camera, const Viewport* viewport)
     const Vector3 cameraPos = camera->GetPosition();
     LargeWorlds::UpdateOrigin(Origin, cameraPos);
     Position = cameraPos - Origin;
-    Direction = camera->GetDirection();
+    Direction = camera->GetForward();
     Near = camera->GetNearPlane();
     Far = camera->GetFarPlane();
     camera->GetMatrices(View, Projection, viewport ? *viewport : camera->GetViewport(), Origin);
@@ -208,6 +212,7 @@ void RenderView::CopyFrom(const Camera* camera, const Viewport* viewport)
     RenderLayersMask = camera->RenderLayersMask;
     Flags = camera->RenderFlags;
     Mode = camera->RenderMode;
+    ViewportRect = camera->ViewportRect;
 }
 
 void RenderView::GetWorldMatrix(const Transform& transform, Matrix& world) const

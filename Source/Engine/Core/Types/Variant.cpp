@@ -1,10 +1,10 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 #include "Variant.h"
-#include "CommonValue.h"
 #include "Engine/Core/Collections/HashFunctions.h"
 #include "Engine/Core/Collections/Dictionary.h"
 #include "Engine/Content/Asset.h"
+#include "Engine/Content/Deprecated.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Math/Mathd.h"
 #include "Engine/Core/Math/BoundingBox.h"
@@ -18,19 +18,17 @@
 #include "Engine/Core/Math/Ray.h"
 #include "Engine/Core/Math/Rectangle.h"
 #include "Engine/Core/Math/Transform.h"
+#include "Engine/Scripting/BinaryModule.h"
 #include "Engine/Scripting/Scripting.h"
 #include "Engine/Scripting/ScriptingObject.h"
+#include "Engine/Scripting/ManagedCLR/MAssembly.h"
 #include "Engine/Scripting/ManagedCLR/MClass.h"
 #include "Engine/Scripting/ManagedCLR/MCore.h"
 #include "Engine/Scripting/ManagedCLR/MUtils.h"
 #include "Engine/Utilities/Crc.h"
 #include "Engine/Utilities/StringConverter.h"
 
-#if USE_NETCORE
 #define MANAGED_GC_HANDLE AsUint64
-#else
-#define MANAGED_GC_HANDLE AsUint
-#endif
 #define AsEnum AsUint64
 
 namespace
@@ -88,6 +86,7 @@ static_assert((int32)VariantType::Types::MAX == ARRAY_COUNT(InBuiltTypesTypeName
 VariantType::VariantType(Types type, const StringView& typeName)
 {
     Type = type;
+    StaticName = 0;
     TypeName = nullptr;
     const int32 length = typeName.Length();
     if (length)
@@ -98,32 +97,41 @@ VariantType::VariantType(Types type, const StringView& typeName)
     }
 }
 
-VariantType::VariantType(Types type, const StringAnsiView& typeName)
+VariantType::VariantType(Types type, const StringAnsiView& typeName, bool staticName)
 {
     Type = type;
-    TypeName = nullptr;
-    int32 length = typeName.Length();
-    if (length)
+    StaticName = staticName && (typeName.HasChars() && typeName[typeName.Length()] == 0); // Require string to be null-terminated (not fully safe check)
+    if (staticName)
     {
-        TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
-        Platform::MemoryCopy(TypeName, typeName.Get(), length);
-        TypeName[length] = 0;
+        TypeName = (char*)typeName.Get();
     }
+    else
+    {
+        TypeName = nullptr;
+        int32 length = typeName.Length();
+        if (length)
+        {
+            TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
+            Platform::MemoryCopy(TypeName, typeName.Get(), length);
+            TypeName[length] = 0;
+        }
+    }
+}
+
+VariantType::VariantType(Types type, const ScriptingType& sType)
+    : VariantType(type)
+{
+    SetTypeName(sType.Fullname, !sType.Module->CanReload);
 }
 
 VariantType::VariantType(Types type, const MClass* klass)
 {
     Type = type;
+    StaticName = false;
     TypeName = nullptr;
 #if USE_CSHARP
     if (klass)
-    {
-        const StringAnsiView typeName = klass->GetFullName();
-        const int32 length = typeName.Length();
-        TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
-        Platform::MemoryCopy(TypeName, typeName.Get(), length);
-        TypeName[length] = 0;
-    }
+        SetTypeName(*klass);
 #endif
 }
 
@@ -160,7 +168,7 @@ VariantType::VariantType(const StringAnsiView& typeName)
     // Check case for array
     if (typeName.EndsWith(StringAnsiView("[]"), StringSearchCase::CaseSensitive))
     {
-        new(this) VariantType(Array, StringAnsiView(typeName.Get(), typeName.Length() - 2));
+        new(this) VariantType(Array, typeName);
         return;
     }
 
@@ -190,9 +198,9 @@ VariantType::VariantType(const StringAnsiView& typeName)
     if (const auto mclass = Scripting::FindClass(typeName))
     {
         if (mclass->IsEnum())
-            new(this) VariantType(Enum, typeName);
+            new(this) VariantType(Enum, mclass);
         else
-            new(this) VariantType(ManagedObject, typeName);
+            new(this) VariantType(ManagedObject, mclass);
         return;
     }
 #endif
@@ -204,36 +212,48 @@ VariantType::VariantType(const StringAnsiView& typeName)
 VariantType::VariantType(const VariantType& other)
 {
     Type = other.Type;
-    TypeName = nullptr;
-    const int32 length = StringUtils::Length(other.TypeName);
-    if (length)
+    StaticName = other.StaticName;
+    if (StaticName)
     {
-        TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
-        Platform::MemoryCopy(TypeName, other.TypeName, length);
-        TypeName[length] = 0;
+        TypeName = other.TypeName;
+    }
+    else
+    {
+        TypeName = nullptr;
+        const int32 length = StringUtils::Length(other.TypeName);
+        if (length)
+        {
+            TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
+            Platform::MemoryCopy(TypeName, other.TypeName, length);
+            TypeName[length] = 0;
+        }
     }
 }
 
 VariantType::VariantType(VariantType&& other) noexcept
 {
     Type = other.Type;
+    StaticName = other.StaticName;
     TypeName = other.TypeName;
     other.Type = Null;
     other.TypeName = nullptr;
+    other.StaticName = 0;
 }
 
 VariantType& VariantType::operator=(const Types& type)
 {
     Type = type;
-    Allocator::Free(TypeName);
+    if (!StaticName)
+        Allocator::Free(TypeName);
     TypeName = nullptr;
+    StaticName = 0;
     return *this;
 }
 
 VariantType& VariantType::operator=(VariantType&& other)
 {
     ASSERT(this != &other);
-    Swap(Type, other.Type);
+    Swap(Packed, other.Packed);
     Swap(TypeName, other.TypeName);
     return *this;
 }
@@ -242,14 +262,23 @@ VariantType& VariantType::operator=(const VariantType& other)
 {
     ASSERT(this != &other);
     Type = other.Type;
-    Allocator::Free(TypeName);
-    TypeName = nullptr;
-    const int32 length = StringUtils::Length(other.TypeName);
-    if (length)
+    if (!StaticName)
+        Allocator::Free(TypeName);
+    StaticName = other.StaticName;
+    if (StaticName)
     {
-        TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
-        Platform::MemoryCopy(TypeName, other.TypeName, length);
-        TypeName[length] = 0;
+        TypeName = other.TypeName;
+    }
+    else
+    {
+        TypeName = nullptr;
+        const int32 length = StringUtils::Length(other.TypeName);
+        if (length)
+        {
+            TypeName = static_cast<char*>(Allocator::Allocate(length + 1));
+            Platform::MemoryCopy(TypeName, other.TypeName, length);
+            TypeName[length] = 0;
+        }
     }
     return *this;
 }
@@ -283,22 +312,43 @@ void VariantType::SetTypeName(const StringView& typeName)
 {
     if (StringUtils::Length(TypeName) != typeName.Length())
     {
-        Allocator::Free(TypeName);
+        if (!StaticName)
+            Allocator::Free(TypeName);
+        StaticName = 0;
         TypeName = static_cast<char*>(Allocator::Allocate(typeName.Length() + 1));
         TypeName[typeName.Length()] = 0;
     }
     StringUtils::ConvertUTF162ANSI(typeName.Get(), TypeName, typeName.Length());
 }
 
-void VariantType::SetTypeName(const StringAnsiView& typeName)
+void VariantType::SetTypeName(const StringAnsiView& typeName, bool staticName)
 {
-    if (StringUtils::Length(TypeName) != typeName.Length())
+    if (StringUtils::Length(TypeName) != typeName.Length() || StaticName != staticName)
     {
-        Allocator::Free(TypeName);
+        if (!StaticName)
+            Allocator::Free(TypeName);
+        StaticName = staticName;
+        if (staticName)
+        {
+            TypeName = (char*)typeName.Get();
+            return;
+        }
         TypeName = static_cast<char*>(Allocator::Allocate(typeName.Length() + 1));
         TypeName[typeName.Length()] = 0;
     }
     Platform::MemoryCopy(TypeName, typeName.Get(), typeName.Length());
+}
+
+void VariantType::SetTypeName(const ScriptingType& type)
+{
+    SetTypeName(type.Fullname, !type.Module->CanReload);
+}
+
+void VariantType::SetTypeName(const MClass& klass)
+{
+#if USE_CSHARP
+    SetTypeName(klass.GetFullName(), !klass.GetAssembly()->CanReload());
+#endif
 }
 
 const char* VariantType::GetTypeName() const
@@ -306,6 +356,11 @@ const char* VariantType::GetTypeName() const
     if (TypeName)
         return TypeName;
     return InBuiltTypesTypeNames[Type];
+}
+
+ScriptingTypeHandle VariantType::GetScriptingType() const
+{
+    return Scripting::FindScriptingType(GetTypeName());
 }
 
 VariantType VariantType::GetElementType() const
@@ -320,6 +375,48 @@ VariantType VariantType::GetElementType() const
         return VariantType(Object);
     }
     return VariantType();
+}
+
+bool VariantType::IsScalar() const
+{
+    switch (Type)
+    {
+    case Bool:
+    case Int:
+    case Uint:
+    case Int64:
+    case Uint64:
+    case Float:
+    case Double:
+    case Int16:
+    case Uint16:
+        return true;
+    default:
+        return false;
+    }
+}
+
+void VariantType::Inline()
+{
+    // Check if the typename comes from static assembly which can be used to inline name instead of dynamic memory allocation
+    StringAnsiView typeName(TypeName);
+    auto& modules = BinaryModule::GetModules();
+    for (auto module : modules)
+    {
+        int32 typeIndex;
+        if (!module->CanReload && module->FindScriptingType(typeName, typeIndex))
+        {
+            ScriptingTypeHandle typeHandle(module, typeIndex);
+            SetTypeName(typeHandle.GetType().Fullname, true);
+            return;
+        }
+    }
+
+#if USE_CSHARP
+    // Try with C#-only types
+    if (const auto mclass = Scripting::FindClass(TypeName))
+        SetTypeName(*mclass);
+#endif
 }
 
 ::String VariantType::ToString() const
@@ -514,8 +611,8 @@ Variant::Variant(Variant&& other) noexcept
         AsAsset = other.AsAsset;
         if (AsAsset)
         {
-            AsAsset->OnUnloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(&other);
-            AsAsset->OnUnloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
+            AsAsset->Unloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(&other);
+            AsAsset->Unloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
             other.AsAsset = nullptr;
         }
         break;
@@ -632,8 +729,7 @@ Variant::Variant(ScriptingObject* v)
     AsObject = v;
     if (v)
     {
-        // TODO: optimize VariantType to support statically linked typename of ScriptingType (via 1 bit flag within Types enum, only in game as editor might hot-reload types)
-        Type.SetTypeName(v->GetType().Fullname);
+        Type.SetTypeName(v->GetType());
         v->Deleted.Bind<Variant, &Variant::OnObjectDeleted>(this);
     }
 }
@@ -644,10 +740,9 @@ Variant::Variant(Asset* v)
     AsAsset = v;
     if (v)
     {
-        // TODO: optimize VariantType to support statically linked typename of ScriptingType (via 1 bit flag within Types enum, only in game as editor might hot-reload types)
-        Type.SetTypeName(v->GetType().Fullname);
         v->AddReference();
-        v->OnUnloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
+        Type.SetTypeName(v->GetType());
+        v->Unloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
     }
 }
 
@@ -889,78 +984,6 @@ Variant::Variant(const Span<byte>& v)
     }
 }
 
-PRAGMA_DISABLE_DEPRECATION_WARNINGS
-#include "Engine/Content/Deprecated.h"
-Variant::Variant(const CommonValue& value)
-    : Variant()
-{
-    // [Deprecated on 31.07.2020, expires on 31.07.2022]
-    MARK_CONTENT_DEPRECATED();
-    switch (value.Type)
-    {
-    case CommonType::Bool:
-        *this = value.AsBool;
-        break;
-    case CommonType::Integer:
-        *this = value.AsInteger;
-        break;
-    case CommonType::Float:
-        *this = value.AsFloat;
-        break;
-    case CommonType::Vector2:
-        *this = value.AsVector2;
-        break;
-    case CommonType::Vector3:
-        *this = value.AsVector3;
-        break;
-    case CommonType::Vector4:
-        *this = value.AsVector4;
-        break;
-    case CommonType::Color:
-        *this = value.AsColor;
-        break;
-    case CommonType::Guid:
-        *this = value.AsGuid;
-        break;
-    case CommonType::String:
-        SetString(StringView(value.AsString));
-        break;
-    case CommonType::Box:
-        *this = Variant(value.AsBox);
-        break;
-    case CommonType::Rotation:
-        *this = value.AsRotation;
-        break;
-    case CommonType::Transform:
-        *this = Variant(value.AsTransform);
-        break;
-    case CommonType::Sphere:
-        *this = value.AsSphere;
-        break;
-    case CommonType::Rectangle:
-        *this = value.AsRectangle;
-        break;
-    case CommonType::Pointer:
-        *this = value.AsPointer;
-        break;
-    case CommonType::Matrix:
-        *this = Variant(value.AsMatrix);
-        break;
-    case CommonType::Blob:
-        SetBlob(value.AsBlob.Data, value.AsBlob.Length);
-        break;
-    case CommonType::Object:
-        SetObject(value.AsObject);
-        break;
-    case CommonType::Ray:
-        *this = Variant(value.AsRay);
-        break;
-    default:
-        CRASH;
-    }
-}
-PRAGMA_ENABLE_DEPRECATION_WARNINGS
-
 Variant::~Variant()
 {
     switch (Type.Type)
@@ -972,7 +995,7 @@ Variant::~Variant()
     case VariantType::Asset:
         if (AsAsset)
         {
-            AsAsset->OnUnloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
+            AsAsset->Unloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
             AsAsset->RemoveReference();
         }
         break;
@@ -1040,8 +1063,8 @@ Variant& Variant::operator=(Variant&& other)
         AsAsset = other.AsAsset;
         if (AsAsset)
         {
-            AsAsset->OnUnloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(&other);
-            AsAsset->OnUnloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
+            AsAsset->Unloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(&other);
+            AsAsset->Unloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
         }
         break;
     case VariantType::Array:
@@ -1113,7 +1136,7 @@ Variant& Variant::operator=(const Variant& other)
         if (other.AsAsset)
         {
             AsAsset->AddReference();
-            AsAsset->OnUnloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
+            AsAsset->Unloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
         }
         break;
     case VariantType::Array:
@@ -2365,7 +2388,7 @@ void Variant::SetType(const VariantType& type)
     case VariantType::Asset:
         if (AsAsset)
         {
-            AsAsset->OnUnloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
+            AsAsset->Unloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
             AsAsset->RemoveReference();
         }
         break;
@@ -2479,7 +2502,7 @@ void Variant::SetType(VariantType&& type)
     case VariantType::Asset:
         if (AsAsset)
         {
-            AsAsset->OnUnloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
+            AsAsset->Unloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
             AsAsset->RemoveReference();
         }
         break;
@@ -2712,14 +2735,14 @@ void Variant::SetAsset(Asset* asset)
         SetType(VariantType(VariantType::Asset));
     if (AsAsset)
     {
-        AsAsset->OnUnloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
+        AsAsset->Unloaded.Unbind<Variant, &Variant::OnAssetUnloaded>(this);
         AsAsset->RemoveReference();
     }
     AsAsset = asset;
     if (asset)
     {
         asset->AddReference();
-        asset->OnUnloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
+        asset->Unloaded.Bind<Variant, &Variant::OnAssetUnloaded>(this);
     }
 }
 
@@ -3007,16 +3030,16 @@ Variant Variant::NewValue(const StringAnsiView& typeName)
         switch (type.Type)
         {
         case ScriptingTypes::Script:
-            v.SetType(VariantType(VariantType::Object, typeName));
+            v.SetType(VariantType(VariantType::Object, type));
             v.AsObject = type.Script.Spawn(ScriptingObjectSpawnParams(Guid::New(), typeHandle));
             if (v.AsObject)
                 v.AsObject->Deleted.Bind<Variant, &Variant::OnObjectDeleted>(&v);
             break;
         case ScriptingTypes::Structure:
-            v.SetType(VariantType(VariantType::Structure, typeName));
+            v.SetType(VariantType(VariantType::Structure, type));
             break;
         case ScriptingTypes::Enum:
-            v.SetType(VariantType(VariantType::Enum, typeName));
+            v.SetType(VariantType(VariantType::Enum, type));
             v.AsEnum = 0;
             break;
         default:
@@ -3030,16 +3053,16 @@ Variant Variant::NewValue(const StringAnsiView& typeName)
         // Fallback to C#-only types
         if (mclass->IsEnum())
         {
-            v.SetType(VariantType(VariantType::Enum, typeName));
+            v.SetType(VariantType(VariantType::Enum, mclass));
             v.AsEnum = 0;
         }
         else if (mclass->IsValueType())
         {
-            v.SetType(VariantType(VariantType::Structure, typeName));
+            v.SetType(VariantType(VariantType::Structure, mclass));
         }
         else
         {
-            v.SetType(VariantType(VariantType::ManagedObject, typeName));
+            v.SetType(VariantType(VariantType::ManagedObject, mclass));
             MObject* instance = mclass->CreateInstance();
             if (instance)
             {
@@ -3191,6 +3214,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3214,6 +3240,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3237,6 +3266,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3260,6 +3292,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3283,6 +3318,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3306,6 +3344,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3329,6 +3370,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3352,6 +3396,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3375,6 +3422,9 @@ bool Variant::CanCast(const Variant& v, const VariantType& to)
         case VariantType::Double2:
         case VariantType::Double3:
         case VariantType::Double4:
+        case VariantType::Int2:
+        case VariantType::Int3:
+        case VariantType::Int4:
         case VariantType::Enum:
             return true;
         default:
@@ -3518,6 +3568,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3(v.AsBool ? 1.0 : 0.0));
         case VariantType::Double4:
             return Variant(Double4(v.AsBool ? 1.0 : 0.0));
+        case VariantType::Int2:
+            return Variant(Int2(v.AsBool ? 1 : 0));
+        case VariantType::Int3:
+            return Variant(Int3(v.AsBool ? 1 : 0));
+        case VariantType::Int4:
+            return Variant(Int4(v.AsBool ? 1 : 0));
     case VariantType::Enum:
             return Enum(to, v.AsBool ? 1 : 0);
         default: ;
@@ -3556,6 +3612,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3((double)v.AsInt16));
         case VariantType::Double4:
             return Variant(Double4((double)v.AsInt16));
+        case VariantType::Int2:
+            return Variant(Int2(v.AsInt16));
+        case VariantType::Int3:
+            return Variant(Int3(v.AsInt16));
+        case VariantType::Int4:
+            return Variant(Int4(v.AsInt16));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsInt16);
         default: ;
@@ -3586,6 +3648,18 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Float3((float)v.AsInt));
         case VariantType::Float4:
             return Variant(Float4((float)v.AsInt));
+        case VariantType::Double2:
+            return Variant(Double2((double)v.AsInt));
+        case VariantType::Double3:
+            return Variant(Double3((double)v.AsInt));
+        case VariantType::Double4:
+            return Variant(Double4((double)v.AsInt));
+        case VariantType::Int2:
+            return Variant(Int2(v.AsInt));
+        case VariantType::Int3:
+            return Variant(Int3(v.AsInt));
+        case VariantType::Int4:
+            return Variant(Int4(v.AsInt));
         case VariantType::Color:
             return Variant(Color((float)v.AsInt));
         case VariantType::Enum:
@@ -3626,6 +3700,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3((double)v.AsUint16));
         case VariantType::Double4:
             return Variant(Double4((double)v.AsUint16));
+        case VariantType::Int2:
+            return Variant(Int2(v.AsUint16));
+        case VariantType::Int3:
+            return Variant(Int3(v.AsUint16));
+        case VariantType::Int4:
+            return Variant(Int4(v.AsUint16));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsUint16);
         default: ;
@@ -3664,6 +3744,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3((double)v.AsUint));
         case VariantType::Double4:
             return Variant(Double4((double)v.AsUint));
+        case VariantType::Int2:
+            return Variant(Int2((int32)v.AsUint));
+        case VariantType::Int3:
+            return Variant(Int3((int32)v.AsUint));
+        case VariantType::Int4:
+            return Variant(Int4((int32)v.AsUint));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsUint);
         default: ;
@@ -3702,6 +3788,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3((double)v.AsInt64));
         case VariantType::Double4:
             return Variant(Double4((double)v.AsInt64));
+        case VariantType::Int2:
+            return Variant(Int2((int32)v.AsInt64));
+        case VariantType::Int3:
+            return Variant(Int3((int32)v.AsInt64));
+        case VariantType::Int4:
+            return Variant(Int4((int32)v.AsInt64));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsInt64);
         default: ;
@@ -3721,25 +3813,31 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
         case VariantType::Uint16:
             return Variant((uint16)v.AsUint16);
         case VariantType::Uint:
-            return Variant((uint32)v.AsUint);
+            return Variant((uint32)v.AsUint64);
         case VariantType::Float:
             return Variant((float)v.AsUint64);
         case VariantType::Double:
             return Variant((double)v.AsUint64);
         case VariantType::Float2:
-            return Variant(Float2((float)v.AsInt));
+            return Variant(Float2((float)v.AsUint64));
         case VariantType::Float3:
-            return Variant(Float3((float)v.AsInt));
+            return Variant(Float3((float)v.AsUint64));
         case VariantType::Float4:
-            return Variant(Float4((float)v.AsInt));
+            return Variant(Float4((float)v.AsUint64));
         case VariantType::Color:
-            return Variant(Color((float)v.AsInt));
+            return Variant(Color((float)v.AsUint64));
         case VariantType::Double2:
-            return Variant(Double2((double)v.AsInt));
+            return Variant(Double2((double)v.AsUint64));
         case VariantType::Double3:
-            return Variant(Double3((double)v.AsInt));
+            return Variant(Double3((double)v.AsUint64));
         case VariantType::Double4:
-            return Variant(Double4((double)v.AsInt));
+            return Variant(Double4((double)v.AsUint64));
+        case VariantType::Int2:
+            return Variant(Int2((int32)v.AsUint64));
+        case VariantType::Int3:
+            return Variant(Int3((int32)v.AsUint64));
+        case VariantType::Int4:
+            return Variant(Int4((int32)v.AsUint64));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsInt);
         default: ;
@@ -3778,6 +3876,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3(v.AsFloat));
         case VariantType::Double4:
             return Variant(Double4(v.AsFloat));
+        case VariantType::Int2:
+            return Variant(Int2((int32)v.AsFloat));
+        case VariantType::Int3:
+            return Variant(Int3((int32)v.AsFloat));
+        case VariantType::Int4:
+            return Variant(Int4((int32)v.AsFloat));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsFloat);
         default: ;
@@ -3816,6 +3920,12 @@ Variant Variant::Cast(const Variant& v, const VariantType& to)
             return Variant(Double3(v.AsDouble));
         case VariantType::Double4:
             return Variant(Double4(v.AsDouble));
+        case VariantType::Int2:
+            return Variant(Int2((int32)v.AsFloat));
+        case VariantType::Int3:
+            return Variant(Int3((int32)v.AsFloat));
+        case VariantType::Int4:
+            return Variant(Int4((int32)v.AsFloat));
         case VariantType::Enum:
             return Enum(to, (int64)v.AsDouble);
         default: ;
@@ -4244,6 +4354,7 @@ void Variant::AllocStructure()
         AsBlob.Length = 2;
         AsBlob.Data = Allocator::Allocate(AsBlob.Length);
         *((int16*)AsBlob.Data) = 0;
+        MARK_CONTENT_DEPRECATED();
     }
 #if USE_CSHARP
     else if (const auto mclass = Scripting::FindClass(typeName))
@@ -4369,6 +4480,13 @@ uint32 GetHash(const Variant& key)
         return GetHash((void*)key.AsObject);
     case VariantType::Structure:
     case VariantType::Blob:
+    case VariantType::Transform:
+    case VariantType::Matrix:
+#if USE_LARGE_WORLDS
+    case VariantType::BoundingSphere:
+    case VariantType::BoundingBox:
+    case VariantType::Ray:
+#endif
         return Crc::MemCrc32(key.AsBlob.Data, key.AsBlob.Length);
     case VariantType::Asset:
         return GetHash((void*)key.AsAsset);
@@ -4378,6 +4496,24 @@ uint32 GetHash(const Variant& key)
         return GetHash(*(Guid*)key.AsData);
     case VariantType::Typename:
         return GetHash((const char*)key.AsBlob.Data);
+    case VariantType::Float2:
+        return GetHash(*(const Float2*)key.AsData);
+    case VariantType::Float3:
+        return GetHash(*(const Float3*)key.AsData);
+    case VariantType::Float4:
+        return GetHash(*(const Float4*)key.AsData);
+    case VariantType::Int2:
+        return GetHash(*(const Int2*)key.AsData);
+    case VariantType::Int3:
+        return GetHash(*(const Int3*)key.AsData);
+    case VariantType::Int4:
+        return GetHash(*(const Int4*)key.AsData);
+    case VariantType::Double2:
+        return GetHash(*(const Double2*)key.AsData);
+    case VariantType::Double3:
+        return GetHash(*(const Double3*)key.AsData);
+    case VariantType::Double4:
+        return GetHash(*(const Double4*)key.AsBlob.Data);
     case VariantType::ManagedObject:
 #if USE_CSHARP
         return key.MANAGED_GC_HANDLE ? (uint32)MCore::Object::GetHashCode(MCore::GCHandle::GetTarget(key.MANAGED_GC_HANDLE)) : 0;

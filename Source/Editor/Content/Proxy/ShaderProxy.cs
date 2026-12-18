@@ -3,6 +3,7 @@
 using System;
 using FlaxEditor.Windows;
 using FlaxEngine;
+using FlaxEngine.Utilities;
 
 namespace FlaxEditor.Content
 {
@@ -12,8 +13,27 @@ namespace FlaxEditor.Content
     /// <seealso cref="FlaxEditor.Content.BinaryAssetProxy" />
     public sealed class ShaderProxy : BinaryAssetProxy
     {
+        private static FlaxEngine.GUI.IBrush _brush;
+
         /// <inheritdoc />
         public override string Name => "Shader";
+
+        /// <inheritdoc />
+        public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
+        {
+            if (_brush == null)
+            {
+                _brush = new Thumbnails.DocumentIconBrush
+                {
+                    Icon = Editor.Instance.Icons.Lighting_ReflectionProbe,
+                    IconTint = AccentColor,
+                };
+            }
+            return new BinaryAssetItem(path, ref id, typeName, TypeUtils.GetType(typeName).Type, ContentItemSearchFilter.Shader)
+            {
+                ThumbnailBrush = _brush,
+            };
+        }
 
         /// <inheritdoc />
         public override bool CanReimport(ContentItem item)

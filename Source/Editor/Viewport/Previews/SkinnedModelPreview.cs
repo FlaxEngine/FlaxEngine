@@ -51,8 +51,8 @@ namespace FlaxEditor.Viewport.Previews
                 _showCurrentLODButton.IndexInParent = 2;
                 _showCurrentLODButton.CloseMenuOnClick = false;
 
-                // PreviewLODS mode widget
-                var PreviewLODSMode = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
+                // Preview LOD mode widget
+                var previewLODMode = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
                 _previewLODsWidgetButtonMenu = new ContextMenu();
                 _previewLODsWidgetButtonMenu.VisibleChanged += control =>
                 {
@@ -78,9 +78,9 @@ namespace FlaxEditor.Viewport.Previews
                 new ViewportWidgetButton("Preview LOD", SpriteHandle.Invalid, _previewLODsWidgetButtonMenu)
                 {
                     TooltipText = "Preview LOD properties",
-                    Parent = PreviewLODSMode,
+                    Parent = previewLODMode,
                 };
-                PreviewLODSMode.Parent = this;
+                previewLODMode.Parent = this;
             }
         }
 
@@ -93,7 +93,7 @@ namespace FlaxEditor.Viewport.Previews
             // Based on RenderTools::ComputeModelLOD
             CreateProjectionMatrix(out var projectionMatrix);
             float screenMultiple = 0.5f * Mathf.Max(projectionMatrix.M11, projectionMatrix.M22);
-            var sphere = PreviewActor.Sphere;
+            var sphere = PreviewActor.BoundingSphere;
             var viewOrigin = ViewPosition;
             var distSqr = Vector3.DistanceSquared(ref sphere.Center, ref viewOrigin);
             var screenRadiusSquared = Mathf.Square(screenMultiple * sphere.Radius) / Mathf.Max(1.0f, distSqr);

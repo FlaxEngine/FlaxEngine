@@ -102,10 +102,11 @@ namespace FlaxEditor.CustomEditors.Editors
                 var style = FlaxEngine.GUI.Style.Current;
                 var mousePosition = PointFromScreen(Input.MouseScreenPosition);
                 var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-                Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.DragBar12, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? style.SelectionBorder : dragBarColor);
                 if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                 {
                     Render2D.FillRectangle(arrangeTargetRect, style.Selection);
+                    Render2D.DrawRectangle(arrangeTargetRect, style.SelectionBorder);
                 }
             }
 
@@ -242,8 +243,8 @@ namespace FlaxEditor.CustomEditors.Editors
                 _canReorder = canReorder;
                 EnableDropDownIcon = true;
                 var icons = FlaxEditor.Editor.Instance.Icons;
-                ArrowImageClosed = new SpriteBrush(icons.ArrowRight12);
-                ArrowImageOpened = new SpriteBrush(icons.ArrowDown12);
+                ArrowImageClosed = new SpriteBrush(icons.General_ChevronRight);
+                ArrowImageOpened = new SpriteBrush(icons.General_ChevronDown);
                 HeaderText = $"Element {index}";
                 
                 string saveName = string.Empty;
@@ -363,10 +364,11 @@ namespace FlaxEditor.CustomEditors.Editors
                     var style = FlaxEngine.GUI.Style.Current;
                     var mousePosition = PointFromScreen(Input.MouseScreenPosition);
                     var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-                    Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.DragBar12, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                    Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? style.SelectionBorder : dragBarColor);
                     if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                     {
                         Render2D.FillRectangle(arrangeTargetRect, style.Selection);
+                        Render2D.DrawRectangle(arrangeTargetRect, style.SelectionBorder);
                     }
                 }
             }
@@ -459,6 +461,7 @@ namespace FlaxEditor.CustomEditors.Editors
         protected List<CollectionDropPanel> CachedDropPanels = new List<CollectionDropPanel>();
 
         private IntValueBox _sizeBox;
+        private Label _label;
         private Color _background;
         private int _elementsCount, _minCount, _maxCount;
         private bool _readOnly;
@@ -583,7 +586,7 @@ namespace FlaxEditor.CustomEditors.Editors
                     Parent = dropPanel,
                 };
 
-                var label = new Label
+                _label = new Label
                 {
                     Text = "Size",
                     AnchorPreset = AnchorPresets.TopRight,
@@ -609,11 +612,15 @@ namespace FlaxEditor.CustomEditors.Editors
                 panel.Panel.Offsets = new Margin(7, 7, 0, 0);
                 panel.Panel.BackgroundColor = _background;
                 var elementType = ElementType;
+                var bindingAttr = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public;
+
+                // Some hardcoded types use single editor thus can be inlined inside the collection editor without grouping for more compact layout
                 bool single = elementType.IsPrimitive ||
                               elementType.Equals(new ScriptType(typeof(string))) ||
                               elementType.IsEnum ||
-                              (elementType.GetFields().Length == 1 && elementType.GetProperties().Length == 0) ||
-                              (elementType.GetProperties().Length == 1 && elementType.GetFields().Length == 0) ||
+                              new ScriptType(typeof(FlaxEngine.SceneObject)).IsAssignableFrom(elementType) ||
+                              (elementType.GetFields(bindingAttr).Length == 1 && elementType.GetProperties(bindingAttr).Length == 0) ||
+                              (elementType.GetProperties(bindingAttr).Length == 1 && elementType.GetFields(bindingAttr).Length == 0) ||
                               elementType.Equals(new ScriptType(typeof(JsonAsset))) ||
                               elementType.Equals(new ScriptType(typeof(SettingsBase)));
                 if (CachedDropPanels == null)
@@ -689,9 +696,15 @@ namespace FlaxEditor.CustomEditors.Editors
                     Resize(Count + 1);
                 };
             }
-        }
 
-        internal virtual void OnSetupContextMenu(ContextMenu menu, DropPanel panel)
+            // Auto-expand
+            if (attributes != null && attributes.Any(x => x is ExpandGroupsAttribute) && Layout is GroupElement group)
+                group.Panel.Open();
+
+            Layout.ContainerControl.SizeChanged += OnLayoutSizeChanged;
+        }
+        
+        private void OnSetupContextMenu(ContextMenu menu, DropPanel panel)
         {
             if (menu.Items.Any(x => x is ContextMenuButton b && b.Text.Equals("Open All", StringComparison.Ordinal)))
                 return;
@@ -713,10 +726,24 @@ namespace FlaxEditor.CustomEditors.Editors
             });
         }
 
+        private void OnLayoutSizeChanged(Control control)
+        {
+            if (Layout.ContainerControl is DropPanel dropPanel)
+            {
+                // Hide "Size" text when array editor title overlaps
+                var headerTextSize = dropPanel.HeaderTextFont.GetFont().MeasureText(dropPanel.HeaderText);
+                if (headerTextSize.X + DropPanel.DropDownIconSize >= _label.Left)
+                    _label.TextColor = _label.TextColorHighlighted = Color.Transparent;
+                else
+                    _label.TextColor = _label.TextColorHighlighted = FlaxEngine.GUI.Style.Current.Foreground;
+            }
+        }
+
         /// <inheritdoc />
         protected override void Deinitialize()
         {
             _sizeBox = null;
+            Layout.ContainerControl.SizeChanged -= OnLayoutSizeChanged;
 
             base.Deinitialize();
         }
@@ -882,9 +909,9 @@ namespace FlaxEditor.CustomEditors.Editors
             {
                 var color = Color.Transparent;
                 if (Values.HasReferenceValue && Values.ReferenceValue is IList referenceValue && referenceValue.Count != Count)
-                    color = FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValuePrefab);
                 else if (Values.HasDefaultValue && Values.DefaultValue is IList defaultValue && defaultValue.Count != Count)
-                    color = Color.Yellow * 0.8f;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValue);
                 _sizeBox.BorderColor = color;
             }
 
@@ -1012,11 +1039,11 @@ namespace FlaxEditor.CustomEditors.Editors
                 var result = base.OnDragDrop(ref location, data);
                 if (result != DragDropEffect.None)
                 {
-                    _dragHandlers.OnDragDrop(null);
+                    _dragHandlers?.OnDragDrop(null);
                     return result;
                 }
 
-                if (_dragHandlers.HasValidDrag)
+                if (_dragHandlers != null && _dragHandlers.HasValidDrag)
                 {
                     if (_dragItems.HasValidDrag)
                     {

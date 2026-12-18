@@ -2,6 +2,7 @@
 
 using System;
 using FlaxEditor.Scripting;
+using FlaxEditor.Surface.Elements;
 using FlaxEngine;
 using FlaxEngine.Utilities;
 
@@ -141,6 +142,11 @@ namespace FlaxEditor.Surface
         public Texture Background;
 
         /// <summary>
+        /// The color used as a surface background.
+        /// </summary>
+        public Color BackgroundColor;
+
+        /// <summary>
         /// Boxes drawing callback.
         /// </summary>
         public Action<Elements.Box> DrawBox = DefaultDrawBox;
@@ -206,7 +212,7 @@ namespace FlaxEditor.Surface
                 color = Colors.Enum;
             else if (type.IsValueType)
                 color = Colors.Structures;
-            else if (ScriptType.FlaxObject.IsAssignableFrom(type) || type.IsInterface)
+            else if (type.IsScriptingObject || type.IsInterface || type.Name.StartsWith("ScriptingObjectInterfaceReference"))
                 color = Colors.Object;
             else if (hint == ConnectionsHint.Vector)
                 color = Colors.Vector;
@@ -216,28 +222,49 @@ namespace FlaxEditor.Surface
 
         private static void DefaultDrawBox(Elements.Box box)
         {
-            var rect = new Rectangle(Float2.Zero, box.Size);
+            var rect = new Rectangle(box.Width * 0.5f - Constants.BoxSize * 0.5f, box.Height * 0.5f - Constants.BoxSize * 0.5f, new Float2(Constants.BoxSize));
 
             // Size culling
             const float minBoxSize = 5.0f;
             if (rect.Size.LengthSquared < minBoxSize * minBoxSize)
                 return;
 
-            // Debugging boxes size
+            // Debugging boxes size and bounds
             //Render2D.DrawRectangle(rect, Color.Orange); return;
+            //Render2D.DrawRectangle(box.Bounds, Color.Green);
 
             // Draw icon
             bool hasConnections = box.HasAnyConnection;
-            float alpha = box.Enabled && box.IsActive ? 1.0f : 0.6f;
+            bool isVoidType = box.CurrentType.Type == typeof(void);
+            float alpha = box.IsDisabled ? 0.6f : 1.0f;
             Color color = box.CurrentTypeColor * alpha;
             var style = box.Surface.Style;
             SpriteHandle icon;
-            if (box.CurrentType.Type == typeof(void))
+            if (isVoidType)
                 icon = hasConnections ? style.Icons.ArrowClose : style.Icons.ArrowOpen;
             else
                 icon = hasConnections ? style.Icons.BoxClose : style.Icons.BoxOpen;
             color *= box.ConnectionsHighlightIntensity + 1;
+            if (box.IsMouseOver)
+            {
+                color *= 1.3f;
+                rect = rect.MakeExpanded(1.0f);
+            }
+
+            // Disable vertex snapping to prevent position jitter/snapping artefacts for the boxes when zooming the surface
+            var features = Render2D.Features;
+            Render2D.Features = features & ~Render2D.RenderingFeatures.VertexSnapping;
+            
             Render2D.DrawSprite(icon, rect, color);
+
+            // Draw connected hint with color from connected output box
+            if (hasConnections && box.Connections[0] is OutputBox connectedOutputBox && !isVoidType)
+            {
+                bool connectedSameColor = connectedOutputBox.CurrentTypeColor == box.CurrentTypeColor;
+                Color innerColor = connectedSameColor ? color.RGBMultiplied(0.4f) : connectedOutputBox.CurrentTypeColor;
+                innerColor = innerColor * alpha;
+                Render2D.DrawSprite(icon, rect.MakeExpanded(-5.0f), innerColor);
+            }
 
             // Draw selection hint
             if (box.IsSelected)
@@ -245,12 +272,15 @@ namespace FlaxEditor.Surface
                 float outlineAlpha = Mathf.Sin(Time.TimeSinceStartup * 4.0f) * 0.5f + 0.5f;
                 float outlineWidth = Mathf.Lerp(1.5f, 4.0f, outlineAlpha);
                 var outlineRect = new Rectangle(rect.X - outlineWidth, rect.Y - outlineWidth, rect.Width + outlineWidth * 2, rect.Height + outlineWidth * 2);
-                Render2D.DrawSprite(icon, outlineRect, FlaxEngine.GUI.Style.Current.BorderSelected.RGBMultiplied(1.0f + outlineAlpha * 0.4f));
+                Color selectionColor = FlaxEngine.GUI.Style.Current.BorderSelected.RGBMultiplied(1.0f + outlineAlpha * 0.4f);
+                Render2D.DrawSprite(icon, outlineRect, selectionColor.AlphaMultiplied(0.4f));
             }
+
+            Render2D.Features = features;
         }
 
         /// <summary>
-        ///  Function used to create style for the given surface type. Can be overriden to provide some customization via user plugin.
+        ///  Function used to create style for the given surface type. Can be overridden to provide some customization via user plugin.
         /// </summary>
         public static Func<Editor, SurfaceStyle> CreateStyleHandler = CreateDefault;
 
@@ -276,7 +306,7 @@ namespace FlaxEditor.Surface
                     Integer = new Color(181, 230, 29),
                     Float = new Color(146, 208, 80),
                     Vector = new Color(255, 251, 1),
-                    String = new Color(163, 73, 164),
+                    String = new Color(154, 3, 191),
                     Object = new Color(0, 162, 232),
                     Rotation = new Color(153, 217, 234),
                     Transform = new Color(255, 127, 39),
@@ -287,12 +317,13 @@ namespace FlaxEditor.Surface
                 },
                 Icons =
                 {
-                    BoxOpen = editor.Icons.VisjectBoxOpen32,
-                    BoxClose = editor.Icons.VisjectBoxClosed32,
-                    ArrowOpen = editor.Icons.VisjectArrowOpen32,
-                    ArrowClose = editor.Icons.VisjectArrowClosed32,
+                    BoxOpen = editor.Icons.Visject_Dot,
+                    BoxClose = editor.Icons.Visject_DotSolid,
+                    ArrowOpen = editor.Icons.Visject_Arrow,
+                    ArrowClose = editor.Icons.Visject_ArrowSolid,
                 },
                 Background = editor.UI.VisjectSurfaceBackground,
+                BackgroundColor = new Color(31, 31, 31),
             };
         }
 
@@ -311,13 +342,11 @@ namespace FlaxEditor.Surface
             {
                 var dir = sub / length;
                 var arrowRect = new Rectangle(0, 0, 16.0f, 16.0f);
-                float rotation = Float2.Dot(dir, Float2.UnitY);
-                if (endPos.X < startPos.X)
-                    rotation = 2 - rotation;
-                var sprite = Editor.Instance.Icons.VisjectArrowClosed32;
+                float rotation = Mathf.Atan2(dir.Y, dir.X);
+                var sprite = Editor.Instance.Icons.Visject_ArrowSolid;
                 var arrowTransform =
                     Matrix3x3.Translation2D(-6.5f, -8) *
-                    Matrix3x3.RotationZ(rotation * Mathf.PiOverTwo) * 
+                    Matrix3x3.RotationZ(rotation) * 
                     Matrix3x3.Translation2D(endPos - dir * 8);
 
                 Render2D.PushTransform(ref arrowTransform);

@@ -14,11 +14,12 @@
 #include "CollisionProxy.h"
 #endif
 
-struct GeometryDrawStateData;
+struct GeometryDrawState;
 struct RenderContext;
 struct RenderContextBatch;
 class Task;
 class ModelBase;
+class MaterialBase;
 class Lightmap;
 class GPUBuffer;
 class SkinnedMeshDrawData;
@@ -50,7 +51,7 @@ protected:
     GPUBuffer* _indexBuffer = nullptr;
 
     mutable BytesContainer _cachedVertexBuffers[MODEL_MAX_VB];
-    mutable GPUVertexLayout* _cachedVertexLayouts[MODEL_MAX_VB] = {};
+    mutable GPUVertexLayout* _cachedVertexLayouts[MODEL_MAX_VB + 1] = {};
     mutable BytesContainer _cachedIndexBuffer;
     mutable int32 _cachedIndexBufferCount = 0, _cachedVertexBufferCount = 0;
 
@@ -214,6 +215,7 @@ public:
     /// <summary>
     /// Initializes the mesh buffers.
     /// </summary>
+    /// <remarks>If buffers are already initialized, it might update without recreating them (assuming vertex format and mesh size remain the same).</remarks>
     /// <param name="vertices">Amount of vertices in the vertex buffer.</param>
     /// <param name="triangles">Amount of triangles in the index buffer.</param>
     /// <param name="vbData">Array with pointers to vertex buffers initial data (layout defined by <paramref name="vbLayout"/>).</param>
@@ -222,6 +224,19 @@ public:
     /// <param name="vbLayout">Layout descriptors for the vertex buffers attributes (one for each vertex buffer).</param>
     /// <returns>True if failed, otherwise false.</returns>
     API_FUNCTION(Sealed) virtual bool Init(uint32 vertices, uint32 triangles, const Array<const void*, FixedAllocation<MODEL_MAX_VB>>& vbData, const void* ibData, bool use16BitIndexBuffer, Array<GPUVertexLayout*, FixedAllocation<MODEL_MAX_VB>> vbLayout);
+
+    /// <summary>
+    /// Updates the contents of the existing mesh buffers, without creating new GPU buffers. Use it for a mesh that changes its vertex and index data often.
+    /// It works only during rendering on the main thread, when the counts, the index format and the vertex layouts are the same as in the current buffers. Otherwise use Init.
+    /// </summary>
+    /// <param name="vertices">Amount of vertices in the vertex buffer.</param>
+    /// <param name="triangles">Amount of triangles in the index buffer.</param>
+    /// <param name="vbData">Array with pointers to vertex buffers data (layout defined by <paramref name="vbLayout"/>).</param>
+    /// <param name="ibData">Pointer to index buffer data. Data is uint16 or uint32 depending on <paramref name="use16BitIndexBuffer"/> value.</param>
+    /// <param name="use16BitIndexBuffer">True to use 16-bit indices for the index buffer (true: uint16, false: uint32).</param>
+    /// <param name="vbLayout">Layout descriptors for the vertex buffers attributes (one for each vertex buffer).</param>
+    /// <returns>True if the existing buffers cannot take the data (the buffers are not changed), otherwise false.</returns>
+    bool UpdateBuffers(uint32 vertices, uint32 triangles, const Array<const void*, FixedAllocation<MODEL_MAX_VB>>& vbData, const void* ibData, bool use16BitIndexBuffer, const Array<GPUVertexLayout*, FixedAllocation<MODEL_MAX_VB>>& vbLayout);
 
     /// <summary>
     /// Releases the mesh data (GPU buffers and local cache).
@@ -346,9 +361,9 @@ public:
         Matrix* World;
 
         /// <summary>
-        /// The instance drawing state data container. Used for LOD transition handling and previous world transformation matrix updating.
+        /// The instance drawing state data container (optional). Used for LOD transition handling and previous world transformation matrix updating.
         /// </summary>
-        GeometryDrawStateData* DrawState;
+        GeometryDrawState* DrawState;
 
         /// <summary>
         /// The instance deformation utility.
@@ -362,7 +377,10 @@ public:
                 /// <summary>
                 /// The skinning.
                 /// </summary>
-                SkinnedMeshDrawData* Skinning;
+                GPUBuffer* SkinningBones;
+                uint32 SkinningBonesOffset; // In Matrix3x4s
+                int16 PrevBonesOffset; // In Matrix3x4s, can be negative
+                bool WithPrevBones;
             };
 
             struct
@@ -375,7 +393,7 @@ public:
                 /// <summary>
                 /// The lightmap UVs.
                 /// </summary>
-                const Rectangle* LightmapUVs;
+                const Half4* LightmapUVs;
             };
         };
 
@@ -424,9 +442,19 @@ public:
         /// </summary>
         int8 SortOrder;
 
-#if USE_EDITOR
-        float LightmapScale = -1.0f;
+#if GPU_ENABLE_DEVELOPMENT
+        float LightmapScale;
 #endif
+
+        // Zero-init.
+        FORCE_INLINE DrawInfo()
+        {
+            Platform::MemoryClear(this, sizeof(DrawInfo));
+            ForcedLOD = -1;
+#if GPU_ENABLE_DEVELOPMENT
+            LightmapScale = -1;
+#endif
+        }
 
         // Packs object layer into the stencil bits.
         FORCE_INLINE void SetStencilValue(int32 layer)
@@ -453,7 +481,7 @@ private:
 #if !COMPILE_WITHOUT_CSHARP
     API_FUNCTION(NoProxy) bool UpdateTrianglesUInt(int32 triangleCount, const MArray* trianglesObj);
     API_FUNCTION(NoProxy) bool UpdateTrianglesUShort(int32 triangleCount, const MArray* trianglesObj);
-    API_FUNCTION(NoProxy) MArray* DownloadIndexBuffer(bool forceGpu, MTypeObject* resultType, bool use16Bit);
+    API_FUNCTION(NoProxy) MArray* DownloadIndexBuffer(bool forceGpu, MType* resultType, bool use16Bit);
     API_FUNCTION(NoProxy) bool DownloadData(int32 count, MeshBufferType* types, API_PARAM(Out) BytesContainer& buffer0, API_PARAM(Out) BytesContainer& buffer1, API_PARAM(Out) BytesContainer& buffer2, API_PARAM(Out) BytesContainer& buffer3, API_PARAM(Out) GPUVertexLayout*& layout0, API_PARAM(Out) GPUVertexLayout*& layout1, API_PARAM(Out) GPUVertexLayout*& layout2, API_PARAM(Out) GPUVertexLayout*& layout3, bool forceGpu) const;
 #endif
 };

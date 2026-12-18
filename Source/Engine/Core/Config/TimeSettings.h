@@ -7,7 +7,7 @@
 /// <summary>
 /// Time and game simulation settings container.
 /// </summary>
-API_CLASS(sealed, Namespace="FlaxEditor.Content.Settings") class FLAXENGINE_API TimeSettings : public SettingsBase
+API_CLASS(Sealed, Namespace="FlaxEditor.Content.Settings") class FLAXENGINE_API TimeSettings : public SettingsBase
 {
     DECLARE_SCRIPTING_TYPE_MINIMAL(TimeSettings);
     API_AUTO_SERIALIZATION();
@@ -42,6 +42,18 @@ public:
     /// </summary>
     API_FIELD(Attributes="EditorOrder(20), Limit(0.1f, 1000.0f, 0.01f), EditorDisplay(\"General\")")
     float MaxUpdateDeltaTime = 0.1f;
+
+    /// <summary>
+    /// Limits maximum game framerate when application window loses focus. Use 0 to disable this feature.
+    /// </summary>
+    API_FIELD(Attributes="EditorOrder(100), EditorDisplay(\"Unfocused\")")
+    float UnfocusedMaxFPS = 30;
+
+    /// <summary>
+    /// Enables pausing game when application window loses focus.
+    /// </summary>
+    API_FIELD(Attributes="EditorOrder(110), EditorDisplay(\"Unfocused\")")
+    bool UnfocusedPause = false;
 
 public:
     /// <summary>

@@ -20,6 +20,7 @@ namespace FlaxEditor.CustomEditors.Editors
     public sealed class TagEditor : CustomEditor
     {
         private ClickableLabel _label;
+        private Label _watermarkLabel;
 
         /// <inheritdoc />
         public override DisplayStyle Style => DisplayStyle.Inline;
@@ -27,17 +28,32 @@ namespace FlaxEditor.CustomEditors.Editors
         /// <inheritdoc />
         public override void Initialize(LayoutElementsContainer layout)
         {
-            _label = layout.ClickableLabel(Tag.ToString()).CustomControl;
+            _label = layout.ClickableLabel(string.Empty).CustomControl;
             _label.RightClick += ShowPicker;
+            _label.MiddleClick += () => Tag = Tag.Default;
+            _watermarkLabel = _label.AddChild<Label>();
+            _watermarkLabel.Enabled = false;
+            _watermarkLabel.AnchorPreset = AnchorPresets.StretchAll;
+            _watermarkLabel.HorizontalAlignment = _label.HorizontalAlignment;
+            _watermarkLabel.Text = "No tag";
             var button = new Button
             {
                 Size = new Float2(16.0f),
                 Text = "...",
-                TooltipText = "Edit...",
+                TooltipText = "Edit tag...",
                 Parent = _label,
             };
             button.SetAnchorPreset(AnchorPresets.MiddleRight, false, true);
+            button.X -= 1;
             button.Clicked += ShowPicker;
+            RefreshInner();
+        }
+
+        private void RefreshInner()
+        {
+            var tag = Tag;
+            _label.Text = tag.ToString();
+            _watermarkLabel.Visible = !tag;
         }
 
         /// <inheritdoc />
@@ -45,8 +61,7 @@ namespace FlaxEditor.CustomEditors.Editors
         {
             base.Refresh();
 
-            // Update label
-            _label.Text = Tag.ToString();
+            RefreshInner();
         }
 
         private Tag Tag
@@ -606,6 +621,8 @@ namespace FlaxEditor.CustomEditors.Editors
 
             if (Input.GetKey(KeyboardKeys.Shift))
                 root.ExpandAll(true);
+            if (tags.Length == 0)
+                addTagDropPanel.Open();
 
             return menu;
         }
@@ -618,6 +635,7 @@ namespace FlaxEditor.CustomEditors.Editors
     public sealed class TagsEditor : CustomEditor
     {
         private ClickableLabel _label;
+        private Label _watermarkLabel;
 
         /// <inheritdoc />
         public override DisplayStyle Style => DisplayStyle.Inline;
@@ -625,22 +643,36 @@ namespace FlaxEditor.CustomEditors.Editors
         /// <inheritdoc />
         public override void Initialize(LayoutElementsContainer layout)
         {
-            _label = layout.ClickableLabel(GetText(out _)).CustomControl;
+            _label = layout.ClickableLabel(string.Empty).CustomControl;
             _label.RightClick += ShowPicker;
+            _label.MiddleClick += () => Tags = Array.Empty<Tag>();
+            _watermarkLabel = _label.AddChild<Label>();
+            _watermarkLabel.Enabled = false;
+            _watermarkLabel.AnchorPreset = AnchorPresets.StretchAll;
+            _watermarkLabel.HorizontalAlignment = _label.HorizontalAlignment;
+            _watermarkLabel.Text = "No tag";
             var buttonText = "...";
             var button = new Button
             {
                 Size = new Float2(16.0f),
                 Text = buttonText,
-                TooltipText = "Edit...",
+                TooltipText = "Edit tags...",
                 Parent = _label,
             };
             var textSize = FlaxEngine.GUI.Style.Current.FontMedium.MeasureText(buttonText);
             if (textSize.Y > button.Width)
                 button.Width = textSize.Y + 2;
-
             button.SetAnchorPreset(AnchorPresets.MiddleRight, false, true);
+            button.X -= 1;
             button.Clicked += ShowPicker;
+            RefreshInner();
+        }
+
+        private void RefreshInner()
+        {
+            _label.Text = GetText(out var tags);
+            _label.Height = Math.Max(tags.Length, 1) * 18.0f;
+            _watermarkLabel.Visible = tags.Length == 0;
         }
 
         /// <inheritdoc />
@@ -648,9 +680,7 @@ namespace FlaxEditor.CustomEditors.Editors
         {
             base.Refresh();
 
-            // Update label
-            _label.Text = GetText(out var tags);
-            _label.Height = Math.Max(tags.Length, 1) * 18.0f;
+            RefreshInner();
         }
 
         private string GetText(out Tag[] tags)
@@ -679,7 +709,7 @@ namespace FlaxEditor.CustomEditors.Editors
                     return asArray;
                 if (Values[0] is List<Tag> asList)
                     return asList.ToArray();
-                return Utils.GetEmptyArray<Tag>();
+                return Array.Empty<Tag>();
             }
             set
             {

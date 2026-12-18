@@ -26,6 +26,11 @@ namespace FlaxEditor.GUI.Tabs
         public SpriteHandle Icon;
 
         /// <summary>
+        /// Gets or sets the icon tint colot.
+        /// </summary>
+        public Color IconTint = Color.White;
+
+        /// <summary>
         /// Occurs when tab gets selected.
         /// </summary>
         public event Action<Tab> Selected;
@@ -88,6 +93,9 @@ namespace FlaxEditor.GUI.Tabs
         {
             return new Tabs.TabHeader((Tabs)Parent, this);
         }
+
+        /// <inheritdoc />
+        protected override bool ShowTooltip => false; // Tabs.TabHeader handles tooltip showing for tab
 
         /// <inheritdoc />
         protected override void OnParentChangedInternal()

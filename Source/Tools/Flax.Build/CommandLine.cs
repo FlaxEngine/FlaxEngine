@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 
 namespace Flax.Build
 {
@@ -14,6 +15,7 @@ namespace Flax.Build
     /// </summary>
     public class CommandLine
     {
+        private static string _commandLine;
         internal static List<MethodInfo> ConsoleCommands;
 
         /// <summary>
@@ -46,15 +48,18 @@ namespace Flax.Build
         /// <returns>The command line.</returns>
         public static string Get()
         {
+            if (_commandLine != null)
+                return _commandLine;
+
+            _commandLine = string.Empty;
             string[] args = Environment.GetCommandLineArgs();
             if (args.Length > 1)
             {
                 string commandLine = Environment.CommandLine.Remove(0, args[0].Length + 2);
-                commandLine = commandLine.Trim(' ');
-                return commandLine;
+                _commandLine = commandLine.Trim(' ');
             }
 
-            return string.Empty;
+            return _commandLine;
         }
 
         /// <summary>
@@ -246,14 +251,13 @@ namespace Flax.Build
                 // Read option prefix
                 if (i == length)
                     break;
-                var wholeQuote = commandLine[i] == '\"';
+                var wholeQuote = IsQuote(commandLine[i]);
                 if (wholeQuote)
                     i++;
                 if (i == length)
                     break;
-                if (commandLine[i] == '-')
-                    i++;
-                else if (commandLine[i] == '/')
+                var hasArgPrefix = commandLine[i] == '-' || commandLine[i] == '/';
+                if (hasArgPrefix)
                     i++;
 
                 // Skip white space
@@ -264,6 +268,8 @@ namespace Flax.Build
                 int nameStart = i;
                 while (i < length && commandLine[i] != '-' && commandLine[i] != '=' && !char.IsWhiteSpace(commandLine[i]))
                     i++;
+                if (wholeQuote && IsQuote(commandLine[i]))
+                    i--;
                 int nameEnd = i;
                 string name = commandLine.Substring(nameStart, nameEnd - nameStart);
 
@@ -281,7 +287,7 @@ namespace Flax.Build
                     });
                     if (wholeQuote)
                         i++;
-                    if (i < length && commandLine[i] != '\"')
+                    if (i < length && !IsQuote(commandLine[i]))
                         i++;
                     continue;
                 }
@@ -289,22 +295,22 @@ namespace Flax.Build
                 // Read value
                 i++;
                 int valueStart, valueEnd;
-                if (commandLine.Length > i + 1 && commandLine[i] == '\\' && commandLine[i + 1] == '\"')
+                if (commandLine.Length > i + 1 && commandLine[i] == '\\' && IsQuote(commandLine[i + 1]))
                 {
                     valueStart = i + 2;
                     i++;
-                    while (i + 1 < length && commandLine[i] != '\\' && commandLine[i + 1] != '\"')
+                    while (i + 1 < length && commandLine[i] != '\\' && !IsQuote(commandLine[i + 1]))
                         i++;
                     valueEnd = i;
                     i += 2;
                     if (wholeQuote)
                     {
-                        while (i < length && commandLine[i] != '\"')
+                        while (i < length && !IsQuote(commandLine[i]))
                             i++;
                         i++;
                     }
                 }
-                else if (commandLine[i] == '\"' || commandLine[i] == '\'')
+                else if (IsQuote(commandLine[i]))
                 {
                     var quoteChar = commandLine[i];
                     valueStart = i + 1;
@@ -315,7 +321,7 @@ namespace Flax.Build
                     i++;
                     if (wholeQuote)
                     {
-                        while (i < length && commandLine[i] != '\"')
+                        while (i < length && !IsQuote(commandLine[i]))
                             i++;
                         i++;
                     }
@@ -323,7 +329,7 @@ namespace Flax.Build
                 else if (wholeQuote)
                 {
                     valueStart = i;
-                    while (i < length && commandLine[i] != '\"')
+                    while (i < length && !IsQuote(commandLine[i]))
                         i++;
                     valueEnd = i;
                     i++;
@@ -394,6 +400,8 @@ namespace Flax.Build
         /// <param name="configuration">The configuration (key=value pairs).</param>
         public static void Configure(Type type, Dictionary<string, string> configuration)
         {
+            if (configuration == null || configuration.Count == 0)
+                return;
             Configure(GetMembers(type), null, configuration);
         }
 
@@ -404,7 +412,22 @@ namespace Flax.Build
         /// <param name="configuration">The configuration (key=value pairs).</param>
         public static void Configure(object obj, Dictionary<string, string> configuration)
         {
+            if (configuration == null || configuration.Count == 0)
+                return;
             Configure(GetMembers(obj), obj, configuration);
+        }
+
+        internal static void ConfigureChild(Type type, Dictionary<string, string> configuration, string name = null, bool withCommandLine = true)
+        {
+            if (configuration != null && configuration.TryGetValue(name ?? type.Name, out var subConfig) && subConfig?.Length != 0)
+            {
+                var child = JsonSerializer.Deserialize<Dictionary<string, string>>(subConfig.AsSpan(), ProjectInfo.JsonOptions);
+                Configure(type, child);
+            }
+            if (withCommandLine)
+            {
+                Configure(type);
+            }
         }
 
         private static void Configure(Dictionary<CommandLineAttribute, MemberInfo> members, object instance, string commandLine)
@@ -462,9 +485,13 @@ namespace Flax.Build
                 try
                 {
                     // Implicit casting to boolean value
-                    if (type == typeof(bool) && string.IsNullOrEmpty(option.Value))
+                    if (type == typeof(bool) && (string.IsNullOrEmpty(option.Value) || option.Value == "1"))
                     {
                         value = true;
+                    }
+                    else if (type == typeof(bool) && option.Value == "0")
+                    {
+                        value = false;
                     }
                     // Arrays handling
                     else if (type.IsArray)
@@ -507,6 +534,11 @@ namespace Flax.Build
                     throw new Exception(string.Format("Failed to set configuration property {0} with argument {1} to value \"{2}\"", member.Name, option.Name, option.Value), ex);
                 }
             }
+        }
+
+        private static bool IsQuote(char c)
+        {
+            return c == '\"' || c == '\'';
         }
     }
 }

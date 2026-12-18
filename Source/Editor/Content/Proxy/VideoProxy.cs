@@ -12,6 +12,7 @@ namespace FlaxEditor.Content
     public class VideoProxy : ContentProxy
     {
         private readonly string _extension;
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
 
         internal VideoProxy(string extension)
         {
@@ -36,7 +37,18 @@ namespace FlaxEditor.Content
         /// <inheritdoc />
         public override ContentItem ConstructItem(string path)
         {
-            return new VideoItem(path);
+            if (_thumbnailBrush == null)
+            {
+                _thumbnailBrush = new Thumbnails.DocumentIconBrush
+                {
+                    Icon = Editor.Instance.Icons.Rendering_VideoPlayer,
+                    IconTint = Color.FromRGB(Utilities.Constants.ColorRed),
+                };
+            }
+            return new VideoItem(path)
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
         }
 
         /// <inheritdoc />

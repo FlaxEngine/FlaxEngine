@@ -9,19 +9,18 @@
 #include "Engine/Terrain/Terrain.h"
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Graphics/PixelFormatSampler.h"
-#include "Engine/Graphics/PixelFormatExtensions.h"
-#include "Engine/Tools/TextureTool/TextureTool.h"
-#include "Engine/Graphics/Textures/TextureData.h"
+#include "Engine/Graphics/Textures/TextureSampler.h"
 #include "Engine/Serialization/JsonWriters.h"
 #include "Engine/Scripting/Scripting.h"
 #include "Engine/Platform/FileSystem.h"
+#include "Engine/Tools/TextureTool/TextureTool.h"
 #include "FlaxEngine.Gen.h"
 
 bool TerrainTools::TryGetPatchCoordToAdd(Terrain* terrain, const Ray& ray, Int2& result)
 {
     CHECK_RETURN(terrain, true);
     result = Int2::Zero;
-    const float patchSize = terrain->GetChunkSize() * TERRAIN_UNITS_PER_VERTEX * Terrain::ChunksCountEdge;
+    const auto patchSize = terrain->GetChunkSize() * TERRAIN_UNITS_PER_VERTEX * Terrain::ChunksCountEdge * terrain->GetScale();
 
     // Try to pick any of the patch edges
     for (int32 patchIndex = 0; patchIndex < terrain->GetPatchesCount(); patchIndex++)
@@ -36,7 +35,7 @@ bool TerrainTools::TryGetPatchCoordToAdd(Terrain* terrain, const Ray& ray, Int2&
 #define CHECK_EDGE(dx, dz) \
 			if (terrain->GetPatch(x + dx, z + dz) == nullptr) \
 			{ \
-				if (bounds.MakeOffsetted(Vector3(patchSize * dx, 0, patchSize * dz)).Intersects(ray)) \
+				if (bounds.MakeOffsetted(Vector3(patchSize.X * dx, 0, patchSize.Z * dz)).Intersects(ray)) \
 				{ \
 					result = Int2(x + dx, z + dz); \
 					return true; \
@@ -59,88 +58,6 @@ bool TerrainTools::TryGetPatchCoordToAdd(Terrain* terrain, const Ray& ray, Int2&
     // Use the default patch if none added
     if (terrain->GetPatchesCount() == 0)
     {
-        return true;
-    }
-
-    return false;
-}
-
-struct TextureDataResult
-{
-    FlaxStorage::LockData Lock;
-    BytesContainer Mip0Data;
-    TextureData Tmp;
-    uint32 RowPitch, SlicePitch;
-    PixelFormat Format;
-    Int2 Mip0Size;
-    BytesContainer* Mip0DataPtr;
-
-    TextureDataResult()
-        : Lock(FlaxStorage::LockData::Invalid)
-    {
-    }
-};
-
-bool GetTextureDataForSampling(Texture* texture, TextureDataResult& data, bool hdr = false)
-{
-    // Lock asset chunks (if not virtual)
-    data.Lock = texture->LockData();
-
-    // Get the highest mip
-    {
-        PROFILE_CPU_NAMED("GetMipData");
-
-        texture->GetMipDataWithLoading(0, data.Mip0Data);
-        if (data.Mip0Data.IsInvalid())
-        {
-            LOG(Warning, "Failed to get texture data.");
-            return true;
-        }
-        if (!texture->GetMipDataCustomPitch(0, data.RowPitch, data.SlicePitch))
-            texture->GetTexture()->ComputePitch(0, data.RowPitch, data.SlicePitch);
-    }
-    data.Mip0Size = Int2(texture->GetTexture()->Size());
-    data.Format = texture->GetTexture()->Format();
-
-    // Decompress or convert data if need to
-    data.Mip0DataPtr = &data.Mip0Data;
-    if (PixelFormatExtensions::IsCompressed(data.Format) || PixelFormatSampler::Get(data.Format) == nullptr)
-    {
-        PROFILE_CPU_NAMED("Decompress");
-
-        // Prepare source data descriptor (no data copy, just link the mip data)
-        TextureData src;
-        src.Width = data.Mip0Size.X;
-        src.Height = data.Mip0Size.Y;
-        src.Depth = 1;
-        src.Format = data.Format;
-        src.Items.Resize(1);
-        src.Items[0].Mips.Resize(1);
-        auto& srcMip = src.Items[0].Mips[0];
-        srcMip.Data.Link(data.Mip0Data);
-        srcMip.DepthPitch = data.SlicePitch;
-        srcMip.RowPitch = data.RowPitch;
-        srcMip.Lines = src.Height;
-
-        // Decompress texture
-        if (TextureTool::Convert(data.Tmp, src, hdr ? PixelFormat::R16G16B16A16_Float : PixelFormat::R8G8B8A8_UNorm))
-        {
-            LOG(Warning, "Failed to decompress data.");
-            return true;
-        }
-
-        // Override source data and format
-        data.Format = data.Tmp.Format;
-        data.RowPitch = data.Tmp.Items[0].Mips[0].RowPitch;
-        data.SlicePitch = data.Tmp.Items[0].Mips[0].DepthPitch;
-        data.Mip0DataPtr = &data.Tmp.Items[0].Mips[0].Data;
-    }
-
-    // Check if can even sample the given format
-    const auto sampler = PixelFormatSampler::Get(data.Format);
-    if (sampler == nullptr)
-    {
-        LOG(Warning, "Texture format {0} cannot be sampled.", (int32)data.Format);
         return true;
     }
 
@@ -188,10 +105,9 @@ bool TerrainTools::GenerateTerrain(Terrain* terrain, const Int2& numberOfPatches
     if (heightmap && !Math::IsZero(heightmapScale))
     {
         // Get data
-        TextureDataResult dataHeightmap;
-        if (GetTextureDataForSampling(heightmap, dataHeightmap, true))
+        TextureSampler dataHeightmap;
+        if (dataHeightmap.Init(heightmap, true))
             return true;
-        const auto sampler = PixelFormatSampler::Get(dataHeightmap.Format);
 
         // Initialize with sub-range of the input heightmap
         for (int32 patchIndex = 0; patchIndex < terrain->GetPatchesCount(); patchIndex++)
@@ -205,7 +121,7 @@ bool TerrainTools::GenerateTerrain(Terrain* terrain, const Int2& numberOfPatches
                 for (int32 x = 0; x < heightmapSize; x++)
                 {
                     const Float2 uv = uvStart + Float2(x * heightmapSizeInv, z * heightmapSizeInv) * uvPerPatch;
-                    const Color color = sampler->SampleLinear(dataHeightmap.Mip0DataPtr->Get(), uv, dataHeightmap.Mip0Size, dataHeightmap.RowPitch);
+                    const Color color = dataHeightmap.SampleLinear(uv);
                     heightmapData[z * heightmapSize + x] = color.R * heightmapScale;
                 }
             }
@@ -229,7 +145,7 @@ bool TerrainTools::GenerateTerrain(Terrain* terrain, const Int2& numberOfPatches
     // Initialize terrain layers weights
     Texture* splatmaps[2] = { splatmap1, splatmap2 };
     Array<Color32> splatmapData;
-    TextureDataResult data1;
+    TextureSampler data1;
     for (int32 index = 0; index < ARRAY_COUNT(splatmaps); index++)
     {
         const auto splatmap = splatmaps[index];
@@ -237,9 +153,8 @@ bool TerrainTools::GenerateTerrain(Terrain* terrain, const Int2& numberOfPatches
             continue;
 
         // Get splatmap data
-        if (GetTextureDataForSampling(splatmap, data1))
+        if (data1.Init(splatmap))
             return true;
-        const auto sampler = PixelFormatSampler::Get(data1.Format);
 
         // Modify heightmap splatmaps with sub-range of the input splatmaps
         splatmapData.Resize(heightmapSize * heightmapSize);
@@ -254,7 +169,7 @@ bool TerrainTools::GenerateTerrain(Terrain* terrain, const Int2& numberOfPatches
                 for (int32 x = 0; x < heightmapSize; x++)
                 {
                     const Float2 uv = uvStart + Float2(x * heightmapSizeInv, z * heightmapSizeInv) * uvPerPatch;
-                    const Color color = sampler->SampleLinear(data1.Mip0DataPtr->Get(), uv, data1.Mip0Size, data1.RowPitch);
+                    const Color color = data1.SampleLinear(uv);
 
                     Color32 layers;
                     layers.R = (byte)(Math::Min(1.0f, color.R) * 255.0f);
@@ -387,7 +302,8 @@ bool TerrainTools::ExportTerrain(Terrain* terrain, String outputFolder)
     const Int2 heightmapSize = size * Terrain::ChunksCountEdge * terrain->GetChunkSize() + 1;
     Array<float> heightmap;
     heightmap.Resize(heightmapSize.X * heightmapSize.Y);
-    heightmap.SetAll(firstPatch->GetHeightmapData()[0]);
+    if (const float* heightmapData = firstPatch->GetHeightmapData())
+        heightmap.SetAll(heightmapData[0]);
 
     // Fill heightmap with data from all patches
     const int32 rowSize = terrain->GetChunkSize() * Terrain::ChunksCountEdge + 1;
@@ -397,8 +313,16 @@ bool TerrainTools::ExportTerrain(Terrain* terrain, String outputFolder)
         const Int2 pos(patch->GetX() - start.X, patch->GetZ() - start.Y);
         const float* src = patch->GetHeightmapData();
         float* dst = heightmap.Get() + pos.X * (rowSize - 1) + pos.Y * heightmapSize.X * (rowSize - 1);
-        for (int32 row = 0; row < rowSize; row++)
-            Platform::MemoryCopy(dst + row * heightmapSize.X, src + row * rowSize, rowSize * sizeof(float));
+        if (src)
+        {
+            for (int32 row = 0; row < rowSize; row++)
+                Platform::MemoryCopy(dst + row * heightmapSize.X, src + row * rowSize, rowSize * sizeof(float));
+        }
+        else
+        {
+            for (int32 row = 0; row < rowSize; row++)
+                Platform::MemoryClear(dst + row * heightmapSize.X, rowSize * sizeof(float));
+        }
     }
 
     // Interpolate to 16-bit int

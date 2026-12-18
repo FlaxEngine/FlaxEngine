@@ -75,8 +75,6 @@ FlaxChunk* FlaxChunk::Clone() const
 
 const int32 FlaxStorage::MagicCode = 1180124739;
 
-FlaxStorage::LockData FlaxStorage::LockData::Invalid(nullptr);
-
 struct Header
 {
     int32 MagicCode;
@@ -238,6 +236,7 @@ const Char* TypeId2TypeName(const uint32 typeId)
 
 FlaxStorage::FlaxStorage(const StringView& path)
     : _path(path)
+    , _lastRefLostTime(Platform::GetTimeSeconds()) // a storage that never gets a reference counts its unused time from here
 {
 }
 
@@ -245,9 +244,9 @@ FlaxStorage::~FlaxStorage()
 {
     // Validate if has been disposed
     ASSERT(IsDisposed());
-    CHECK(_chunksLock == 0);
-    CHECK(_refCount == 0);
-    CHECK(_isUnloadingData == 0);
+    CHECK_NO_RETURN(_chunksLock == 0);
+    CHECK_NO_RETURN(_refCount == 0);
+    CHECK_NO_RETURN(_isUnloadingData == 0);
     ASSERT(_chunks.IsEmpty());
 
 #if USE_EDITOR
@@ -288,14 +287,14 @@ FlaxStorage::LockData FlaxStorage::LockSafe()
 
 uint32 FlaxStorage::GetRefCount() const
 {
-    return (uint32)Platform::AtomicRead((int64*)&_refCount);
+    return (uint32)Platform::AtomicRead(&_refCount);
 }
 
 bool FlaxStorage::ShouldDispose() const
 {
-    return Platform::AtomicRead((int64*)&_refCount) == 0 &&
-            Platform::AtomicRead((int64*)&_chunksLock) == 0 &&
-            Platform::GetTimeSeconds() - _lastRefLostTime >= 0.5; // TTL in seconds
+    return Platform::AtomicRead(&_refCount) == 0 &&
+            Platform::AtomicRead(&_chunksLock) == 0 &&
+            Platform::GetTimeSeconds() - _lastRefLostTime >= ContentStorageManager::UnusedStorageLifetime.GetTotalSeconds();
 }
 
 uint32 FlaxStorage::GetMemoryUsage() const
@@ -716,10 +715,12 @@ bool FlaxStorage::LoadAssetChunk(FlaxChunk* chunk)
     ASSERT(IsLoaded());
     ASSERT(chunk != nullptr && _chunks.Contains(chunk));
 
+#if PLATFORM_THREADS_LIMIT > 1
     // Protect against loading the same chunk from multiple threads at once
     while (Platform::InterlockedCompareExchange(&chunk->IsLoading, 1, 0) != 0)
         Platform::Sleep(1);
     SCOPE_EXIT{ Platform::AtomicStore(&chunk->IsLoading, 0); };
+#endif
     if (chunk->IsLoaded())
         return false;
 
@@ -811,7 +812,7 @@ bool FlaxStorage::ChangeAssetID(Entry& e, const Guid& newId)
 
     // TODO: validate entry
     ASSERT(newId.IsValid());
-    ASSERT(AllowDataModifications());
+    ASSERT(!IsReadOnly());
 
     LOG(Info, "Changing asset \'{0}\' id to \'{1}\' (storage: \'{2}\')", e.ID, newId, _path);
 
@@ -885,7 +886,7 @@ bool FlaxStorage::ChangeAssetID(Entry& e, const Guid& newId)
 
 FlaxChunk* FlaxStorage::AllocateChunk()
 {
-    if (AllowDataModifications())
+    if (!IsReadOnly())
     {
         PROFILE_MEM(ContentFiles);
         auto chunk = New<FlaxChunk>();
@@ -895,6 +896,19 @@ FlaxChunk* FlaxStorage::AllocateChunk()
 
     LOG(Warning, "Cannot allocate chunk in {0}", ToString());
     return nullptr;
+}
+
+void FlaxStorage::FreeChunk(FlaxChunk* chunk)
+{
+    if (!chunk)
+        return;
+    chunk->Data.Release();
+    if (!IsReadOnly())
+    {
+        chunk->Flags = FlaxChunkFlags::None;
+        _chunks.Remove(chunk);
+        Delete(chunk);
+    }
 }
 
 #if USE_EDITOR
@@ -1135,7 +1149,7 @@ bool FlaxStorage::Create(WriteStream* stream, Span<AssetInitData> assets, const 
 bool FlaxStorage::Save(const AssetInitData& data, bool silentMode)
 {
     // Check if can modify the storage
-    if (!AllowDataModifications())
+    if (IsReadOnly())
         return true;
 
     // Note: we support saving only single asset, to save more assets in single package use FlaxStorage::Create(..)
@@ -1438,10 +1452,6 @@ FileReadStream* FlaxStorage::OpenFile()
 
 bool FlaxStorage::CloseFileHandles()
 {
-    // Guard the whole process so if new thread wants to lock the chunks will need to wait for this to end
-    Platform::InterlockedIncrement(&_isUnloadingData);
-    SCOPE_EXIT{ Platform::InterlockedDecrement(&_isUnloadingData); };
-
     if (Platform::AtomicRead(&_chunksLock) == 0 && Platform::AtomicRead(&_files) == 0)
         return false; // Early out when no files are opened
     PROFILE_CPU();
@@ -1469,7 +1479,13 @@ bool FlaxStorage::CloseFileHandles()
             }
         }
     }
-    waitTime = 100;
+
+    // Guard the whole process so if new thread wants to lock the chunks will need to wait for this to end
+    Platform::InterlockedIncrement(&_isUnloadingData);
+    SCOPE_EXIT{ Platform::InterlockedDecrement(&_isUnloadingData); };
+
+    // Wait for chunks lock again (with larger timeout for longer tasks)
+    waitTime = 1000;
     while (Platform::AtomicRead(&_chunksLock) != 0 && waitTime-- > 0)
         Platform::Sleep(1);
     if (Platform::AtomicRead(&_chunksLock) != 0)
@@ -1546,7 +1562,7 @@ void FlaxStorage::Tick(double time)
 
 void FlaxStorage::OnRename(const StringView& newPath)
 {
-    ASSERT(AllowDataModifications());
+    ASSERT(!IsReadOnly());
     _path = newPath;
 }
 
@@ -1568,9 +1584,9 @@ bool FlaxFile::IsPackage() const
     return false;
 }
 
-bool FlaxFile::AllowDataModifications() const
+bool FlaxFile::IsReadOnly() const
 {
-    return true;
+    return false;
 }
 
 bool FlaxFile::HasAsset(const Guid& id) const
@@ -1648,9 +1664,9 @@ bool FlaxPackage::IsPackage() const
     return true;
 }
 
-bool FlaxPackage::AllowDataModifications() const
+bool FlaxPackage::IsReadOnly() const
 {
-    return false;
+    return true;
 }
 
 bool FlaxPackage::HasAsset(const Guid& id) const

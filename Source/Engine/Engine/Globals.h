@@ -13,8 +13,6 @@ API_CLASS(Static, Attributes="DebugCommand") class FLAXENGINE_API Globals
     DECLARE_SCRIPTING_TYPE_NO_SPAWN(Globals);
 
 public:
-    // Paths
-
     // Main engine directory path.
     API_FIELD(ReadOnly) static String StartupFolder;
 
@@ -48,14 +46,7 @@ public:
     // Project content directory path.
     API_FIELD(ReadOnly) static String ProjectContentFolder;
 
-#if USE_MONO
-    // Mono library folder path.
-    API_FIELD(ReadOnly) static String MonoPath;
-#endif
-
 public:
-    // State
-
     // True if fatal error occurred (engine is exiting).
     // [Deprecated in v1.10]
     DEPRECATED("Use Engine::FatalError instead.") static bool FatalErrorOccurred;
@@ -91,14 +82,13 @@ public:
     DEPRECATED("Use Engine::ExitCode instead.") static int32 ExitCode;
 
 public:
-    // Threading
-
     // Main Engine thread id.
     API_FIELD(ReadOnly) static uint64 MainThreadID;
 
-public:
-    // Config
+    // Render thread id (usually main thread, set on rendering begin).
+    API_FIELD(ReadOnly) static uint64 RenderThreadID;
 
+public:
     /// <summary>
     /// The full engine version.
     /// </summary>

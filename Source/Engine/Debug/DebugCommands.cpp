@@ -7,7 +7,9 @@
 #include "Engine/Engine/EngineService.h"
 #include "Engine/Threading/Threading.h"
 #include "Engine/Threading/Task.h"
+#include "Engine/Threading/MainThreadTask.h"
 #include "Engine/Profiler/ProfilerCPU.h"
+#include "Engine/Profiler/ProfilerMemory.h"
 #include "Engine/Scripting/BinaryModule.h"
 #include "Engine/Scripting/Scripting.h"
 #include "Engine/Scripting/ManagedCLR/MAssembly.h"
@@ -15,7 +17,10 @@
 #include "Engine/Scripting/ManagedCLR/MMethod.h"
 #include "Engine/Scripting/ManagedCLR/MField.h"
 #include "Engine/Scripting/ManagedCLR/MProperty.h"
+#include "Engine/Scripting/ManagedCLR/MUtils.h"
 #include "FlaxEngine.Gen.h"
+
+#define WITH_HELP (USE_EDITOR || !BUILD_RELEASE) && USE_CSHARP
 
 struct CommandData
 {
@@ -25,6 +30,38 @@ struct CommandData
     void* MethodGet = nullptr;
     void* MethodSet = nullptr;
     void* Field = nullptr;
+#if WITH_HELP
+    mutable String Help;
+
+    StringView GetHelp() const
+    {
+        if (Help.IsEmpty())
+        {
+            if (dynamic_cast<ManagedBinaryModule*>(Module))
+            {
+                // Get C# type and member name
+                const MClass* mclass = nullptr;
+                StringAnsiView name;
+                if (auto field = (MField*)Field)
+                {
+                    mclass = field->GetParentClass();
+                    name = field->GetName();
+                }
+                else if (auto method = (MMethod*)(Method ? Method : (MethodGet ? MethodGet : MethodSet)))
+                {
+                    mclass = method->GetParentClass();
+                    name = method->GetName();
+                }
+
+                // Use Xml docs reader used by Editor to get tooltips
+                auto internal = DebugCommands::TypeInitializer.GetClass()->GetMethod("GetDebugHelpInternal", 2);
+                void* params[2] = { mclass->GetType(), MUtils::ToString(name) };
+                Help = MUtils::ToString((MString*)internal->Invoke(nullptr, params, nullptr));
+            }
+        }
+        return Help;
+    }
+#endif
 
     static void PrettyPrint(StringBuilder& sb, const Variant& value)
     {
@@ -49,7 +86,7 @@ struct CommandData
         else if (value.Type.Type == VariantType::Structure)
         {
             // Prettify structure printing
-            ScriptingTypeHandle resultType = Scripting::FindScriptingType(value.Type.GetTypeName());
+            ScriptingTypeHandle resultType = value.Type.GetScriptingType();
             if (resultType)
             {
                 Array<void*> fields;
@@ -121,7 +158,11 @@ struct CommandData
         // Parse arguments
         if (args == StringView(TEXT("?"), 1))
         {
-            LOG(Warning, "TODO: debug commands help/docs printing"); // TODO: debug commands help/docs printing (use CodeDocsModule that parses XML docs)
+#if WITH_HELP
+            // Print command description
+            LOG(Info, "> {} ?", Name);
+            LOG_STR(Info, GetHelp());
+#endif
             return;
         }
         Array<Variant> params;
@@ -219,13 +260,29 @@ namespace
         if (module == GetBinaryModuleCorlib())
             return;
         PROFILE_CPU();
+        PROFILE_MEM(EngineDebug);
 
 #if USE_CSHARP
         if (auto* managedModule = dynamic_cast<ManagedBinaryModule*>(module))
         {
             const MClass* attribute = ((NativeBinaryModule*)GetBinaryModuleFlaxEngine())->Assembly->GetClass("FlaxEngine.DebugCommand");
+            const MMethod* getInfo = attribute->GetMethod("GetInfoInternal", 1);
             ASSERT_LOW_LAYER(attribute);
             const auto& classes = managedModule->Assembly->GetClasses();
+#define FILTER(type) \
+    if (useClass && type->GetVisibility() != MVisibility::Public) \
+        continue; \
+    MObject* attr = type->GetAttribute(attribute); \
+    if (!useClass && !attr) \
+        continue; \
+    if (attr) \
+    { \
+        bool hide = false; \
+        void* params[1] = { &hide }; \
+        getInfo->Invoke(attr, params, nullptr); \
+        if (hide) \
+            continue; \
+    }
             for (const auto& e : classes)
             {
                 MClass* mclass = e.Value;
@@ -251,10 +308,7 @@ namespace
                         name.StartsWith("add_") ||
                         name.StartsWith("remove_"))
                         continue;
-                    if (!useClass && !method->HasAttribute(attribute))
-                        continue;
-                    if (useClass && method->GetVisibility() != MVisibility::Public)
-                        continue;
+                    FILTER(method);
 
                     auto& commandData = Commands.AddOne();
                     BuildName(commandData, mclass, method->GetName());
@@ -268,10 +322,7 @@ namespace
                 {
                     if (!field->IsStatic())
                         continue;
-                    if (!useClass && !field->HasAttribute(attribute))
-                        continue;
-                    if (useClass && field->GetVisibility() != MVisibility::Public)
-                        continue;
+                    FILTER(field);
 
                     auto& commandData = Commands.AddOne();
                     BuildName(commandData, mclass, field->GetName());
@@ -285,10 +336,7 @@ namespace
                 {
                     if (!property->IsStatic())
                         continue;
-                    if (!useClass && !property->HasAttribute(attribute))
-                        continue;
-                    if (useClass && property->GetVisibility() != MVisibility::Public)
-                        continue;
+                    FILTER(property);
 
                     auto& commandData = Commands.AddOne();
                     BuildName(commandData, mclass, property->GetName());
@@ -297,6 +345,7 @@ namespace
                     commandData.MethodSet = property->GetSetMethod();
                 }
             }
+#undef FILTER
         }
         else
 #endif
@@ -316,6 +365,7 @@ namespace
     {
         ASSERT_LOW_LAYER(!Inited);
         PROFILE_CPU();
+        MCore::Thread::Attach();
 
         // Cache existing modules
         const auto& modules = BinaryModule::GetModules();
@@ -354,6 +404,22 @@ namespace
             InitCommands();
         Locker.Unlock();
     }
+
+    const CommandData* GetCommand(StringView command)
+    {
+        if (command.FindLast(' ') != -1)
+            command = command.Left(command.Find(' '));
+        // TODO: fix missing string handle on 1st command execution (command gets invalid after InitCommands due to dotnet GC or dotnet interop handles flush)
+        String commandCopy = command;
+        command = commandCopy;
+        EnsureInited();
+        for (auto& e : Commands)
+        {
+            if (e.Name == command)
+                return &e;
+        }
+        return nullptr;
+    }
 }
 
 class DebugCommandsService : public EngineService
@@ -381,6 +447,35 @@ DebugCommandsService DebugCommandsServiceInstance;
 
 void DebugCommands::Execute(StringView command)
 {
+    if (!IsInMainThread())
+    {
+        // Route to the main thread to avoid threading issues
+        struct Action
+        {
+            String Command;
+
+            Action(StringView cmd)
+                : Command(cmd)
+            {
+            }
+
+            void Run()
+            {
+                DebugCommands::Execute(Command);
+                Delete(this);
+            }
+
+            void Start()
+            {
+                Function<void()> action;
+                action.Bind<Action, &Action::Run>(this);
+                Task::StartNew(New<MainThreadActionTask>(action));
+            }
+        };
+        New<Action>(command)->Start();
+        return;
+    }
+    PROFILE_MEM(EngineDebug);
     // TODO: fix missing string handle on 1st command execution (command gets invalid after InitCommands due to dotnet GC or dotnet interop handles flush)
     String commandCopy = command;
     command = commandCopy;
@@ -423,6 +518,7 @@ void DebugCommands::Search(StringView searchText, Array<StringView>& matches, bo
 {
     if (searchText.IsEmpty())
         return;
+    PROFILE_MEM(EngineDebug);
     // TODO: fix missing string handle on 1st command execution (command gets invalid after InitCommands due to dotnet GC or dotnet interop handles flush)
     String searchTextCopy = searchText;
     searchText = searchTextCopy;
@@ -471,27 +567,29 @@ void DebugCommands::GetAllCommands(Array<StringView>& commands)
 DebugCommands::CommandFlags DebugCommands::GetCommandFlags(StringView command)
 {
     CommandFlags result = CommandFlags::None;
-    if (command.FindLast(' ') != -1)
-        command = command.Left(command.Find(' '));
-    // TODO: fix missing string handle on 1st command execution (command gets invalid after InitCommands due to dotnet GC or dotnet interop handles flush)
-    String commandCopy = command;
-    command = commandCopy;
-    EnsureInited();
-    for (auto& e : Commands)
+    if (auto cmd = GetCommand(command))
     {
-        if (e.Name == command)
-        {
-            if (e.Method)
-                result |= CommandFlags::Exec;
-            else if (e.Field)
-                result |= CommandFlags::ReadWrite;
-            if (e.MethodGet)
-                result |= CommandFlags::Read;
-            if (e.MethodSet)
-                result |= CommandFlags::Write;
-            break;
-        }
+        if (cmd->Method)
+            result |= CommandFlags::Exec;
+        else if (cmd->Field)
+            result |= CommandFlags::ReadWrite;
+        if (cmd->MethodGet)
+            result |= CommandFlags::Read;
+        if (cmd->MethodSet)
+            result |= CommandFlags::Write;
     }
+    return result;
+}
+
+StringView DebugCommands::GetCommandHelp(StringView command)
+{
+    StringView result;
+#if WITH_HELP
+    if (auto cmd = GetCommand(command))
+    {
+        result = cmd->GetHelp();
+    }
+#endif
     return result;
 }
 

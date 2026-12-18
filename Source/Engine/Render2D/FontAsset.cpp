@@ -7,7 +7,9 @@
 #include "Engine/Content/Content.h"
 #include "Engine/Content/Factories/BinaryAssetFactory.h"
 #include "Engine/Content/Upgraders/FontAssetUpgrader.h"
+#include "Engine/Engine/Engine.h"
 #include "Engine/Profiler/ProfilerCPU.h"
+#include "Engine/Profiler/ProfilerMemory.h"
 #include "Engine/Threading/Threading.h"
 #include "IncludeFreeType.h"
 #if USE_EDITOR
@@ -49,7 +51,9 @@ void FontAsset::unload(bool isReloading)
     // Ensure to cleanup child font objects
     if (_fonts.HasItems())
     {
-        LOG(Warning, "Font asset {0} is unloading but has {1} remaining font objects created", ToString(), _fonts.Count());
+        // CreateFont caches every font in the asset and nothing deletes a cached font, so at exit every used font asset has some
+        if (!Engine::IsRequestingExit)
+            LOG(Warning, "Font asset {0} is unloading but has {1} remaining font objects created", ToString(), _fonts.Count());
         for (auto font : _fonts)
         {
             font->_asset = nullptr;
@@ -69,6 +73,7 @@ void FontAsset::unload(bool isReloading)
     _fontFile.Release();
     _virtualBold = nullptr;
     _virtualItalic = nullptr;
+    _virtualRasterMode = nullptr;
 }
 
 AssetChunksFlag FontAsset::getChunksToPreload() const
@@ -100,11 +105,32 @@ FontFlags FontAsset::GetStyle() const
 void FontAsset::SetOptions(const FontOptions& value)
 {
     _options = value;
+    Invalidate();
+
+    if (_virtualBold)
+    {
+        auto options = _options;
+        options.Flags |= FontFlags::Bold;
+        _virtualBold->SetOptions(options);
+    }
+    if (_virtualItalic)
+    {
+        auto options = _options;
+        options.Flags |= FontFlags::Italic;
+        _virtualItalic->SetOptions(options);
+    }
+    if (_virtualRasterMode)
+    {
+        auto options = _options;
+        options.RasterMode = _options.RasterMode == FontRasterMode::MSDF ? FontRasterMode::Bitmap : FontRasterMode::MSDF;
+        _virtualRasterMode->SetOptions(options);
+    }
 }
 
 Font* FontAsset::CreateFont(float size)
 {
     PROFILE_CPU();
+    PROFILE_MEM(UIFonts);
 
     if (WaitForLoaded())
         return nullptr;
@@ -155,8 +181,25 @@ FontAsset* FontAsset::GetItalic()
     return _virtualItalic;
 }
 
+FontAsset* FontAsset::GetRasterMode(FontRasterMode rasterMode)
+{
+    ScopeLock lock(Locker);
+    if (_options.RasterMode == rasterMode)
+        return this;
+    if (!_virtualRasterMode)
+    {
+        _virtualRasterMode = Content::CreateVirtualAsset<FontAsset>();
+        _virtualRasterMode->Init(_fontFile);
+        auto options = _options;
+        options.RasterMode = rasterMode;
+        _virtualRasterMode->SetOptions(options);
+    }
+    return _virtualRasterMode;
+}
+
 bool FontAsset::Init(const BytesContainer& fontFile)
 {
+    PROFILE_MEM(UIFonts);
     ScopeLock lock(Locker);
     unload(true);
     _fontFile.Copy(fontFile);
@@ -197,6 +240,13 @@ bool FontAsset::ContainsChar(Char c) const
 void FontAsset::Invalidate()
 {
     ScopeLock lock(Locker);
+
+    // Invalidate cached characters (from atlas)
+    for (auto& entry : _characterCache)
+        FontManager::Invalidate(entry.Value);
+    _characterCache.Clear();
+
+    // Refresh cached metrics of all fonts created from this asset
     for (auto font : _fonts)
         font->Invalidate();
 }

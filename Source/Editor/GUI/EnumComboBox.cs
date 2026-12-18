@@ -5,11 +5,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using FlaxEditor.CustomEditors;
 using FlaxEditor.CustomEditors.Elements;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.Scripting;
 using FlaxEngine;
+using FlaxEngine.GUI;
 
 namespace FlaxEditor.GUI
 {
@@ -27,7 +27,7 @@ namespace FlaxEditor.GUI
         /// <summary>
         /// The enum entries. The same order as items in combo box.
         /// </summary>
-        protected readonly List<Entry> _entries = new List<Entry>();
+        protected List<Entry> _entries;
 
         /// <summary>
         /// The cached value from the UI.
@@ -60,16 +60,23 @@ namespace FlaxEditor.GUI
             public long Value;
 
             /// <summary>
+            /// Marks enum entry as deprecated and should not be used by users anymore (displayed in grey).
+            /// </summary>
+            public bool IsObsolete;
+
+            /// <summary>
             /// Initializes a new instance of the <see cref="Entry"/> struct.
             /// </summary>
             /// <param name="name">The name.</param>
             /// <param name="tooltip">The tooltip.</param>
             /// <param name="value">The value.</param>
-            public Entry(string name, long value, string tooltip = null)
+            /// <param name="isObsolete">The deprecated entry flag.</param>
+            public Entry(string name, long value, string tooltip = null, bool isObsolete = false)
             {
                 Name = name;
                 Tooltip = tooltip;
                 Value = value;
+                IsObsolete = isObsolete;
             }
         }
 
@@ -106,16 +113,6 @@ namespace FlaxEditor.GUI
                 if (_cachedValue == value && _hasValueCached)
                     return;
 
-                // Single value
-                for (int i = 0; i < _entries.Count; i++)
-                {
-                    if (_entries[i].Value == value)
-                    {
-                        SelectedIndex = i;
-                        return;
-                    }
-                }
-
                 if (IsFlags)
                 {
                     // Collection of flags
@@ -123,7 +120,7 @@ namespace FlaxEditor.GUI
                     for (int i = 0; i < _entries.Count; i++)
                     {
                         var e = _entries[i].Value;
-                        if (e != 0 && (e & value) == e)
+                        if ((e != 0 || value == 0) && (e & value) == e)
                         {
                             selection.Add(i);
                         }
@@ -132,7 +129,17 @@ namespace FlaxEditor.GUI
                 }
                 else
                 {
-                    SelectedIndex = -1;
+                    // Single value
+                    var toSelect = -1;
+                    for (int i = 0; i < _entries.Count; i++)
+                    {
+                        if (_entries[i].Value == value)
+                        {
+                            toSelect = i;
+                            break;
+                        }
+                    }
+                    SelectedIndex = toSelect;
                 }
             }
         }
@@ -154,28 +161,34 @@ namespace FlaxEditor.GUI
         /// <param name="customBuildEntriesDelegate">The custom entries layout builder. Allows to hide existing or add different enum values to editor.</param>
         /// <param name="formatMode">The formatting mode.</param>
         public EnumComboBox(Type type, BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+            : this(type, BuildEntries(type, customBuildEntriesDelegate, formatMode))
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="EnumElement"/> class.
+        /// </summary>
+        /// <param name="type">The enum type.</param>
+        /// <param name="entries">The list with all enum entries to show.</param>
+        EnumComboBox(Type type, List<Entry> entries)
         {
             if (type == null)
                 throw new ArgumentNullException(nameof(type));
             if (!type.IsEnum)
                 throw new ArgumentException(string.Format("Invalid enum type {0}.", type.FullName));
             _enumType = type;
+            _entries = entries;
             IsFlags = _enumType.GetCustomAttribute<FlagsAttribute>() != null;
 
             SupportMultiSelect = IsFlags;
             MaximumItemsInViewCount = 15;
             SelectedIndexChanged += ComboBoxOnSelectedIndexChanged;
 
-            if (customBuildEntriesDelegate != null)
-                customBuildEntriesDelegate(type, _entries);
-            else
-                BuildEntriesDefault(type, _entries, formatMode);
-
             var hasTooltips = false;
-            var entries = CollectionsMarshal.AsSpan(_entries);
+            var entriesSpan = CollectionsMarshal.AsSpan(_entries);
             for (int i = 0; i < _entries.Count; i++)
             {
-                ref var e = ref entries[i];
+                ref var e = ref entriesSpan[i];
                 _items.Add(e.Name);
                 hasTooltips |= e.Tooltip != null;
             }
@@ -185,7 +198,7 @@ namespace FlaxEditor.GUI
                 var tooltips = new string[_entries.Count];
                 for (int i = 0; i < _entries.Count; i++)
                 {
-                    ref var e = ref entries[i];
+                    ref var e = ref entriesSpan[i];
                     tooltips[i] = e.Tooltip;
                 }
                 _tooltips = tooltips;
@@ -232,6 +245,18 @@ namespace FlaxEditor.GUI
             _hasValueCached = true;
         }
 
+        private static List<Entry> BuildEntries(Type type, BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+        {
+            if (type == null)
+                throw new ArgumentNullException(nameof(type));
+            var entries = new List<Entry>();
+            if (customBuildEntriesDelegate != null)
+                customBuildEntriesDelegate(type, entries);
+            else
+                BuildEntriesDefault(type, entries, formatMode);
+            return entries;
+        }
+
         /// <summary>
         /// Builds the default entries for the given enum type.
         /// </summary>
@@ -242,6 +267,15 @@ namespace FlaxEditor.GUI
         {
             FieldInfo[] fields = type.GetFields();
             entries.Capacity = Mathf.Max(fields.Length - 1, entries.Capacity);
+            if (formatMode == EnumDisplayAttribute.FormatMode.Default)
+            {
+                // Override display mode from enum itself
+                var attr = type.GetCustomAttribute<EnumDisplayAttribute>();
+                if (attr != null)
+                {
+                    formatMode = attr.Mode;
+                }
+            }
             for (int i = 0; i < fields.Length; i++)
             {
                 var field = fields[i];
@@ -271,10 +305,30 @@ namespace FlaxEditor.GUI
                     default: throw new ArgumentOutOfRangeException(nameof(formatMode), formatMode, null);
                     }
                 }
-
                 string tooltip = Editor.Instance.CodeDocs.GetTooltip(new ScriptMemberInfo(field), attributes);
+                bool isObsolete = attributes.Any(x => x is ObsoleteAttribute);
+                entries.Add(new Entry(name, Convert.ToInt64(field.GetRawConstantValue()), tooltip, isObsolete));
+            }
+        }
 
-                entries.Add(new Entry(name, Convert.ToInt64(field.GetRawConstantValue()), tooltip));
+        internal static void Create(Type type, out EnumComboBox comboBox, out EnumRadioButtons radioButtons, BuildEntriesDelegate customBuildEntriesDelegate = null, EnumDisplayAttribute.FormatMode formatMode = EnumDisplayAttribute.FormatMode.Default)
+        {
+            // Get list of enum entries
+            var entries = BuildEntries(type, customBuildEntriesDelegate, formatMode);
+
+            // Use radio buttons for small enums (by default)
+            bool useRadioButtons = entries.Count <= 4;
+
+            // Create UI
+            if (useRadioButtons)
+            {
+                comboBox = null;
+                radioButtons = new EnumRadioButtons(type, entries);
+            }
+            else
+            {
+                comboBox = new EnumComboBox(type, entries);
+                radioButtons = null;
             }
         }
 
@@ -282,8 +336,27 @@ namespace FlaxEditor.GUI
         protected override void OnLayoutMenuButton(ContextMenuButton button, int index, bool construct = false)
         {
             base.OnLayoutMenuButton(button, index, construct);
+
             if (IsFlags)
                 button.CloseMenuOnClick = false;
+            if (index < _entries.Count && _entries[index].IsObsolete)
+                button.TextColor = Style.Current.ForegroundGrey;
+        }
+
+        /// <inheritdoc />
+        protected override string GetSelectedText()
+        {
+            // If multiple values are selected then try to find an enum item that matches the mask value
+            if (_selectedIndices.Count > 1)
+            {
+                foreach (var e in _entries)
+                {
+                    if (e.Value == Value)
+                        return e.Name;
+                }
+            }
+
+            return base.GetSelectedText();
         }
 
         /// <inheritdoc />
@@ -293,51 +366,30 @@ namespace FlaxEditor.GUI
             {
                 var entries = _entries;
 
-                // Special case if clicked enum with zero value
+                // Special case when clicked enum with zero value
                 if (entries[index].Value == 0)
                 {
                     SelectedIndex = index;
                     return;
                 }
 
-                // Calculate value that will be set after change
-                long valueAfter = 0;
+                // Calculate value that will be set after change of flag
+                long valueAfter = Value;
                 bool isSelected = _selectedIndices.Contains(index);
                 long selectedValue = entries[index].Value;
-                for (int i = 0; i < _selectedIndices.Count; i++)
+                if (isSelected)
                 {
-                    int selectedIndex = _selectedIndices[i];
-                    if (selectedIndex != index && (isSelected || (entries[selectedIndex].Value & selectedValue) == 0))
-                        valueAfter |= entries[selectedIndex].Value;
+                    // Remove from flags selection
+                    valueAfter &= ~selectedValue;
                 }
-                if (!isSelected)
+                else
+                {
+                    // Add to flags selection
                     valueAfter |= selectedValue;
-
-                // Skip if value won't change
-                if (Value == valueAfter)
-                {
-                    return;
                 }
 
-                // Build new selection
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    if (entries[i].Value == valueAfter)
-                    {
-                        SelectedIndex = i;
-                        return;
-                    }
-                }
-                _selectedIndices.Clear();
-                for (int i = 0; i < entries.Count; i++)
-                {
-                    var e = entries[i].Value;
-                    if (e != 0 && (e & valueAfter) == e)
-                    {
-                        _selectedIndices.Add(i);
-                    }
-                }
-                OnSelectedIndexChanged();
+                // Change value (incl. multiselection for flags)
+                Value = valueAfter;
                 return;
             }
 

@@ -4,6 +4,7 @@ using System;
 using FlaxEditor.Content;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
+using FlaxEditor.Options;
 using FlaxEngine;
 using FlaxEngine.GUI;
 
@@ -24,6 +25,11 @@ namespace FlaxEditor.Windows.Assets
         /// The toolstrip.
         /// </summary>
         protected readonly ToolStrip _toolstrip;
+
+        /// <summary>
+        /// The save button on a toolstrip.
+        /// </summary>
+        protected ToolStripButton _saveButton;
 
         /// <summary>
         /// Gets the item.
@@ -53,7 +59,9 @@ namespace FlaxEditor.Windows.Assets
             {
                 Parent = this
             };
-            _toolstrip.AddButton(editor.Icons.Search64, () => Editor.Windows.ContentWin.Select(_item)).LinkTooltip("Show and select in Content Window");
+            var inputOptions = Editor.Options.Options.Input;
+            _saveButton = _toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
+            _toolstrip.AddButton(editor.Icons.Generic_Search, ShowInContent).LinkTooltip("Show and select in Content Window.");
 
             InputActions.Add(options => options.Save, Save);
 
@@ -76,6 +84,7 @@ namespace FlaxEditor.Windows.Assets
         /// </summary>
         protected virtual void UpdateToolstrip()
         {
+            _saveButton.Enabled = IsEdited;
         }
 
         /// <summary>
@@ -118,7 +127,7 @@ namespace FlaxEditor.Windows.Assets
                 {
                     // Ask user for further action
                     var result = MessageBox.Show(
-                        string.Format("Asset \'{0}\' has been edited. Save before closing?", _item.Path),
+                        string.Format("Asset \'{0}\' has been edited.\nSave before closing?", _item.Path),
                         "Save before closing?",
                         MessageBoxButtons.YesNoCancel
                     );
@@ -132,10 +141,27 @@ namespace FlaxEditor.Windows.Assets
                         // Cancel closing
                         return true;
                     }
+                    else
+                    {
+                        // Discard and close
+                        DiscardChanges();
+                    }
                 }
             }
 
             return base.OnClosing(reason);
+        }
+
+        /// <summary>
+        /// Discards unsaved asset changes before closing the window.
+        /// </summary>
+        protected virtual void DiscardChanges()
+        {
+        }
+
+        private void ShowInContent()
+        {
+            Editor.Windows.ContentWin.Select(_item);
         }
 
         /// <inheritdoc />
@@ -155,6 +181,7 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         public override void OnDestroy()
         {
+            _saveButton = null;
             ScriptsBuilder.ScriptsReloadBegin -= OnScriptsReloadBegin;
 
             if (_item != null)
@@ -166,7 +193,9 @@ namespace FlaxEditor.Windows.Assets
             base.OnDestroy();
         }
 
-        /// <inheritdoc />
+        /// <summary>
+        /// Called when scripts reloading begins.
+        /// </summary>
         protected virtual void OnScriptsReloadBegin()
         {
             if (!IsHidden)
@@ -177,7 +206,7 @@ namespace FlaxEditor.Windows.Assets
                     Save();
                 }
                 Editor.Instance.Windows.AddToRestore(this);
-                Close();
+                Close(ClosingReason.ScriptsReload);
             }
         }
 
@@ -257,7 +286,8 @@ namespace FlaxEditor.Windows.Assets
             base.OnShowContextMenu(menu);
 
             menu.AddButton("Save", Save).Enabled = IsEdited;
-            menu.AddButton("Copy name", () => Clipboard.Text = Item.NamePath);
+            menu.AddButton("Copy Name", () => Clipboard.Text = Item.NamePath);
+            menu.AddButton("Show In Content", ShowInContent);
 
             menu.AddSeparator();
         }
@@ -525,6 +555,16 @@ namespace FlaxEditor.Windows.Assets
             _item.RefreshThumbnail();
 
             return false;
+        }
+
+        /// <summary>
+        /// Loads the asset from the original location to reflect the state (eg. after original asset reimport).
+        /// </summary>
+        protected virtual void LoadFromOriginal()
+        {
+            _asset = LoadAsset();
+            OnAssetLoaded();
+            ClearEditedFlag();
         }
 
         /// <inheritdoc />

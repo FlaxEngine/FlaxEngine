@@ -5,7 +5,7 @@
 #include "TextureTool.h"
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Math/Math.h"
-#include "Engine/Platform/File.h"
+#include "Engine/Core/Config/GraphicsSettings.h"
 #include "Engine/Platform/CriticalSection.h"
 #include "Engine/Platform/ConditionVariable.h"
 #include "Engine/Graphics/RenderTools.h"
@@ -15,8 +15,13 @@
 #if USE_EDITOR
 #include "Engine/Platform/MessageBox.h"
 #include "Engine/Graphics/GPUDevice.h"
+#if PLATFORM_WINDOWS
+#include "Engine/Scripting/Timer.h"
+#endif
 #endif
 #include "Engine/Utilities/AnsiPathTempFile.h"
+#include "Engine/Threading/Threading.h"
+#include "Engine/Engine/EngineService.h"
 
 // Import DirectXTex library
 // Source: https://github.com/Microsoft/DirectXTex
@@ -83,6 +88,55 @@ namespace
             return DXGI_FORMAT_R16G16B16A16_FLOAT;
         }
     }
+
+#if USE_EDITOR && PLATFORM_WINDOWS
+    // DirectXTex compresses BC6H and BC7 on the GPU with a D3D11 device only. When the editor renders with another API,
+    // a D3D11 device of its own does that work (created on first use; one immediate context, so one compression at a time).
+    CriticalSection CompressDeviceLocker;
+    ID3D11Device* CompressDevice = nullptr;
+    PFN_D3D11_CREATE_DEVICE CompressCreateDevice = nullptr;
+    bool CompressDeviceFailed = false;
+    Timer CompressDeviceTimer;
+    constexpr double CompressDeviceIdleTime = 10.0;
+
+    void OnCompressDeviceTimer()
+    {
+        ScopeLock lock(CompressDeviceLocker);
+        if (CompressDevice)
+        {
+            CompressDevice->Release();
+            CompressDevice = nullptr;
+        }
+    }
+
+    ID3D11Device* GetCompressDevice()
+    {
+        if (!CompressDevice && !CompressDeviceFailed)
+        {
+            if (!CompressCreateDevice)
+            {
+                const HMODULE library = ::LoadLibraryW(L"d3d11.dll");
+                CompressCreateDevice = library ? (PFN_D3D11_CREATE_DEVICE)::GetProcAddress(library, "D3D11CreateDevice") : nullptr;
+            }
+            const D3D_FEATURE_LEVEL featureLevel = D3D_FEATURE_LEVEL_11_0;
+            if (!CompressCreateDevice || FAILED(CompressCreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, &featureLevel, 1, D3D11_SDK_VERSION, &CompressDevice, nullptr, nullptr)))
+            {
+                CompressDevice = nullptr;
+                CompressDeviceFailed = true;
+                LOG(Warning, "Cannot create a D3D11 device for the GPU texture compression. The CPU compresses BC6H and BC7.");
+            }
+        }
+
+        if (CompressDevice)
+        {
+            // Auto-release device after a specific idle time (to not keep it alive for too long)
+            Timer::Destroy(CompressDeviceTimer);
+            CompressDeviceTimer = Timer::Create(&OnCompressDeviceTimer, CompressDeviceIdleTime);
+        }
+
+        return CompressDevice;
+    }
+#endif
 
     HRESULT Compress(const DirectX::Image* srcImages, size_t nimages, const DirectX::TexMetadata& metadata, DXGI_FORMAT format, DirectX::TEX_COMPRESS_FLAGS compress, float threshold, DirectX::ScratchImage& cImages)
     {
@@ -158,6 +212,20 @@ namespace
             mutex.Unlock();
             return task->CompressResult;
         }
+#if PLATFORM_WINDOWS
+        if ((format == DXGI_FORMAT_BC7_UNORM || format == DXGI_FORMAT_BC7_UNORM_SRGB || format == DXGI_FORMAT_BC6H_UF16 || format == DXGI_FORMAT_BC6H_SF16) &&
+            GPUDevice::Instance &&
+            GPUDevice::Instance->GetRendererType() != RendererType::DirectX11)
+        {
+            ScopeLock lock(CompressDeviceLocker);
+            ID3D11Device* device = GetCompressDevice();
+            if (device)
+            {
+                const HRESULT result = DirectX::Compress(device, srcImages, nimages, metadata, format, compress, 1.0f, cImages);
+                return result;
+            }
+        }
+#endif
 #endif
         return DirectX::Compress(srcImages, nimages, metadata, format, compress, threshold, cImages);
     }
@@ -289,21 +357,13 @@ bool TextureTool::ExportTextureDirectXTex(ImageType type, const StringView& path
     return false;
 }
 
-HRESULT LoadFromRAWFile(const StringView& path, DirectX::ScratchImage& image)
+HRESULT LoadFromRAWFile(Span<byte> bytes, DirectX::ScratchImage& image)
 {
     // Assume 16-bit, grayscale .RAW file in little-endian byte order
 
-    // Load raw bytes from file
-    Array<byte> data;
-    if (File::ReadAllBytes(path, data))
-    {
-        LOG(Warning, "Failed to load file data.");
-        return ERROR_PATH_NOT_FOUND;
-    }
-
     // Check size
-    const auto size = (int32)Math::Sqrt(data.Count() / 2.0f);
-    if (data.Count() != size * size * 2)
+    const auto size = (int32)Math::Sqrt(bytes.Length() / 2.0f);
+    if (bytes.Length() != size * size * 2)
     {
         LOG(Warning, "Invalid RAW file data size or format. Use 16-bit .RAW file in little-endian byte order (square dimensions).");
         return ERROR_BAD_FORMAT;
@@ -314,25 +374,24 @@ HRESULT LoadFromRAWFile(const StringView& path, DirectX::ScratchImage& image)
     img.format = DXGI_FORMAT_R16_UNORM;
     img.width = size;
     img.height = size;
-    img.rowPitch = data.Count() / size;
-    img.slicePitch = data.Count();
+    img.rowPitch = bytes.Length() / size;
+    img.slicePitch = bytes.Length();
 
     // Link data
-    img.pixels = data.Get();
+    img.pixels = bytes.Get();
 
     // Init
     return image.InitializeFromImage(img);
 }
 
-HRESULT LoadFromEXRFile(const StringView& path, DirectX::ScratchImage& image)
+HRESULT LoadFromEXRFile(Span<byte> bytes, DirectX::ScratchImage& image)
 {
 #if USE_EDITOR
     // Load exr file
-    AnsiPathTempFile tempFile(path);
     float* pixels;
     int width, height;
     const char* err = nullptr;
-    int ret = LoadEXR(&pixels, &width, &height, tempFile.Path.Get(), &err);
+    int ret = LoadEXRFromMemory(&pixels, &width, &height, bytes.Get(), bytes.Length(), &err);
     if (ret != TINYEXR_SUCCESS)
     {
         if (err)
@@ -367,7 +426,7 @@ HRESULT LoadFromEXRFile(const StringView& path, DirectX::ScratchImage& image)
 #endif
 }
 
-bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path, TextureData& textureData, bool& hasAlpha)
+bool TextureTool::ImportTextureDirectXTex(ImageType type, Span<byte> bytes, TextureData& textureData, bool& hasAlpha)
 {
     // Load image data
     DirectX::ScratchImage image;
@@ -379,22 +438,22 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
     case ImageType::TIFF:
     case ImageType::JPEG:
     case ImageType::PNG:
-        result = DirectX::LoadFromWICFile(*path, DirectX::WIC_FLAGS_NONE, nullptr, image);
+        result = DirectX::LoadFromWICMemory(bytes.Get(), bytes.Length(), DirectX::WIC_FLAGS_NONE, nullptr, image);
         break;
     case ImageType::DDS:
-        result = DirectX::LoadFromDDSFile(*path, DirectX::DDS_FLAGS_NONE, nullptr, image);
+        result = DirectX::LoadFromDDSMemory(bytes.Get(), bytes.Length(), DirectX::DDS_FLAGS_NONE, nullptr, image);
         break;
     case ImageType::TGA:
-        result = DirectX::LoadFromTGAFile(*path, nullptr, image);
+        result = DirectX::LoadFromTGAMemory(bytes.Get(), bytes.Length(), nullptr, image);
         break;
     case ImageType::HDR:
-        result = DirectX::LoadFromHDRFile(*path, nullptr, image);
+        result = DirectX::LoadFromHDRMemory(bytes.Get(), bytes.Length(), nullptr, image);
         break;
     case ImageType::RAW:
-        result = LoadFromRAWFile(path, image);
+        result = LoadFromRAWFile(bytes, image);
         break;
     case ImageType::EXR:
-        result = LoadFromEXRFile(path, image);
+        result = LoadFromEXRFile(bytes, image);
         break;
     default:
         result = DXGI_ERROR_INVALID_CALL;
@@ -580,7 +639,7 @@ HRESULT CustomGenerateMipMaps(const DirectX::Image* srcImages, size_t nimages, c
     return S_OK;
 }
 
-bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path, TextureData& textureData, const Options& options, String& errorMsg, bool& hasAlpha)
+bool TextureTool::ImportTextureDirectXTex(ImageType type, Span<byte> bytes, TextureData& textureData, const Options& options, String& errorMsg, bool& hasAlpha)
 {
 #define SET_CURRENT_IMG(x) currentImage = &x
 #define GET_TMP_IMG() (currentImage != &image1 ? image1 : image2)
@@ -598,22 +657,22 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
     case ImageType::TIFF:
     case ImageType::JPEG:
     case ImageType::PNG:
-        result = DirectX::LoadFromWICFile(*path, DirectX::WIC_FLAGS_NONE, nullptr, image1);
+        result = DirectX::LoadFromWICMemory(bytes.Get(), bytes.Length(), DirectX::WIC_FLAGS_NONE, nullptr, image1);
         break;
     case ImageType::DDS:
-        result = DirectX::LoadFromDDSFile(*path, DirectX::DDS_FLAGS_NONE, nullptr, image1);
+        result = DirectX::LoadFromDDSMemory(bytes.Get(), bytes.Length(), DirectX::DDS_FLAGS_NONE, nullptr, image1);
         break;
     case ImageType::TGA:
-        result = DirectX::LoadFromTGAFile(*path, nullptr, image1);
+        result = DirectX::LoadFromTGAMemory(bytes.Get(), bytes.Length(), nullptr, image1);
         break;
     case ImageType::HDR:
-        result = DirectX::LoadFromHDRFile(*path, nullptr, image1);
+        result = DirectX::LoadFromHDRMemory(bytes.Get(), bytes.Length(), nullptr, image1);
         break;
     case ImageType::RAW:
-        result = LoadFromRAWFile(path, image1);
+        result = LoadFromRAWFile(bytes, image1);
         break;
     case ImageType::EXR:
-        result = LoadFromEXRFile(path, image1);
+        result = LoadFromEXRFile(bytes, image1);
         break;
     case ImageType::Internal:
     {
@@ -665,8 +724,7 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
     if (sourceWidth != width || sourceHeight != height)
     {
         // During resizing we need to keep texture aspect ratio
-        const bool keepAspectRatio = options.KeepAspectRatio;
-        if (keepAspectRatio)
+        if (options.KeepAspectRatio)
         {
             const float aspectRatio = static_cast<float>(sourceWidth) / sourceHeight;
             if (width >= height)
@@ -722,6 +780,10 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
         errorMsg = String::Format(TEXT("Imported texture has not full mip chain, loaded mips count: {0}, expected: {1}"), sourceMipLevels, mipLevels);
         return true;
     }
+    if (options.GenerateMipMaps && !isPowerOfTwo)
+    {
+        LOG(Warning, "Cannot generate mip maps for texture that size is not power of two ({}x{}). Use Resize or Max Size to change dimensions.", width, height);
+    }
 
     // Allocate memory for texture data
     auto& data = textureData.Items;
@@ -740,7 +802,9 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
         !options.InvertAlphaChannel &&
         !options.InvertBlueChannel &&
         !options.ReconstructZChannel &&
+        !options.sRGB &&
         options.Compress && 
+        options.InternalFormat == PixelFormat::Unknown &&
         type == ImageType::DDS && 
         mipLevels == sourceMipLevels && 
         DirectX::IsCompressed(sourceDxgiFormat) && 
@@ -772,6 +836,14 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
     if (!keepAsIs && DirectX::IsSRGB(sourceDxgiFormat))
     {
         sourceDxgiFormat = ToDxgiFormat(PixelFormatExtensions::ToNonsRGB(::ToPixelFormat(sourceDxgiFormat)));
+        ((DirectX::TexMetadata&)currentImage->GetMetadata()).format = sourceDxgiFormat;
+        for (size_t i = 0; i < currentImage->GetImageCount(); i++)
+            ((DirectX::Image*)currentImage->GetImages())[i].format = sourceDxgiFormat;
+    }
+    // Import as sRGB data for Linear color space
+    else if (options.sRGB && !GraphicsSettings::Get()->GammaColorSpace)
+    {
+        sourceDxgiFormat = ToDxgiFormat(PixelFormatExtensions::TosRGB(::ToPixelFormat(sourceDxgiFormat)));
         ((DirectX::TexMetadata&)currentImage->GetMetadata()).format = sourceDxgiFormat;
         for (size_t i = 0; i < currentImage->GetImageCount(); i++)
             ((DirectX::Image*)currentImage->GetImages())[i].format = sourceDxgiFormat;
@@ -973,7 +1045,7 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
         }
         if (FAILED(result))
         {
-            errorMsg = String::Format(TEXT("Cannot generate texture mip maps chain, error: {1:x}"), *path, static_cast<uint32>(result));
+            errorMsg = String::Format(TEXT("Cannot generate texture mip maps chain, error: {0:x}"), (uint32)result);
             return true;
         }
         SET_CURRENT_IMG(tmpImg);
@@ -988,7 +1060,7 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
         result = tmpImg.Initialize(info);
         if (FAILED(result))
         {
-            errorMsg = String::Format(TEXT("Failed initialize image, error: {1:x}"), *path, static_cast<uint32>(result));
+            errorMsg = String::Format(TEXT("Failed initialize image, error: {0:x}"), (uint32)result);
             return true;
         }
 
@@ -1000,7 +1072,7 @@ bool TextureTool::ImportTextureDirectXTex(ImageType type, const StringView& path
             result = ScaleMipMapsAlphaForCoverage(img, info.mipLevels, info, item, options.PreserveAlphaCoverageReference, tmpImg);
             if (FAILED(result))
             {
-                errorMsg = String::Format(TEXT("Failed to scale mip maps alpha for coverage, error: {1:x}"), *path, static_cast<uint32>(result));
+                errorMsg = String::Format(TEXT("Failed to scale mip maps alpha for coverage, error: {0:x}"), (uint32)result);
                 return true;
             }
         }
@@ -1071,6 +1143,15 @@ bool TextureTool::ConvertDirectXTex(TextureData& dst, const TextureData& src, co
         return ConvertAstc(dst, src, dstFormat);
 #else
         LOG(Error, "Missing ASTC texture format compression lib.");
+        return true;
+#endif
+    }
+    if (dstFormat == PixelFormat::Basis)
+    {
+#if COMPILE_WITH_BASISU
+        return ConvertBasisUniversal(dst, src);
+#else
+        LOG(Error, "Missing Basis Universal texture format compression lib.");
         return true;
 #endif
     }

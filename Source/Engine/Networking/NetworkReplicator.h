@@ -39,8 +39,19 @@ public:
     /// <summary>
     /// Enables verbose logging of the networking runtime. Can be used to debug problems of missing RPC invoke or object replication issues.
     /// </summary>
+    /// <remarks>Only available in Development and Debug builds.</remarks>
     API_FIELD(Attributes="DebugCommand") static bool EnableLog;
 #endif
+
+    /// <summary>
+    /// Event called when network object is spawned. Second argument is the parent object identifier (Guid) that can be used to map object across different clients.
+    /// </summary>
+    API_EVENT() static Delegate<ScriptingObject*, Guid> ObjectNetworkSpawn;
+
+    /// <summary>
+    /// Event called when network object is despawned
+    /// </summary>
+    API_EVENT() static Delegate<ScriptingObject*> ObjectNetworkDespawn;
 
     /// <summary>
     /// Gets the network replication hierarchy.

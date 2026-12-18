@@ -110,6 +110,7 @@ namespace Flax.Build
             public string Platform;
             public string Architecture;
             public string Configuration;
+            public string VersionControlInfo;
             public string HotReloadPostfix;
             public BuildTargetBinaryModuleInfo[] BinaryModules;
             public BuildTargetReferenceInfo[] References;
@@ -167,6 +168,8 @@ namespace Flax.Build
             public string Serialize()
             {
                 // Null any empty fields to exclude them from serialization
+                if (VersionControlInfo?.Length == 0)
+                    VersionControlInfo = null;
                 if (HotReloadPostfix?.Length == 0)
                     HotReloadPostfix = null;
                 foreach (var binaryModule in BinaryModules)
@@ -184,6 +187,7 @@ namespace Flax.Build
                     IncludeFields = true,
                     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
                     TypeInfoResolver = BuildTargetInfoSourceGenerationContext.Default,
+                    Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
                 };
                 return JsonSerializer.Serialize<BuildTargetInfo>(this, options);
             }
@@ -429,6 +433,7 @@ namespace Flax.Build
                 var dependencyModule = buildData.Rules.GetModule(moduleName);
                 if (dependencyModule != null && buildData.Modules.TryGetValue(dependencyModule, out var dependencyOptions))
                 {
+                    moduleOptions.LinkEnv.CustomArgs.AddRange(dependencyOptions.LinkEnv.CustomArgs);
                     moduleOptions.LinkEnv.InputFiles.AddRange(dependencyOptions.OutputFiles);
                     moduleOptions.DependencyFiles.AddRange(dependencyOptions.DependencyFiles);
                     moduleOptions.OptionalDependencyFiles.AddRange(dependencyOptions.OptionalDependencyFiles);
@@ -445,6 +450,7 @@ namespace Flax.Build
                 var dependencyModule = buildData.Rules.GetModule(moduleName);
                 if (dependencyModule != null && buildData.Modules.TryGetValue(dependencyModule, out var dependencyOptions))
                 {
+                    moduleOptions.LinkEnv.CustomArgs.AddRange(dependencyOptions.LinkEnv.CustomArgs);
                     moduleOptions.LinkEnv.InputFiles.AddRange(dependencyOptions.OutputFiles);
                     moduleOptions.DependencyFiles.AddRange(dependencyOptions.DependencyFiles);
                     moduleOptions.OptionalDependencyFiles.AddRange(dependencyOptions.OptionalDependencyFiles);
@@ -491,7 +497,7 @@ namespace Flax.Build
                 var cppFiles = new List<string>(moduleOptions.SourceFiles.Count / 2);
                 for (int i = 0; i < moduleOptions.SourceFiles.Count; i++)
                 {
-                    if (moduleOptions.SourceFiles[i].EndsWith(".cpp", StringComparison.OrdinalIgnoreCase))
+                    if (moduleOptions.SourceFiles[i].EndsWith(".cpp", StringComparison.OrdinalIgnoreCase) || moduleOptions.SourceFiles[i].EndsWith(".c", StringComparison.OrdinalIgnoreCase))
                         cppFiles.Add(moduleOptions.SourceFiles[i]);
                 }
 
@@ -632,13 +638,18 @@ namespace Flax.Build
                 Log.Verbose("No target selected for build");
                 return;
             }
-            if (!target.Platforms.Contains(buildData.Platform.Target) || !target.Architectures.Contains(buildData.Architecture))
-            {
-                Log.Verbose($"Referenced target {reference.Project.Name} doesn't support {buildData.Platform.Target} {buildData.Architecture}");
-                return;
-            }
             if (!buildContext.TryGetValue(target, out var referencedBuildData))
             {
+                if (!target.CanBuild(buildData.TargetOptions))
+                {
+                    Log.Verbose($"Referenced target {reference.Project.Name} doesn't build for {buildData.Platform.Target} {buildData.Architecture} {buildData.Configuration}");
+                    return;
+                }
+                if (!target.Platforms.Contains(buildData.Platform.Target) || !target.Architectures.Contains(buildData.Architecture))
+                {
+                    Log.Verbose($"Referenced target {reference.Project.Name} doesn't support {buildData.Platform.Target} {buildData.Architecture}");
+                    return;
+                }
                 Log.Info($"Building referenced target {reference.Project.Name}");
 
                 // Build target
@@ -700,6 +711,11 @@ namespace Flax.Build
             }
             if (!buildContext.TryGetValue(target, out var referencedBuildData))
             {
+                if (!target.CanBuild(buildData.TargetOptions))
+                {
+                    Log.Verbose($"Referenced target {reference.Project.Name} doesn't build for {buildData.Platform.Target} {buildData.Architecture} {buildData.Configuration}");
+                    return;
+                }
                 Log.Info($"Building referenced target {reference.Project.Name}");
 
                 // Build target
@@ -940,6 +956,7 @@ namespace Flax.Build
                         var moduleOptions = BuildModule(buildData, module);
 
                         // Merge module into target environment
+                        buildData.TargetOptions.LinkEnv.CustomArgs.AddRange(moduleOptions.LinkEnv.CustomArgs);
                         buildData.TargetOptions.LinkEnv.InputFiles.AddRange(moduleOptions.OutputFiles);
                         buildData.TargetOptions.DependencyFiles.AddRange(moduleOptions.DependencyFiles);
                         buildData.TargetOptions.OptionalDependencyFiles.AddRange(moduleOptions.OptionalDependencyFiles);
@@ -977,6 +994,7 @@ namespace Flax.Build
                     Platform = toolchain.Platform.Target.ToString(),
                     Architecture = toolchain.Architecture.ToString(),
                     Configuration = configuration.ToString(),
+                    VersionControlInfo = project.VersionControlInfo,
                     HotReloadPostfix = targetBuildOptions.HotReloadPostfix,
                     BinaryModules = new BuildTargetBinaryModuleInfo[buildData.BinaryModules.Length + targetBuildOptions.ExternalModules.Count],
                     References = new BuildTargetReferenceInfo[buildData.ReferenceBuilds.Count],
@@ -1057,27 +1075,7 @@ namespace Flax.Build
             // Deploy files
             if (!buildData.Target.IsPreBuilt)
             {
-                using (new ProfileEventScope("DeployFiles"))
-                {
-                    foreach (var srcFile in targetBuildOptions.OptionalDependencyFiles.Where(File.Exists).Union(targetBuildOptions.DependencyFiles))
-                    {
-                        var dstFile = Path.Combine(outputPath, Path.GetFileName(srcFile));
-                        graph.AddCopyFile(dstFile, srcFile);
-                    }
-
-                    if (targetBuildOptions.NugetPackageReferences.Any())
-                    {
-                        var nugetPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-                        foreach (var reference in targetBuildOptions.NugetPackageReferences)
-                        {
-                            var path = Path.Combine(nugetPath, reference.Name, reference.Version, "lib", reference.Framework, $"{reference.Name}.dll");
-                            if (!File.Exists(path))
-                                Utilities.RestoreNugetPackages(graph, target);
-                            var dstFile = Path.Combine(outputPath, Path.GetFileName(path));
-                            graph.AddCopyFile(dstFile, path);
-                        }
-                    }
-                }
+                DeployFiles(graph, target, targetBuildOptions, outputPath);
             }
 
             using (new ProfileEventScope("PostBuild"))
@@ -1237,6 +1235,7 @@ namespace Flax.Build
                     Platform = platform.Target.ToString(),
                     Architecture = architecture.ToString(),
                     Configuration = configuration.ToString(),
+                    VersionControlInfo = project.VersionControlInfo,
                     HotReloadPostfix = targetBuildOptions.HotReloadPostfix,
                     BinaryModules = new BuildTargetBinaryModuleInfo[buildData.BinaryModules.Length + targetBuildOptions.ExternalModules.Count],
                     References = new BuildTargetReferenceInfo[buildData.ReferenceBuilds.Count],
@@ -1270,27 +1269,7 @@ namespace Flax.Build
             // Deploy files
             if (!buildData.Target.IsPreBuilt)
             {
-                using (new ProfileEventScope("DeployFiles"))
-                {
-                    foreach (var srcFile in targetBuildOptions.OptionalDependencyFiles.Where(File.Exists).Union(targetBuildOptions.DependencyFiles))
-                    {
-                        var dstFile = Path.Combine(outputPath, Path.GetFileName(srcFile));
-                        graph.AddCopyFile(dstFile, srcFile);
-                    }
-
-                    if (targetBuildOptions.NugetPackageReferences.Any())
-                    {
-                        var nugetPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-                        foreach (var reference in targetBuildOptions.NugetPackageReferences)
-                        {
-                            var path = Path.Combine(nugetPath, reference.Name, reference.Version, "lib", reference.Framework, $"{reference.Name}.dll");
-                            if (!File.Exists(path))
-                                Utilities.RestoreNugetPackages(graph, target);
-                            var dstFile = Path.Combine(outputPath, Path.GetFileName(path));
-                            graph.AddCopyFile(dstFile, path);
-                        }
-                    }
-                }
+                DeployFiles(graph, target, targetBuildOptions, outputPath);
             }
 
             using (new ProfileEventScope("PostBuild"))

@@ -94,8 +94,10 @@ namespace FlaxEditor
             {
             case BuildPlatform.Windows32:
             case BuildPlatform.Windows64: return PlatformType.Windows;
+#pragma warning disable CS0612
             case BuildPlatform.UWPx86:
             case BuildPlatform.UWPx64: return PlatformType.UWP;
+#pragma warning restore CS0612
             case BuildPlatform.XboxOne: return PlatformType.XboxOne;
             case BuildPlatform.LinuxX64: return PlatformType.Linux;
             case BuildPlatform.PS4: return PlatformType.PS4;
@@ -106,6 +108,7 @@ namespace FlaxEditor
             case BuildPlatform.MacOSARM64:
             case BuildPlatform.MacOSx64: return PlatformType.Mac;
             case BuildPlatform.iOSARM64: return PlatformType.iOS;
+            case BuildPlatform.Web: return PlatformType.Web;
             default: throw new ArgumentOutOfRangeException(nameof(buildPlatform), buildPlatform, null);
             }
         }

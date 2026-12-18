@@ -6,11 +6,11 @@
 #include "PixelFormat.h"
 #include "RenderView.h"
 #include "GPUDevice.h"
-#include "RenderTask.h"
+#include "RenderContext.h"
 #include "Engine/Content/Assets/Model.h"
 #include "Engine/Content/Assets/SkinnedModel.h"
-#include "Engine/Core/Log.h"
 #include "Engine/Core/Math/Packed.h"
+#include "Engine/Core/Math/OrientedBoundingBox.h"
 #include "Engine/Engine/Time.h"
 
 const Char* ToString(RendererType value)
@@ -57,6 +57,9 @@ const Char* ToString(RendererType value)
     case RendererType::PS5:
         result = TEXT("PS5");
         break;
+    case RendererType::WebGPU:
+        result = TEXT("WebGPU");
+        break;
     default:
         result = TEXT("?");
     }
@@ -94,6 +97,9 @@ const Char* ToString(ShaderProfile value)
         break;
     case ShaderProfile::PS5:
         result = TEXT("PS5");
+        break;
+    case ShaderProfile::WebGPU:
+        result = TEXT("WebGPU");
         break;
     default:
         result = TEXT("?");
@@ -267,9 +273,30 @@ FeatureLevel RenderTools::GetFeatureLevel(ShaderProfile profile)
     case ShaderProfile::GLSL_440:
     case ShaderProfile::GLSL_410:
     case ShaderProfile::Unknown:
-        return FeatureLevel::ES2;
+    case ShaderProfile::WebGPU:
+        return FeatureLevel::ES3_1;
     default:
         return FeatureLevel::ES2;
+    }
+}
+
+ShaderProfileFeatures RenderTools::GetShaderProfileFeatures(ShaderProfile profile)
+{
+    switch (profile)
+    {
+    case ShaderProfile::DirectX_SM6:
+    case ShaderProfile::DirectX_SM5:
+    case ShaderProfile::Vulkan_SM5:
+        return ShaderProfileFeatures::ComputeShaders | ShaderProfileFeatures::GeometryShaders | ShaderProfileFeatures::TessellationShaders;
+    case ShaderProfile::PS4:
+    case ShaderProfile::PS5:
+        return ShaderProfileFeatures::ComputeShaders | ShaderProfileFeatures::GeometryShaders;
+    case ShaderProfile::DirectX_SM4:
+        return ShaderProfileFeatures::GeometryShaders;
+    case ShaderProfile::WebGPU:
+        return ShaderProfileFeatures::ComputeShaders;
+    default:
+        return ShaderProfileFeatures::None;
     }
 }
 
@@ -419,13 +446,15 @@ int32 RenderTools::ComputeModelLOD(const Model* model, const Float3& origin, flo
         return -1;
 
     // Skip if no need to calculate LOD
-    if (model->LODs.Count() <= 1)
+    int32 lodCount = model->LODs.Count();
+    if (lodCount <= 1)
         return 0;
 
     // Iterate backwards and return the first matching LOD
-    for (int32 lodIndex = model->LODs.Count() - 1; lodIndex >= 0; lodIndex--)
+    const auto* lodData = model->LODs.Get();
+    for (int32 lodIndex = lodCount - 1; lodIndex >= 0; lodIndex--)
     {
-        if (Math::Square(model->LODs[lodIndex].ScreenSize * 0.5f) >= screenRadiusSquared)
+        if (Math::Square(lodData[lodIndex].ScreenSize * 0.5f) >= screenRadiusSquared)
         {
             return lodIndex;
         }
@@ -434,7 +463,7 @@ int32 RenderTools::ComputeModelLOD(const Model* model, const Float3& origin, flo
     return 0;
 }
 
-int32 RenderTools::ComputeSkinnedModelLOD(const SkinnedModel* model, const Float3& origin, float radius, const RenderContext& renderContext)
+int32 RenderTools::ComputeModelLOD(const SkinnedModel* model, const Float3& origin, float radius, const RenderContext& renderContext)
 {
     const auto lodView = (renderContext.LodProxyView ? renderContext.LodProxyView : &renderContext.View);
     const float screenRadiusSquared = ComputeBoundsScreenRadiusSquared(origin, radius, *lodView) * renderContext.View.ModelLODDistanceFactorSqrt;
@@ -457,6 +486,11 @@ int32 RenderTools::ComputeSkinnedModelLOD(const SkinnedModel* model, const Float
     }
 
     return 0;
+}
+
+int32 RenderTools::ComputeSkinnedModelLOD(const SkinnedModel* model, const Float3& origin, float radius, const RenderContext& renderContext)
+{
+    return ComputeModelLOD(model, origin, radius, renderContext);
 }
 
 void RenderTools::ComputeCascadeUpdateFrequency(int32 cascadeIndex, int32 cascadeCount, int32& updateFrequency, int32& updatePhrase, int32 updateMaxCountPerFrame)
@@ -502,7 +536,7 @@ void RenderTools::ComputeCascadeUpdateFrequency(int32 cascadeIndex, int32 cascad
             }
         }
         break;
-    case 2: // 2 cascade2 update per frame
+    case 2: // 2 cascades update per frame
         switch (cascadeIndex)
         {
         case 0: // Cascade 0
@@ -546,6 +580,13 @@ void RenderTools::ComputeCascadeUpdateFrequency(int32 cascadeIndex, int32 cascad
         updatePhrase = 1;
         break;
     }
+}
+
+bool RenderTools::ShouldUpdateCascade(int32 frameIndex, int32 cascadeIndex, int32 cascadeCount, int32 updateMaxCountPerFrame, bool updateForce)
+{
+    int32 updateFrequency, updatePhrase;
+    ComputeCascadeUpdateFrequency(cascadeIndex, cascadeCount, updateFrequency, updatePhrase, updateMaxCountPerFrame);
+    return (frameIndex % updateFrequency == updatePhrase) || updateForce;
 }
 
 float RenderTools::ComputeTemporalTime()
@@ -618,6 +659,189 @@ void RenderTools::ComputeSphereModelDrawMatrix(const RenderView& view, const Flo
 
     // Check if view is inside the sphere
     resultIsViewInside = Float3::DistanceSquared(view.Position, position) < Math::Square(radius * 1.1f); // Manually tweaked bias
+}
+
+void RenderTools::ComputeBoxModelDrawMatrix(const RenderView& view, const OrientedBoundingBox& box, Matrix& resultWorld, bool& resultIsViewInside)
+{
+    // Construct world matrix
+    Matrix::Transformation(box.Transformation.Scale * box.Extents * 2.0f, box.Transformation.Orientation, box.Transformation.Translation, resultWorld);
+
+    // Check if view is inside the sphere
+    resultIsViewInside = box.Contains(view.Position) == ContainmentType::Contains;
+}
+
+float RenderTools::TemporalHalton(int32 index, int32 base)
+{
+    float result = 0.0f;
+    const float invBase = 1.0f / (float)base;
+    float fraction = invBase;
+    while (index > 0)
+    {
+        result += float(index % base) * fraction;
+        index /= base;
+        fraction *= invBase;
+    }
+    return result;
+}
+
+Float2 RenderTools::GetDepthBounds(const RenderView& view, const Float3& nearPoint, const Float3& farPoint)
+{
+#if REVERSE_Z
+    Float3 viewNearPoint = Float3::Transform(nearPoint, view.View);
+    Float3 viewFarPoint = Float3::Transform(farPoint, view.View);
+
+    viewNearPoint.Z = Math::Max(viewNearPoint.Z, view.Near);
+    viewFarPoint.Z = Math::Min(viewFarPoint.Z, view.Far);
+
+    Float4 clipNearPoint = Matrix::TransformPosition(view.Projection, Float4(0, 0, viewNearPoint.Z, 1));
+    Float4 clipFarPoint = Matrix::TransformPosition(view.Projection, Float4(0, 0, viewFarPoint.Z, 1));
+    clipNearPoint /= clipNearPoint.W;
+    clipFarPoint /= clipFarPoint.W;
+
+    // Clamp within valid depth range
+    clipNearPoint.Z = Math::Saturate(clipNearPoint.Z);
+    clipFarPoint.Z = Math::Saturate(clipFarPoint.Z);
+
+    return Float2(clipNearPoint.Z, clipFarPoint.Z);
+#else
+    // Point closest the view
+    const Float4 nearPointClip = Matrix::TransformPosition(view.ViewProjection(), Float4(nearPoint, 1.0));
+    float nearDepth = nearPointClip.Z / nearPointClip.W;
+    if (nearDepth >= 1.0f)
+        nearDepth = 0.0f; // Near point is behind the view
+
+    // Point furthest away the view
+    const Float4 farPointClip = Matrix::TransformPosition(view.ViewProjection(), Float4(farPoint, 1.0f));
+    float farDepth = farPointClip.Z / farPointClip.W;
+    if (farDepth >= 1.0f)
+        farDepth = 1.0f; // Far point is behind the view
+
+    // Clamp within valid depth range
+    nearDepth = Math::Clamp(nearDepth, 0.0f, 1.0f);
+    farDepth = Math::Clamp(farDepth, nearDepth, 1.0f);
+
+    return Float2(nearDepth, farDepth);
+#endif
+}
+
+Float2 RenderTools::GetDepthBounds(const RenderView& view, const BoundingSphere& bounds)
+{
+    const Float3 nearPoint = bounds.Center - bounds.Radius * view.Direction;
+    const Float3 farPoint = bounds.Center + bounds.Radius * view.Direction;
+    return GetDepthBounds(view, nearPoint, farPoint);
+}
+
+Float2 RenderTools::GetDepthBounds(const RenderView& view, const Span<Float3>& points)
+{
+#if REVERSE_Z
+    // Find min and max view depth range for list of points
+    float nearDepth = view.Far, farDepth = view.Near;
+    for (int32 i = 0; i < points.Length(); i++)
+    {
+        const Float3 viewPoint = Float3::Transform(points[i], view.View);
+        nearDepth = Math::Min(nearDepth, viewPoint.Z);
+        farDepth = Math::Max(farDepth, viewPoint.Z);
+    }
+
+    // Project end points to clip space
+    Float4 clipNearPoint = Matrix::TransformPosition(view.Projection, Float4(0, 0, nearDepth, 1));
+    Float4 clipFarPoint = Matrix::TransformPosition(view.Projection, Float4(0, 0, farDepth, 1));
+    clipNearPoint /= clipNearPoint.W;
+    clipFarPoint /= clipFarPoint.W;
+
+    return Float2(clipNearPoint.Z, clipFarPoint.Z);
+#else
+    // Find min and max depth range for list of points
+    float nearDepth = 1.0f, farDepth = 0.0f;
+    for (int32 i = 0; i < points.Length(); i++)
+    {
+        const Float4 pointClip = Matrix::TransformPosition(view.ViewProjection(), Float4(points[i], 1.0));
+        float depth = pointClip.Z / pointClip.W;
+        if (depth >= 1.0f)
+            depth = 0.0f; // Point is behind the view
+        nearDepth = Math::Min(nearDepth, depth);
+        farDepth = Math::Max(farDepth, depth);
+    }
+
+    // Clamp within valid depth range
+    nearDepth = Math::Clamp(nearDepth, 0.0f, 1.0f);
+    farDepth = Math::Clamp(farDepth, nearDepth, 1.0f);
+
+    return Float2(nearDepth, farDepth);
+#endif
+}
+
+Float2 RenderTools::GetDepthBounds(const RenderView& view, const BoundingBox& bounds)
+{
+    Float3 corners[8];
+    bounds.GetCorners(corners);
+    return GetDepthBounds(view, Span<Float3>(corners, 8));
+}
+
+Float2 RenderTools::GetDepthBounds(const RenderView& view, const OrientedBoundingBox& bounds)
+{
+    Float3 corners[8];
+    bounds.GetCorners(corners);
+    return GetDepthBounds(view, Span<Float3>(corners, 8));
+}
+
+float RenderTools::GetDepthBounds(const RenderView& view, const Float3& point, bool near)
+{
+#if REVERSE_Z
+    Float3 viewPoint = Float3::Transform(point, view.View);
+    viewPoint.Z = Math::Clamp(viewPoint.Z, view.Near, view.Far);
+
+    Float4 clipPoint = Matrix::TransformPosition(view.Projection, Float4(0, 0, viewPoint.Z, 1));
+    clipPoint /= clipPoint.W;
+
+    return clipPoint.Z;
+#else
+    const Float4 pointClip = Matrix::TransformPosition(view.ViewProjection(), Float4(point, 1.0));
+    float depth = pointClip.Z / pointClip.W;
+    if (depth >= 1.0f)
+        depth = near ? 0.0f : 1.0f; // Point is behind the view
+    return Math::Clamp(depth, 0.0f, 1.0f);
+#endif
+}
+
+float RenderTools::GetDepthBounds(const RenderView& view, float viewDistance, bool near)
+{
+    Float3 point = view.Position + view.Direction * (viewDistance * 2.0f);
+    return GetDepthBounds(view, point, near);
+}
+
+Float3 RenderTools::GetColorQuantizationError(PixelFormat format)
+{
+    Float3 mantissaBits;
+    switch (format)
+    {
+    case PixelFormat::R11G11B10_Float:
+        mantissaBits = Float3(6, 6, 5);
+        break;
+    case PixelFormat::R10G10B10A2_UNorm:
+        mantissaBits = Float3(10, 10, 10);
+        break;
+    case PixelFormat::R16G16B16A16_Float:
+        mantissaBits = Float3(16, 16, 16);
+        break;
+    case PixelFormat::R32G32B32A32_Float:
+        mantissaBits = Float3(23, 23, 23);
+        break;
+    case PixelFormat::R9G9B9E5_SharedExp:
+        mantissaBits = Float3(5, 6, 5);
+        break;
+    case PixelFormat::R8G8B8A8_UNorm:
+    case PixelFormat::B8G8R8A8_UNorm:
+        mantissaBits = Float3(8, 8, 8);
+        break;
+    default:
+        return Float3::Zero;
+    }
+    return {
+        Math::Pow(0.5f, mantissaBits.X),
+        Math::Pow(0.5f, mantissaBits.Y),
+        Math::Pow(0.5f, mantissaBits.Z)
+    };
 }
 
 int32 MipLevelsCount(int32 width)

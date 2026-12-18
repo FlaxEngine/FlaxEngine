@@ -6,7 +6,6 @@ using System.Linq;
 using FlaxEditor.Content;
 using FlaxEditor.Gizmo;
 using FlaxEditor.GUI.ContextMenu;
-using FlaxEditor.GUI.Input;
 using FlaxEditor.Modules;
 using FlaxEditor.SceneGraph;
 using FlaxEditor.Scripting;
@@ -15,7 +14,6 @@ using FlaxEditor.Viewport.Previews;
 using FlaxEditor.Windows.Assets;
 using FlaxEngine;
 using FlaxEngine.GUI;
-using FlaxEngine.Json;
 using Utils = FlaxEditor.Utilities.Utils;
 
 namespace FlaxEditor.Viewport
@@ -65,15 +63,12 @@ namespace FlaxEditor.Viewport
 
         private readonly PrefabWindow _window;
         private UpdateDelegate _update;
-
         private readonly ViewportDebugDrawData _debugDrawData = new ViewportDebugDrawData(32);
         private readonly List<Actor> _debugDrawActors = new List<Actor>();
         private PrefabSpritesRenderer _spritesRenderer;
         private IntPtr _tempDebugDrawContext;
-
         private PrefabUIEditorRoot _uiRoot;
         private bool _showUI = false;
-
         private int _defaultScaleActiveIndex = -1;
         private int _customScaleActiveIndex = -1;
         private ContextMenuButton _uiModeButton;
@@ -185,6 +180,7 @@ namespace FlaxEditor.Viewport
             showGridButton.Clicked += () =>
             {
                 _gridGizmo.Enabled = !_gridGizmo.Enabled;
+                _uiRoot.ShowGrid = _gridGizmo.Enabled;
                 showGridButton.Checked = _gridGizmo.Enabled;
             };
             showGridButton.Checked = true;
@@ -194,7 +190,7 @@ namespace FlaxEditor.Viewport
             Task.ActorsSource = ActorsSources.CustomActors;
             Task.ViewFlags = ViewFlags.DefaultEditor;
             Task.Begin += OnBegin;
-            Task.CollectDrawCalls += OnCollectDrawCalls;
+            Task.CollectDrawCallsBatch += OnCollectDrawCallsBatch;
             Task.PostRender += OnPostRender;
 
             // Create post effects
@@ -352,10 +348,9 @@ namespace FlaxEditor.Viewport
             }
         }
 
-        private void OnCollectDrawCalls(ref RenderContext renderContext)
+        private void OnCollectDrawCallsBatch(ref RenderContextBatch renderContextBatch)
         {
-            if (renderContext.View.Pass == DrawPass.Depth)
-                return;
+            ref RenderContext renderContext = ref renderContextBatch.MainContext;
             DragHandlers.CollectDrawCalls(_debugDrawData, ref renderContext);
             _debugDrawData.OnDraw(ref renderContext);
         }
@@ -396,6 +391,22 @@ namespace FlaxEditor.Viewport
             var orient = ViewOrientation;
             ViewportCamera.ShowActors(TransformGizmo.SelectedParents, ref orient);
         }
+
+        private static bool ActorHasContentLoaded(Actor a)
+        {
+            if (!a.HasContentLoaded)
+                return false;
+            var children = a.ChildrenCount;
+            for (int i = 0; i < children; i++)
+            {
+                if (!ActorHasContentLoaded(a.GetChild(i)))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <inheritdoc />
+        public override bool HasContentLoaded => base.HasContentLoaded && (Instance == null || ActorHasContentLoaded(Instance));
 
         /// <inheritdoc />
         public EditorViewport Viewport => this;
@@ -465,6 +476,9 @@ namespace FlaxEditor.Viewport
 
         /// <inheritdoc />
         protected override bool IsControllingMouse => Gizmos.Active?.IsControllingMouse ?? false;
+
+        /// <inheritdoc />
+        protected override bool UseLeftMouseButtonForOrbit => false;
 
         /// <inheritdoc />
         protected override void AddUpdateCallbacks(RootControl root)
@@ -648,10 +662,12 @@ namespace FlaxEditor.Viewport
         /// <inheritdoc />
         public override DragDropEffect OnDragMove(ref Float2 location, DragData data)
         {
-            DragHandlers.ClearDragEffects();
             var result = base.OnDragMove(ref location, data);
             if (result != DragDropEffect.None)
+            {
+                DragHandlers.ClearDragEffects();
                 return result;
+            }
             return DragHandlers.DragEnter(ref location, data);
         }
 
@@ -682,7 +698,7 @@ namespace FlaxEditor.Viewport
         }
 
         /// <inheritdoc />
-        protected override void OrientViewport(ref Quaternion orientation)
+        public override void OrientViewport(ref Quaternion orientation)
         {
             if (TransformGizmo.SelectedParents.Count != 0)
                 FocusSelection(ref orientation);
@@ -720,9 +736,12 @@ namespace FlaxEditor.Viewport
         public override void DrawEditorPrimitives(GPUContext context, ref RenderContext renderContext, GPUTexture target, GPUTexture targetDepth)
         {
             // Draw gizmos
-            for (int i = 0; i < Gizmos.Count; i++)
+            foreach (var gizmo in Gizmos)
             {
-                Gizmos[i].Draw(ref renderContext);
+                if (gizmo.Visible)
+                {
+                    gizmo.Draw(ref renderContext);
+                }
             }
 
             base.DrawEditorPrimitives(context, ref renderContext, target, targetDepth);

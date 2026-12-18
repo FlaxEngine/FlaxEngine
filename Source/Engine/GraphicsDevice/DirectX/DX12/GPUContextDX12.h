@@ -38,11 +38,13 @@ private:
 
     GPUDeviceDX12* _device;
     ID3D12GraphicsCommandList* _commandList;
+#ifdef __ID3D12GraphicsCommandList1_FWD_DEFINED__
+    ID3D12GraphicsCommandList1* _commandList1;
+#endif
     ID3D12CommandAllocator* _currentAllocator;
     GPUPipelineStateDX12* _currentState;
     GPUShaderProgramCS* _currentCompute;
 
-    int32 _swapChainsUsed;
     int32 _vbCount;
     int32 _rtCount;
     int32 _rbBufferSize;
@@ -71,6 +73,7 @@ private:
     D3D12_RESOURCE_BARRIER _rbBuffer[DX12_RB_BUFFER_SIZE];
     GPUConstantBufferDX12* _cbHandles[GPU_MAX_CB_BINDED];
     GPUSamplerDX12* _samplers[GPU_MAX_SAMPLER_BINDED - GPU_STATIC_SAMPLERS_COUNT];
+    Array<ResourceOwnerDX12*, InlinedAllocation<USE_EDITOR ? 32 : 2>> _swapChains;
 
 #if COMPILE_WITH_PROFILER
     void* _tracyContext;
@@ -89,6 +92,9 @@ public:
     {
         return _commandList;
     }
+
+    // Flag for command list state.
+    bool IsOpen = false;
 
     uint64 FrameFenceValues[2];
 
@@ -129,9 +135,9 @@ public:
     uint64 Execute(bool waitForCompletion = false);
 
     /// <summary>
-    /// External event called by swap chain after using context end
+    /// External event called by swap chain after using context ends.
     /// </summary>
-    void OnSwapChainFlush();
+    void OnSwapChainFlush(ResourceOwnerDX12* backBuffer);
 
     /// <summary>
     /// Flush pending resource barriers
@@ -146,7 +152,7 @@ protected:
     void GetActiveHeapDescriptor(const D3D12_CPU_DESCRIPTOR_HANDLE& cpuHandle, Descriptor& descriptor);
 
 private:
-
+    void flushSwapChains();
     void flushSRVs();
     void flushRTVs();
     void flushUAVs();
@@ -197,11 +203,14 @@ public:
     void DrawIndexedInstanced(uint32 indicesCount, uint32 instanceCount, int32 startInstance, int32 startVertex, int32 startIndex) override;
     void DrawInstancedIndirect(GPUBuffer* bufferForArgs, uint32 offsetForArgs) override;
     void DrawIndexedInstancedIndirect(GPUBuffer* bufferForArgs, uint32 offsetForArgs) override;
+    uint64 BeginQuery(GPUQueryType type) override;
+    void EndQuery(uint64 queryID) override;
     void SetViewport(const Viewport& viewport) override;
     void SetScissor(const Rectangle& scissorRect) override;
+    void SetDepthBounds(float minDepth, float maxDepth) override;
     GPUPipelineState* GetState() const override;
     void SetState(GPUPipelineState* state) override;
-    void ClearState() override;
+    void ResetState() override;
     void FlushState() override;
     void Flush() override;
     void UpdateBuffer(GPUBuffer* buffer, const void* data, uint32 size, uint32 offset) override;

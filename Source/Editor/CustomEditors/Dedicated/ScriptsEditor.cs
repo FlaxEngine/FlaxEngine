@@ -11,6 +11,7 @@ using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.GUI.Drag;
 using FlaxEditor.Scripting;
+using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Utilities;
@@ -67,16 +68,19 @@ namespace FlaxEditor.CustomEditors.Dedicated
             // Add script button
             var buttonText = "Add script";
             var textSize = Style.Current.FontMedium.MeasureText(buttonText);
-            float addScriptButtonWidth = (textSize.X < 60.0f) ? 60.0f : textSize.X + 4;
-            var buttonHeight = (textSize.Y < 18) ? 18 : textSize.Y + 4;
+            var margin = Constants.UIMargin;
+            var iconSize = 12.0f;
+            var addScriptButtonWidth = Mathf.Max(180.0f, textSize.X + margin * 4 + iconSize);
+            var buttonHeight = Mathf.Max(textSize.Y + margin * 2, TextBox.DefaultHeight);
             _addScriptsButton = new Button
             {
-                TooltipText = "Add new scripts to the actor.",
+                TooltipText = "Add new script to the actor.",
                 AnchorPreset = AnchorPresets.MiddleCenter,
                 Text = buttonText,
                 Parent = this,
                 Bounds = new Rectangle((Width - addScriptButtonWidth) / 2, 1, addScriptButtonWidth, buttonHeight),
             };
+            _addScriptsButton.AddIcon(Editor.Instance.Icons.Generic_Add, iconSize);
             _addScriptsButton.ButtonClicked += OnAddScriptButtonClicked;
         }
 
@@ -93,7 +97,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             }
 
             // Show context menu with list of scripts to add
-            var cm = new ItemsListContextMenu(180);
+            var cm = new ItemsListContextMenu(_addScriptsButton.Width);
             for (int i = 0; i < scripts.Count; i++)
             {
                 var script = scripts[i];
@@ -103,11 +107,12 @@ namespace FlaxEditor.CustomEditors.Dedicated
                     var actors = ScriptsEditor.ParentEditor.Values;
                     foreach (var a in actors)
                     {
-                        if (a.GetType() != requireActor.RequiredType)
-                        {
-                            item.Enabled = false;
-                            break;
-                        }
+                        if (a.GetType() == requireActor.RequiredType)
+                            continue;
+                        if (requireActor.IncludeInheritedTypes && a.GetType().IsSubclassOf(requireActor.RequiredType))
+                            continue;
+                        item.Enabled = false;
+                        break;
                     }
                 }
                 cm.AddItem(item);
@@ -550,8 +555,15 @@ namespace FlaxEditor.CustomEditors.Dedicated
         {
             base.Draw();
 
-            var color = Style.Current.BackgroundSelected * (IsDragOver ? 0.9f : 0.1f);
-            Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), color);
+            var style = Style.Current;
+            var area = new Rectangle(Float2.Zero, Size);
+            if (IsDragOver)
+            {
+                Render2D.FillRectangle(area, style.Selection);
+                Render2D.DrawRectangle(area, style.SelectionBorder);
+            }
+            else
+                Render2D.FillRectangle(new Rectangle(Float2.Zero, Size), style.BackgroundSelected * 0.1f);
         }
 
         /// <inheritdoc />
@@ -739,6 +751,9 @@ namespace FlaxEditor.CustomEditors.Dedicated
         /// <inheritdoc />
         public override void Initialize(LayoutElementsContainer layout)
         {
+            var style = FlaxEngine.GUI.Style.Current;
+            var editor = Editor.Instance;
+
             // Area for drag&drop scripts
             var dragArea = layout.CustomContainer<DragAreaControl>();
             dragArea.CustomControl.ScriptsEditor = this;
@@ -746,7 +761,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             // If the initialization is triggered by an editor recompilation, check if it was due to script generation from DragAreaControl
             if (NewScriptName != null)
             {
-                var script = Editor.Instance.CodeEditing.Scripts.Get().FirstOrDefault(x => x.Name == NewScriptName);
+                var script = editor.CodeEditing.Scripts.Get().FirstOrDefault(x => x.Name == NewScriptName);
                 NewScriptName = null;
                 if (script != null)
                 {
@@ -794,23 +809,16 @@ namespace FlaxEditor.CustomEditors.Dedicated
 
                 var values = new ScriptsContainer(elementType, i, Values);
                 var scriptType = TypeUtils.GetObjectType(script);
-                var editor = CustomEditorsUtil.CreateEditor(scriptType, false);
+                var scriptEditor = CustomEditorsUtil.CreateEditor(scriptType, false);
 
                 // Check if actor has all the required scripts
                 bool hasAllRequirements = true;
                 if (scriptType.HasAttribute(typeof(RequireScriptAttribute), false))
                 {
-                    RequireScriptAttribute scriptAttribute = null;
-                    foreach (var e in scriptType.GetAttributes(false))
+                    var attribute = (RequireScriptAttribute)scriptType.GetAttributes(false).FirstOrDefault(x => x is RequireScriptAttribute);
+                    if (attribute != null)
                     {
-                        if (e is not RequireScriptAttribute requireScriptAttribute)
-                            continue;
-                        scriptAttribute = requireScriptAttribute;
-                    }
-
-                    if (scriptAttribute != null)
-                    {
-                        foreach (var type in scriptAttribute.RequiredTypes)
+                        foreach (var type in attribute.RequiredTypes)
                         {
                             if (!type.IsSubclassOf(typeof(Script)))
                                 continue;
@@ -825,19 +833,11 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 }
                 if (scriptType.HasAttribute(typeof(RequireActorAttribute), false))
                 {
-                    RequireActorAttribute attribute = null;
-                    foreach (var e in scriptType.GetAttributes(false))
-                    {
-                        if (e is not RequireActorAttribute requireActorAttribute)
-                            continue;
-                        attribute = requireActorAttribute;
-                        break;
-                    }
-
+                    var attribute = (RequireActorAttribute)scriptType.GetAttributes(false).FirstOrDefault(x => x is RequireActorAttribute);
                     if (attribute != null)
                     {
                         var actor = script.Actor;
-                        if (actor.GetType() != attribute.RequiredType && !actor.GetType().IsSubclassOf(attribute.RequiredType))
+                        if (actor.GetType() != attribute.RequiredType && (attribute.IncludeInheritedTypes && !actor.GetType().IsSubclassOf(attribute.RequiredType)))
                         {
                             Editor.LogWarning($"`{Utilities.Utils.GetPropertyNameUI(scriptType.Name)}` on `{script.Actor}` is missing a required Actor of type `{attribute.RequiredType}`.");
                             hasAllRequirements = false;
@@ -848,24 +848,25 @@ namespace FlaxEditor.CustomEditors.Dedicated
 
                 // Create group
                 var title = Utilities.Utils.GetPropertyNameUI(scriptType.Name);
-                var group = layout.Group(title, editor);
+                var group = layout.Group(title, scriptEditor);
                 if (!hasAllRequirements)
-                    group.Panel.HeaderTextColor = FlaxEngine.GUI.Style.Current.Statusbar.Failed;
+                    group.Panel.HeaderTextColor = style.Statusbar.Failed;
                 if ((Presenter.Features & FeatureFlags.CacheExpandedGroups) != 0)
                 {
-                    if (Editor.Instance.ProjectCache.IsGroupToggled(title))
+                    if (editor.ProjectCache.IsGroupToggled(title))
                         group.Panel.Close();
                     else
                         group.Panel.Open();
-                    group.Panel.IsClosedChanged += panel => Editor.Instance.ProjectCache.SetGroupToggle(panel.HeaderText, panel.IsClosed);
+                    group.Panel.IsClosedChanged += panel => editor.ProjectCache.SetGroupToggle(panel.HeaderText, panel.IsClosed);
                 }
                 else
                     group.Panel.Open();
 
                 // Customize
-                group.Panel.TooltipText = Editor.Instance.CodeDocs.GetTooltip(scriptType);
+                float totalHeaderButtonsOffset = 0f;
+                group.Panel.TooltipText = editor.CodeDocs.GetTooltip(scriptType);
                 if (script.HasPrefabLink)
-                    group.Panel.HeaderTextColor = FlaxEngine.GUI.Style.Current.ProgressNormal;
+                    group.Panel.HeaderTextColor = Color.FromRGB(Utilities.Constants.ColorPrefab);
 
                 // Add toggle button to the group
                 var headerHeight = group.Panel.HeaderHeight;
@@ -877,7 +878,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                     Parent = group.Panel,
                     Size = new Float2(headerHeight),
                     Bounds = new Rectangle(headerHeight, 0, headerHeight, headerHeight),
-                    BoxSize = headerHeight - 4.0f,
+                    BoxSize = headerHeight - 2.0f,
                     Tag = script,
                 };
                 scriptToggle.StateChanged += OnScriptToggleCheckChanged;
@@ -886,14 +887,14 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 // Add drag button to the group
                 var scriptDrag = new DragImage
                 {
-                    TooltipText = "Script reference.",
+                    TooltipText = "Script reference (drag to reorder scripts or move script to other actor).",
                     AutoFocus = true,
                     IsScrollable = false,
-                    Color = FlaxEngine.GUI.Style.Current.ForegroundGrey,
+                    Color = style.ForegroundGrey,
                     Parent = group.Panel,
-                    Bounds = new Rectangle(scriptToggle.Right, 0.5f, headerHeight, headerHeight),
+                    Bounds = new Rectangle(scriptToggle.Right - 2.0f, 0.5f, headerHeight, headerHeight),
                     Margin = new Margin(1),
-                    Brush = new SpriteBrush(Editor.Instance.Icons.DragBar12),
+                    Brush = new SpriteBrush(editor.Icons.Generic_DragBar),
                     Tag = script,
                     Drag = img =>
                     {
@@ -908,9 +909,35 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 var settingsButton = group.AddSettingsButton();
                 settingsButton.Tag = script;
                 settingsButton.Clicked += OnSettingsButtonClicked;
+                totalHeaderButtonsOffset += settingsButton.Width + Constants.UIMargin;
 
-                group.Panel.HeaderTextMargin = new Margin(scriptDrag.Right - 12, 15, 2, 2);
-                group.Object(values, editor);
+                // Add script obsolete icon to the group
+                if (scriptType.HasAttribute(typeof(ObsoleteAttribute), false))
+                {
+                    var attribute = (ObsoleteAttribute)scriptType.GetAttributes(false).First(x => x is ObsoleteAttribute);
+                    var tooltip = "Script marked as obsolete." +
+                        (string.IsNullOrEmpty(attribute.Message) ? "" : $"\n{attribute.Message}") +
+                        (string.IsNullOrEmpty(attribute.DiagnosticId) ? "" : $"\n{attribute.DiagnosticId}");
+                    var obsoleteButton = group.AddHeaderButton(tooltip, totalHeaderButtonsOffset, editor.Icons.Warning64);
+                    obsoleteButton.Color = Color.Orange;
+                    obsoleteButton.MouseOverColor = Color.DarkOrange;
+                    totalHeaderButtonsOffset += obsoleteButton.Width;
+                }
+
+                // Show visual indicator if script only exists in prefab instance and is not part of the prefab
+                bool isPrefabActor = scripts.Any(s => s.Actor.HasPrefabLink);
+                if (isPrefabActor && script.PrefabID == Guid.Empty)
+                {
+                    var prefabInstanceButton = group.AddHeaderButton("Script only exists in this prefab instance.", totalHeaderButtonsOffset, editor.Icons.Generic_Add);
+                    prefabInstanceButton.Color = Color.FromRGB(Constants.ColorPrefab);
+                    prefabInstanceButton.MouseOverColor = prefabInstanceButton.Color * 0.9f;
+                    totalHeaderButtonsOffset += prefabInstanceButton.Width;
+                }
+
+                // Adjust margin to not overlap with other ui elements in the header
+                group.Panel.HeaderTextMargin = group.Panel.HeaderTextMargin with { Left = scriptDrag.Right - 12, Right = settingsButton.Width + Utilities.Constants.UIMargin };
+                group.Object(values, scriptEditor);
+
                 // Remove drop down arrows and containment lines if no objects in the group
                 if (group.Children.Count == 0)
                 {
@@ -979,7 +1006,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             {
                 Tag = script
             };
-            cm.AddButton("Remove", OnClickRemove).Icon = Editor.Instance.Icons.Cross12;
+            cm.AddButton("Remove", OnClickRemove).Icon = Editor.Instance.Icons.Generic_Cross;
             cm.AddButton("Move up", OnClickMoveUp).Enabled = script.OrderInParent > 0;
             cm.AddButton("Move down", OnClickMoveDown).Enabled = script.OrderInParent < script.Actor.Scripts.Length - 1;
             // TODO: copy script
@@ -991,7 +1018,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             cm.AddButton("Edit script", OnClickEditScript).Enabled = item != null;
             var showButton = cm.AddButton("Show in content window", OnClickShowScript);
             showButton.Enabled = item != null;
-            showButton.Icon = Editor.Instance.Icons.Search12;
+            showButton.Icon = Editor.Instance.Icons.Generic_Search;
             cm.Show(image, image.Size);
         }
 
@@ -1029,9 +1056,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         {
             var script = (Script)button.ParentContextMenu.Tag;
             var scriptType = TypeUtils.GetType(script.TypeName);
-            var item = scriptType.ContentItem;
-            if (item != null)
-                Editor.Instance.ContentEditing.Open(item);
+            Editor.Instance.ContentEditing.Open(scriptType.ContentItem);
         }
 
         private void OnClickShowScript(ContextMenuButton button)
@@ -1039,8 +1064,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             var script = (Script)button.ParentContextMenu.Tag;
             var scriptType = TypeUtils.GetType(script.TypeName);
             var item = scriptType.ContentItem;
-            if (item != null)
-                Editor.Instance.Windows.ContentWin.Select(item);
+            Editor.Instance.Windows.ContentWin.Select(item);
         }
 
         /// <inheritdoc />
@@ -1049,7 +1073,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             if (Values.Count == 1)
             {
                 var scripts = ((Actor)ParentEditor.Values[0]).Scripts;
-                if (!Utils.ArraysEqual(scripts, _scripts))
+                if (!FlaxEngine.Utils.ArraysEqual(scripts, _scripts))
                 {
                     ParentEditor.RebuildLayout();
                     return;

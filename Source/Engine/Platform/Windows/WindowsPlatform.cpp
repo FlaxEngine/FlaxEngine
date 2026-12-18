@@ -4,6 +4,8 @@
 
 #include "Engine/Platform/Platform.h"
 #include "Engine/Platform/Window.h"
+#include "Engine/Platform/Windows/WindowsInput.h"
+#include "Engine/Platform/Windows/WindowsWindow.h"
 #include "Engine/Platform/FileSystem.h"
 #include "Engine/Platform/CreateWindowSettings.h"
 #include "Engine/Platform/CreateProcessSettings.h"
@@ -34,7 +36,6 @@
 #define CLR_EXCEPTION 0xE0434352
 #define VCPP_EXCEPTION 0xE06D7363
 
-const Char* WindowsPlatform::ApplicationWindowClass = TEXT("FlaxWindow");
 void* WindowsPlatform::Instance = nullptr;
 
 #if CRASH_LOG_ENABLE || TRACY_ENABLE
@@ -61,7 +62,7 @@ void FlaxDbgHelpUnlock()
 
 namespace
 {
-    String UserLocale, ComputerName, WindowsName;
+    String UserLanguage, UserLocale, ComputerName, WindowsName;
     HANDLE EngineMutex = nullptr;
     Rectangle VirtualScreenBounds(0.0f, 0.0f, 0.0f, 0.0f);
     int32 VersionMajor = 0;
@@ -123,8 +124,6 @@ int32 CalculateDpi(HMODULE shCoreDll)
                 dpiY = (int32)y;
             }
         }
-
-        FreeLibrary(shCoreDll);
     }
 
     return (dpiX + dpiY) / 2;
@@ -288,6 +287,8 @@ struct CPUBrand
 
 #endif
 
+#if !PLATFORM_SDL
+
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     // Find window to process that message
@@ -304,6 +305,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     // Default
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
+
+#endif
 
 long __stdcall WindowsPlatform::SehExceptionHandler(EXCEPTION_POINTERS* ep)
 {
@@ -429,6 +432,8 @@ cleanup:
 
 DialogResult MessageBox::Show(Window* parent, const StringView& text, const StringView& caption, MessageBoxButtons buttons, MessageBoxIcon icon)
 {
+    PROFILE_CPU();
+
     // Construct input flags
     UINT flags = 0;
     switch (buttons)
@@ -469,11 +474,12 @@ DialogResult MessageBox::Show(Window* parent, const StringView& text, const Stri
         flags |= MB_ICONHAND;
         break;
     case MessageBoxIcon::Information:
+    case MessageBoxIcon::Question:
         flags |= MB_ICONINFORMATION;
         break;
-    case MessageBoxIcon::Question:
-        flags |= MB_ICONQUESTION;
-        break;
+    //case MessageBoxIcon::Question:
+    //    flags |= MB_ICONQUESTION;
+    //    break;
     case MessageBoxIcon::Stop:
         flags |= MB_ICONSTOP;
         break;
@@ -543,7 +549,6 @@ void WindowsPlatform::ReleaseMutex()
     }
 }
 
-PRAGMA_DISABLE_OPTIMIZATION;
 void CheckInstructionSet()
 {
 #if PLATFORM_ARCH_X86 || PLATFORM_ARCH_X64
@@ -612,6 +617,7 @@ void WindowsPlatform::PreInit(void* hInstance)
     // Disable the process from being showing "ghosted" while not responding messages during slow tasks
     DisableProcessWindowsGhosting();
 
+#if !PLATFORM_SDL
     // Register window class
     WNDCLASS windowsClass;
     Platform::MemoryClear(&windowsClass, sizeof(WNDCLASS));
@@ -620,12 +626,13 @@ void WindowsPlatform::PreInit(void* hInstance)
     windowsClass.hInstance = (HINSTANCE)Instance;
     windowsClass.hIcon = LoadIconW(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDR_MAINFRAME));
     windowsClass.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    windowsClass.lpszClassName = ApplicationWindowClass;
+    windowsClass.lpszClassName = ApplicationClassName;
     if (!RegisterClassW(&windowsClass))
     {
         Error(TEXT("Window class registration failed!"));
         exit(-1);
     }
+#endif
 
     // Init OLE
     if (OleInitialize(nullptr) != S_OK)
@@ -767,14 +774,21 @@ bool WindowsPlatform::Init()
 
     DWORD tmp;
     Char buffer[256];
+    ULONG bufferSize = ARRAY_COUNT(buffer), languagesCount = 0;
 
-    // Get user locale string
-    if (GetUserDefaultLocaleName(buffer, LOCALE_NAME_MAX_LENGTH))
+    // Get user locale strings
+    if (GetUserDefaultLocaleName(buffer, (int)bufferSize))
     {
         UserLocale = String(buffer);
     }
+    if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &languagesCount, buffer, &bufferSize))
+    {
+        // Get the first language
+        UserLanguage = String(buffer);
+    }
 
-    // Get computer name string
+    // Get computer name string (the size is read as the buffer length first and written as the name length after)
+    tmp = ARRAY_COUNT(buffer);
     if (GetComputerNameW(buffer, &tmp))
     {
         ComputerName = String(buffer);
@@ -782,13 +796,16 @@ bool WindowsPlatform::Init()
 
     // Get user name string
     String userName;
+    tmp = ARRAY_COUNT(buffer);
     if (GetUserNameW(buffer, &tmp))
     {
         userName = String(buffer);
     }
     OnPlatformUserAdd(New<User>(userName));
 
+#if !PLATFORM_SDL
     WindowsInput::Init();
+#endif
 
     return false;
 }
@@ -822,7 +839,9 @@ void WindowsPlatform::LogInfo()
 
 void WindowsPlatform::Tick()
 {
+#if !PLATFORM_SDL
     WindowsInput::Update();
+#endif
 
     // Check to see if any messages are waiting in the queue
     MSG msg;
@@ -853,15 +872,17 @@ void WindowsPlatform::Exit()
     FlaxDbgHelpUnlock();
 #endif
 
+#if !PLATFORM_SDL
     // Unregister app class
-    UnregisterClassW(ApplicationWindowClass, nullptr);
+    UnregisterClassW(ApplicationClassName, nullptr);
+#endif
 
     Win32Platform::Exit();
 }
 
 #if !BUILD_RELEASE
 
-void WindowsPlatform::Log(const StringView& msg)
+void WindowsPlatform::Log(const StringView& msg, int32 logType)
 {
     Char buffer[512];
     Char* str;
@@ -931,9 +952,16 @@ BatteryInfo WindowsPlatform::GetBatteryInfo()
     return info;
 }
 
+#if !PLATFORM_SDL
 int32 WindowsPlatform::GetDpi()
 {
     return SystemDpi;
+}
+#endif
+
+String WindowsPlatform::GetUserLanguage()
+{
+    return UserLanguage.HasChars() ? UserLanguage : UserLocale;
 }
 
 String WindowsPlatform::GetUserLocaleName()
@@ -1117,6 +1145,8 @@ void ReadPipe(HANDLE pipe, Array<char>& rawData, Array<Char>& logData, LogType l
         {
             // Skip Windows-style lines
             rawData.RemoveAllKeepOrder('\r');
+            if (rawData.IsEmpty())
+                return;
 
             // Remove last new line character
             if (rawData.Last() == '\n')
@@ -1168,6 +1198,11 @@ int32 WindowsPlatform::CreateProcess(CreateProcessSettings& settings)
             DWORD exitCode;
             if (GetExitCodeProcess(shExecInfo.hProcess, &exitCode) != 0)
                 result = exitCode;
+            CloseHandle(shExecInfo.hProcess);
+        }
+        else if (shExecInfo.hProcess)
+        {
+            // Not waiting for the process, so close its handle (SEE_MASK_NOCLOSEPROCESS returns it)
             CloseHandle(shExecInfo.hProcess);
         }
     }
@@ -1311,10 +1346,12 @@ int32 WindowsPlatform::CreateProcess(CreateProcessSettings& settings)
     return result;
 }
 
+#if !PLATFORM_SDL
 Window* WindowsPlatform::CreateWindow(const CreateWindowSettings& settings)
 {
     return New<WindowsWindow>(settings);
 }
+#endif
 
 void* WindowsPlatform::LoadLibrary(const Char* filename)
 {
@@ -1539,6 +1576,51 @@ void WindowsPlatform::CollectCrashData(const String& crashDataFolder, void* cont
     DWORD threadID;
     const auto handle = CreateThread(0, 0x8000, threadFunc, &crashInfo, 0, &threadID);
     WaitForSingleObject(handle, INFINITE);
+}
+
+#endif
+
+#if USE_EDITOR
+
+#include "Engine/Core/Math/Color32.h"
+
+WIN_API COLORREF WIN_API_CALLCONV GetPixel(_In_ HDC hdc, _In_ int x, _In_ int y);
+#define GetRValue(rgb) (LOBYTE(rgb))
+#define GetGValue(rgb) (LOBYTE(((WORD)(rgb)) >> 8))
+#define GetBValue(rgb) (LOBYTE((rgb) >> 16))
+#pragma comment(lib, "Gdi32.lib")
+
+static HHOOK MouseCallbackHook;
+
+LRESULT CALLBACK OnScreenUtilsMouseCallback(_In_ int nCode, _In_ WPARAM wParam, _In_ LPARAM lParam)
+{
+    if (nCode >= 0 && wParam == WM_LBUTTONDOWN)
+    {
+        UnhookWindowsHookEx(MouseCallbackHook);
+
+        // Push event with the picked color
+        const Float2 cursorPos = Platform::GetMousePosition();
+        const Color32 colorPicked = PlatformBase::GetScreenColorAt(cursorPos);
+        PlatformBase::PickScreenColorDone(colorPicked);
+        return 1;
+    }
+    return CallNextHookEx(NULL, nCode, wParam, lParam);
+}
+
+Color32 WindowsPlatform::GetScreenColorAt(const Float2& pos)
+{
+    PROFILE_CPU();
+    HDC deviceContext = GetDC(NULL);
+    COLORREF color = GetPixel(deviceContext, (int)pos.X, (int)pos.Y);
+    ReleaseDC(NULL, deviceContext);
+    return Color32(GetRValue(color), GetGValue(color), GetBValue(color), 255);
+}
+
+void WindowsPlatform::PickScreenColor()
+{
+    MouseCallbackHook = SetWindowsHookEx(WH_MOUSE_LL, OnScreenUtilsMouseCallback, NULL, NULL);
+    if (MouseCallbackHook == NULL)
+        LOG(Warning, "Failed to set mouse hook (GetLastError={})", GetLastError());
 }
 
 #endif

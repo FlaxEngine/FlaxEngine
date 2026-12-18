@@ -18,6 +18,7 @@ namespace Flax.Build.Bindings
             public Stack<ApiTypeInfo> ScopeTypeStack;
             public Stack<AccessLevel> ScopeAccessStack;
             public Dictionary<string, string> PreprocessorDefines;
+            public bool PreprocessorWaitForElse;
             public List<string> StringCache;
 
             public ApiTypeInfo ValidScopeInfoFromStack
@@ -60,6 +61,15 @@ namespace Flax.Build.Bindings
         {
             // Make it a link clickable in Visual Studio build output
             return $"{context.File.Name}({context.Tokenizer.CurrentLine}): {msg}";
+        }
+
+        private static string GetBuildErrorLocation(ApiTypeInfo typeInfo, string msg)
+        {
+            // Make it a link clickable in Visual Studio build output
+            var file = typeInfo.File;
+            if (file != null)
+                return $"{file.Name}(0): {msg}";
+            return msg;
         }
 
         private static string[] ParseComment(ref ParsingContext context)
@@ -402,9 +412,9 @@ namespace Flax.Build.Bindings
                 {
                     currentParam.Name = token.Value;
                 }
-                // Support nameless arguments. assume optional usage
                 else
                 {
+                    // Support nameless arguments (assumes optional usage)
                     context.Tokenizer.PreviousToken();
                     if (string.IsNullOrEmpty(currentParam.Attributes))
                         currentParam.Attributes = "Optional";
@@ -465,6 +475,8 @@ namespace Flax.Build.Bindings
 
                 // Check for end or next param
                 token = context.Tokenizer.ExpectAnyTokens(new[] { TokenType.Comma, TokenType.RightParent });
+                if (currentParam.DefaultValue != null && context.PreprocessorDefines.TryGetValue(currentParam.DefaultValue, out var define))
+                    currentParam.DefaultValue = define; // Default value wrapped into preprocessor define (can be conditional)
                 if (token.Type == TokenType.Comma)
                 {
                     parameters.Add(currentParam);
@@ -1042,7 +1054,8 @@ namespace Flax.Build.Bindings
                 propertyInfo.Getter = functionInfo;
             else
                 propertyInfo.Setter = functionInfo;
-            propertyInfo.DeprecatedMessage = functionInfo.DeprecatedMessage;
+            if (propertyInfo.DeprecatedMessage == null)
+                propertyInfo.DeprecatedMessage = functionInfo.DeprecatedMessage;
             propertyInfo.IsHidden |= functionInfo.IsHidden;
 
             if (propertyInfo.Getter != null && propertyInfo.Setter != null)
@@ -1206,6 +1219,7 @@ namespace Flax.Build.Bindings
                     token = context.Tokenizer.NextToken();
                     if (token.Type == TokenType.Equal)
                     {
+                        // Rean enum value
                         token = context.Tokenizer.NextToken();
                         entry.Value = string.Empty;
                         while (token.Type != TokenType.EndOfFile &&
@@ -1215,6 +1229,10 @@ namespace Flax.Build.Bindings
                             entry.Value += token.Value;
                             token = context.Tokenizer.NextToken(true);
                         }
+
+                        // Optionally swap with preprocessor define
+                        if (context.PreprocessorDefines.TryGetValue(entry.Value, out var define))
+                            entry.Value = define;
                     }
                     context.Tokenizer.PreviousToken();
 

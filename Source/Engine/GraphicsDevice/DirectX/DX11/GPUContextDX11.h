@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Engine/Core/Math/Vector4.h"
 #include "Engine/Graphics/GPUContext.h"
 #include "GPUDeviceDX11.h"
 #include "GPUPipelineStateDX11.h"
@@ -31,6 +32,7 @@ private:
 #endif
     int32 _maxUASlots;
     bool _flushOnDispatch;
+    bool _depthBounds;
 
     // Output Merger
     bool _omDirtyFlag;
@@ -113,6 +115,7 @@ private:
     void flushIA();
     void onDrawCall();
     void onDispatch(GPUShaderProgramCS* shader);
+    void SetDepthBounds(bool enable, float minDepth, float maxDepth);
 
 public:
 
@@ -154,11 +157,14 @@ public:
     void DrawIndexedInstanced(uint32 indicesCount, uint32 instanceCount, int32 startInstance, int32 startVertex, int32 startIndex) override;
     void DrawInstancedIndirect(GPUBuffer* bufferForArgs, uint32 offsetForArgs) override;
     void DrawIndexedInstancedIndirect(GPUBuffer* bufferForArgs, uint32 offsetForArgs) override;
+    uint64 BeginQuery(GPUQueryType type) override;
+    void EndQuery(uint64 queryID) override;
     void SetViewport(const Viewport& viewport) override;
     void SetScissor(const Rectangle& scissorRect) override;
+    void SetDepthBounds(float minDepth, float maxDepth) override;
     GPUPipelineState* GetState() const override;
     void SetState(GPUPipelineState* state) override;
-    void ClearState() override;
+    void ResetState() override;
     void FlushState() override;
     void Flush() override;
     void UpdateBuffer(GPUBuffer* buffer, const void* data, uint32 size, uint32 offset) override;

@@ -14,6 +14,7 @@
 #include "Engine/Graphics/GPUContext.h"
 #include "Engine/Graphics/GPUPass.h"
 #include "Engine/Graphics/RenderTools.h"
+#include "Engine/Graphics/RenderContext.h"
 #include "Engine/Graphics/Shaders/GPUVertexLayout.h"
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Profiler/ProfilerMemory.h"
@@ -41,7 +42,7 @@ PACK_STRUCT(struct SpriteParticleVertex
 class SpriteParticleRenderer
 {
 public:
-    volatile int64 Ready = 0;
+    volatile intptr Ready = 0;
     GPUBuffer* VB = nullptr;
     GPUBuffer* IB = nullptr;
     const static int32 VertexCount = 4;
@@ -175,7 +176,9 @@ void Particles::OnEffectDestroy(ParticleEffect* effect)
 {
     UpdateList.Remove(effect);
 #if COMPILE_WITH_GPU_PARTICLES
+    GpuUpdateListLocker.Lock();
     GpuUpdateList.Remove(effect);
+    GpuUpdateListLocker.Unlock();
 #endif
 }
 
@@ -677,11 +680,10 @@ void CleanupGPUParticlesSorting()
     SAFE_DELETE_GPU_RESOURCE(GPUIndirectArgsBuffer);
 }
 
-void DrawEmittersGPU(RenderContextBatch& renderContextBatch)
+void DrawEmittersGPU(GPUContext* context, RenderContextBatch& renderContextBatch)
 {
     PROFILE_GPU_CPU_NAMED("DrawEmittersGPU");
     ScopeReadLock systemScope(Particles::SystemLocker);
-    GPUContext* context = GPUDevice::Instance->GetMainContext();
 
     // Count draws and sorting passes needed for resources allocation
     uint32 indirectArgsSize = 0;
@@ -696,10 +698,10 @@ void DrawEmittersGPU(RenderContextBatch& renderContextBatch)
     if (sorting && GPUParticlesSorting == nullptr)
     {
         // TODO: preload shader if platform supports GPU particles (eg. inside ParticleEmitter::load if it's GPU sim with any sort module)
-        GPUParticlesSorting = Content::LoadAsyncInternal<Shader>(TEXT("Shaders/GPUParticlesSorting"));
+        GPUParticlesSorting = Content::LoadAsyncInternal<Shader>(TEXT("Shaders/Utils/GPUParticlesSorting"));
 #if COMPILE_WITH_DEV_ENV
         if (GPUParticlesSorting)
-            GPUParticlesSorting.Get()->OnReloading.Bind<OnShaderReloading>();
+            GPUParticlesSorting.Get()->Reloading.Bind<OnShaderReloading>();
 #endif
     }
     if (GPUParticlesSorting == nullptr || !GPUParticlesSorting->IsLoaded())
@@ -709,7 +711,7 @@ void DrawEmittersGPU(RenderContextBatch& renderContextBatch)
     }
     else if (!GPUParticlesSortingCB)
     {
-        const auto shader = GPUParticlesSorting->GetShader();
+        const auto shader = GPUParticlesSorting->GPU;
         const StringAnsiView CS_Sort("CS_Sort");
         GPUParticlesSortingCS[0] = shader->GetCS(CS_Sort, 0);
         GPUParticlesSortingCS[1] = shader->GetCS(CS_Sort, 1);
@@ -1124,9 +1126,9 @@ void DrawEmitterGPU(RenderContextBatch& renderContextBatch, ParticleBuffer* buff
     if (GPUEmitterDraws.Count() == 0)
     {
         // The first emitter schedules the drawing of all batched draws
-        renderContextBatch.GetMainContext().List->AddDelayedDraw([](RenderContextBatch& renderContextBatch, int32 contextIndex)
+        renderContextBatch.GetMainContext().List->AddDelayedDraw([](GPUContext* context, RenderContextBatch& renderContextBatch, int32 renderContextIndex)
         {
-            DrawEmittersGPU(renderContextBatch);
+            DrawEmittersGPU(context, renderContextBatch);
         });
     }
     GPUEmitterDraws.Add({ buffer, drawCall, drawModes, staticFlags, bounds, renderModulesIndices, indirectArgsSize, sortOrder, sorting });
@@ -1135,14 +1137,14 @@ void DrawEmitterGPU(RenderContextBatch& renderContextBatch, ParticleBuffer* buff
 
 #endif
 
-void Particles::DrawParticles(RenderContextBatch& renderContextBatch, ParticleEffect* effect)
+void Particles::DrawParticles(RenderContextBatch& renderContextBatch, ParticleEffect* effect, DrawPass drawModes)
 {
     PROFILE_CPU();
     PROFILE_MEM(Particles);
 
     // Drawing assumes that all views within a batch have the same Origin
     const Vector3& viewOrigin = renderContextBatch.GetMainContext().View.Origin;
-    BoundingSphere bounds = effect->GetSphere();
+    BoundingSphere bounds = effect->GetBoundingSphere();
     bounds.Center -= viewOrigin;
 
     // Cull particles against all views
@@ -1151,7 +1153,7 @@ void Particles::DrawParticles(RenderContextBatch& renderContextBatch, ParticleEf
     for (int32 i = 0; i < renderContextBatch.Contexts.Count(); i++)
     {
         const RenderView& view = renderContextBatch.Contexts.Get()[i].View;
-        const bool visible = (view.Pass & effect->DrawModes) != DrawPass::None && (view.IsCullingDisabled || view.CullingFrustum.Intersects(bounds));
+        const bool visible = (view.Pass & drawModes) != DrawPass::None && (view.IsCullingDisabled || view.CullingFrustum.Intersects(bounds));
         if (visible)
         {
             drawAnyView = true;
@@ -1161,7 +1163,7 @@ void Particles::DrawParticles(RenderContextBatch& renderContextBatch, ParticleEf
     }
     if (drawAnyView == false)
         return;
-    viewsDrawModes &= effect->DrawModes;
+    viewsDrawModes &= drawModes;
 
     // Setup
     ScopeReadLock systemScope(SystemLocker);
@@ -1703,7 +1705,7 @@ void ParticlesSystem::Job(int32 index)
         // Calculate new time position
         const float startTime = (float)track.AsEmitter.StartFrame / fps;
         const float durationTime = (float)track.AsEmitter.DurationFrames / fps;
-        const bool canSpawn = startTime <= instance.Time && instance.Time <= startTime + durationTime;
+        const bool canSpawn = startTime <= instance.Time && instance.Time <= startTime + durationTime && effect->CanSpawn;
 
         // Update instance data
         data.Sync(effect->Instance, particleSystem, track.AsEmitter.Index);

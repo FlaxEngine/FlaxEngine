@@ -48,8 +48,23 @@ namespace Flax.Build.Projects
         VisualStudioCode,
 
         /// <summary>
+        /// CMake.
+        /// </summary>
+        CMake,
+
+        /// <summary>
         /// XCode.
         /// </summary>
         XCode,
+
+        /// <summary>
+        /// Omnisharp.
+        /// </summary>
+        Omnisharp,
+
+        /// <summary>
+        /// clangd language server.
+        /// </summary>
+        Clangd,
     }
 }

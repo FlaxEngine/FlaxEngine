@@ -43,7 +43,6 @@ namespace FlaxEditor.Windows
             {
                 { PlatformType.Windows, new Windows() },
                 { PlatformType.XboxOne, new XboxOne() },
-                { PlatformType.UWP, new UWP() },
                 { PlatformType.Linux, new Linux() },
                 { PlatformType.PS4, new PS4() },
                 { PlatformType.XboxScarlett, new XboxScarlett() },
@@ -52,6 +51,7 @@ namespace FlaxEditor.Windows
                 { PlatformType.PS5, new PS5() },
                 { PlatformType.Mac, new Mac() },
                 { PlatformType.iOS, new iOS() },
+                { PlatformType.Web, new Web() },
             };
 
             public BuildTabProxy(GameCookerWindow win, PlatformSelector platformSelector)
@@ -122,6 +122,7 @@ namespace FlaxEditor.Windows
                     {
                     case BuildPlatform.LinuxX64:
                     case BuildPlatform.AndroidARM64:
+                    case BuildPlatform.Web:
                         IsSupported = true;
                         break;
                     default:
@@ -135,6 +136,7 @@ namespace FlaxEditor.Windows
                     case BuildPlatform.MacOSARM64:
                     case BuildPlatform.iOSARM64:
                     case BuildPlatform.AndroidARM64:
+                    case BuildPlatform.Web:
                         IsSupported = true;
                         break;
                     default:
@@ -161,10 +163,9 @@ namespace FlaxEditor.Windows
 #if PLATFORM_WINDOWS
                         case BuildPlatform.Windows32:
                         case BuildPlatform.Windows64:
-                        case BuildPlatform.UWPx86:
-                        case BuildPlatform.UWPx64:
                         case BuildPlatform.LinuxX64:
                         case BuildPlatform.AndroidARM64:
+                        case BuildPlatform.Web:
                             text += "\nUse Flax Launcher and download the required package.";
                             break;
 #endif
@@ -209,11 +210,6 @@ namespace FlaxEditor.Windows
             class Windows : Platform
             {
                 protected override BuildPlatform BuildPlatform => BuildPlatform.Windows64;
-            }
-
-            class UWP : Platform
-            {
-                protected override BuildPlatform BuildPlatform => BuildPlatform.UWPx64;
             }
 
             class XboxOne : Platform
@@ -538,6 +534,11 @@ namespace FlaxEditor.Windows
                 protected override BuildPlatform BuildPlatform => BuildPlatform.iOSARM64;
             }
 
+            class Web : Platform
+            {
+                protected override BuildPlatform BuildPlatform => BuildPlatform.Web;
+            }
+
             class Editor : CustomEditor
             {
                 private PlatformType _platform;
@@ -564,10 +565,6 @@ namespace FlaxEditor.Windows
                         case PlatformType.XboxOne:
                             name = "Xbox One";
                             break;
-                        case PlatformType.UWP:
-                            name = "Windows Store";
-                            layout.Label("UWP (Windows Store) platform has been deprecated and is no longer supported", TextAlignment.Center).Label.TextColor = Color.Red;
-                            break;
                         case PlatformType.Linux:
                             name = "Linux";
                             break;
@@ -591,6 +588,10 @@ namespace FlaxEditor.Windows
                             break;
                         case PlatformType.iOS:
                             name = "iOS";
+                            break;
+                        case PlatformType.Web:
+                            name = "Web";
+                            layout.Label("Web platform is experimental and some features are not finished yet (eg. C# scripting)", TextAlignment.Center).Label.TextColor = Color.Yellow;
                             break;
                         default:
                             name = Utilities.Utils.GetPropertyNameUI(_platform.ToString());
@@ -840,6 +841,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Game Cooker";
+            Icon = editor.Icons.General_Cooker;
 
             var sections = new Tabs
             {
@@ -912,6 +914,15 @@ namespace FlaxEditor.Windows
         internal void ExitOnBuildQueueEnd()
         {
             _exitOnBuildEnd = true;
+        }
+
+        /// <summary>
+        /// Returns true if can cook game now (based on editor state).
+        /// </summary>
+        /// <returns>True if can cook, otherwise false.</returns>
+        public bool CanCook()
+        {
+            return !GameCooker.IsRunning && Editor.StateMachine.CurrentState.CanCookGame;
         }
 
         /// <summary>
@@ -1277,7 +1288,7 @@ namespace FlaxEditor.Windows
         public override void OnUpdate()
         {
             // Building queue
-            if (!GameCooker.IsRunning)
+            if (CanCook())
             {
                 if (_buildingQueue.Count > 0)
                 {

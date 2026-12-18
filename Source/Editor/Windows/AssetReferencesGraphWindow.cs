@@ -165,6 +165,7 @@ namespace FlaxEditor.Windows
         {
             _item = assetItem;
             Title = _item.ShortName + " References";
+            Icon = editor.Icons.General_Browser;
 
             _tempFolder = StringUtils.NormalizePath(Path.GetDirectoryName(Globals.TemporaryFolder));
             _cacheFolder = Path.Combine(Globals.ProjectCacheFolder, "References");

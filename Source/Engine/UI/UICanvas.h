@@ -7,14 +7,14 @@
 /// <summary>
 /// Root of the UI structure. Renders GUI and handles input events forwarding.
 /// </summary>
-API_CLASS(Sealed, NoConstructor, Attributes="ActorContextMenu(\"New/UI/UI Canvas\"), ActorToolbox(\"GUI\")")
+API_CLASS(Sealed, NoConstructor, Attributes="ActorContextMenu(\"New/UI/UI Canvas\"), ActorToolbox(\"UI\")")
 class FLAXENGINE_API UICanvas : public Actor
 {
     DECLARE_SCENE_OBJECT(UICanvas);
 public:
     // [Actor]
 #if USE_EDITOR
-    BoundingBox GetEditorBox() const override;
+    BoundingBox GetEditorBoundingBox() const override;
 #endif
     void Serialize(SerializeStream& stream, const void* otherObj) override;
     void Deserialize(DeserializeStream& stream, ISerializeModifier* modifier) override;

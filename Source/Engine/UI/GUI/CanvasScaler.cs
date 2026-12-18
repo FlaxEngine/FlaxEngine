@@ -7,7 +7,7 @@ namespace FlaxEngine.GUI
     /// <summary>
     /// UI canvas scaling component for user interface that targets multiple different game resolutions (eg. mobile screens).
     /// </summary>
-    [ActorToolbox("GUI")]
+    [ActorToolbox("UI")]
     public class CanvasScaler : ContainerControl
     {
         /// <summary>
@@ -298,6 +298,7 @@ namespace FlaxEngine.GUI
                 {
                 case CanvasRenderMode.WorldSpace:
                 case CanvasRenderMode.WorldSpaceFaceCamera:
+                case CanvasRenderMode.GPUTexture:
                     scale = 1.0f;
                     break;
                 default:
@@ -449,8 +450,7 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public override bool RayCast(ref Float2 location, out Control hit)
         {
-            var p = location / _scale;
-            if (RayCastChildren(ref p, out hit))
+            if (RayCastChildren(ref location, out hit))
                 return true;
             return base.RayCast(ref location, out hit);
         }
@@ -458,15 +458,16 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public override Float2 PointToParent(ref Float2 location)
         {
-            var result = base.PointToParent(ref location);
-            result *= _scale;
+            var result = location * _scale;
+            result = base.PointToParent(ref result);
             return result;
         }
 
         /// <inheritdoc />
         public override Float2 PointFromParent(ref Float2 location)
         {
-            var result = base.PointFromParent(ref location);
+            // Reverse PointToParent
+            var result =  base.PointFromParent(ref location);
             result /= _scale;
             return result;
         }

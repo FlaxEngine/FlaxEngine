@@ -123,6 +123,8 @@ namespace FlaxEditor.CustomEditors.Editors
         {
             base.Refresh();
 
+            if (Picker == null)
+                return;
             var differentValues = HasDifferentValues;
             Picker.DifferentValues = differentValues;
             if (!differentValues)
@@ -368,7 +370,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 SetValue(Editor.Instance.ContentDatabase.Find(Utilities.Utils.ToPathAbsolute(path)));
             else if (value is Asset)
                 SetValue(FlaxEngine.Content.LoadAsync(path));
-            else if (value is string)
+            else if (value is string || Values.Type == typeof(string))
                 SetValue(path);
         }
 

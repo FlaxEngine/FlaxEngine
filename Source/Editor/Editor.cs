@@ -23,6 +23,7 @@ using FlaxEngine.Assertions;
 using FlaxEngine.GUI;
 using FlaxEngine.Interop;
 using FlaxEngine.Json;
+using FlaxEngine.Utilities;
 
 #pragma warning disable CS1591
 
@@ -185,9 +186,9 @@ namespace FlaxEditor
         public EditorUndo Undo;
 
         /// <summary>
-        /// The icons container.
+        /// The icons manager.
         /// </summary>
-        public EditorIcons Icons;
+        public IconsModule Icons;
 
         /// <summary>
         /// Gets the main transform gizmo used by the <see cref="SceneEditorWindow"/>.
@@ -272,8 +273,7 @@ namespace FlaxEditor
             Profiler.EndEvent();
 
             Profiler.BeginEvent("Icons");
-            Icons = new EditorIcons();
-            Icons.LoadIcons();
+            Icons = new IconsModule(this);
             Profiler.EndEvent();
 
             // Create common editor modules
@@ -282,6 +282,7 @@ namespace FlaxEditor
             RegisterModule(ProjectCache = new ProjectCacheModule(this));
             RegisterModule(Scene = new SceneModule(this));
             RegisterModule(Windows = new WindowsModule(this));
+            RegisterModule(Icons);
             RegisterModule(UI = new UIModule(this));
             RegisterModule(Thumbnails = new ThumbnailsModule(this));
             RegisterModule(Simulation = new SimulationModule(this));
@@ -406,7 +407,6 @@ namespace FlaxEditor
 
             // Close splash and show main window
             CloseSplashScreen();
-            Assert.IsNotNull(Windows.MainWindow);
             if (!IsHeadlessMode)
             {
                 Windows.MainWindow.Show();
@@ -654,7 +654,9 @@ namespace FlaxEditor
             GameSettings.Save(new WindowsPlatformSettings());
             GameSettings.Save(new LinuxPlatformSettings());
             GameSettings.Save(new AndroidPlatformSettings());
-            GameSettings.Save(new UWPPlatformSettings());
+            GameSettings.Save(new MacPlatformSettings());
+            GameSettings.Save(new iOSPlatformSettings());
+            GameSettings.Save(new WebPlatformSettings());
         }
 
         internal void OnPlayBeginning()
@@ -738,7 +740,7 @@ namespace FlaxEditor
                 var procSettings = new CreateProcessSettings
                 {
                     FileName = Platform.ExecutableFilePath,
-                    Arguments = string.Format("-project \"{0}\"" + (_projectIsNew ? " -new" : string.Empty), _projectToOpen),
+                    Arguments = string.Format("-project=\"{0}\"" + (_projectIsNew ? " -new" : string.Empty), _projectToOpen),
                     ShellExecute = true,
                     WaitForEnd = false,
                     HiddenWindow = false,
@@ -1308,6 +1310,18 @@ namespace FlaxEditor
         {
             var isActive = StateMachine.BuildingScenesState.IsActive;
             var msg = isActive ? "Cancel baking scenes data?" : "Start baking scenes data?";
+            var actions = Options.Options.General.BuildActions;
+            if (!isActive && actions != null && actions.Length != 0)
+            {
+                msg += "\n(";
+                for (int i = 0; i < actions.Length; i++)
+                {
+                    if (i != 0)
+                        msg += ", ";
+                    msg += actions[i];
+                }
+                msg += ")";
+            }
             if (MessageBox.Show(msg, "Scene Data building", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
             if (isActive)
@@ -1335,10 +1349,7 @@ namespace FlaxEditor
         {
             var scenes = Level.Scenes;
             for (int i = 0; i < scenes.Length; i++)
-            {
                 scenes[i].ClearLightmaps();
-            }
-
             Scene.MarkSceneEdited(scenes);
         }
 
@@ -1370,7 +1381,7 @@ namespace FlaxEditor
         public void BuildCSG()
         {
             var scenes = Level.Scenes;
-            scenes.ToList().ForEach(x => x.BuildCSG(0));
+            scenes.ForEach(x => x.BuildCSG(0));
             Scene.MarkSceneEdited(scenes);
         }
 
@@ -1380,8 +1391,9 @@ namespace FlaxEditor
         public void BuildNavMesh()
         {
             var scenes = Level.Scenes;
-            scenes.ToList().ForEach(x => Navigation.BuildNavMesh(x, 0));
+            Navigation.BuildNavMesh();
             Scene.MarkSceneEdited(scenes);
+            ProgressReporting.NavMeshBuilding.DirtyScenesOnEnd = true;
         }
 
         /// <summary>
@@ -1390,6 +1402,7 @@ namespace FlaxEditor
         public void BuildAllMeshesSDF()
         {
             var models = new List<Model>();
+            var forceRebuild = Input.GetKey(KeyboardKeys.F);
             Scene.ExecuteOnGraph(node =>
             {
                 if (node is StaticModelNode staticModelNode && staticModelNode.Actor is StaticModel staticModel)
@@ -1399,7 +1412,7 @@ namespace FlaxEditor
                         model != null &&
                         !models.Contains(model) &&
                         !model.IsVirtual &&
-                        model.SDF.Texture == null)
+                        (forceRebuild || model.SDF.Texture == null))
                     {
                         models.Add(model);
                     }
@@ -1412,7 +1425,17 @@ namespace FlaxEditor
                 {
                     var model = models[i];
                     Log($"[{i}/{models.Count}] Generating SDF for {model}");
-                    if (!model.GenerateSDF())
+                    float resolutionScale = 1.0f, backfacesThreshold = 0.6f;
+                    int lodIndex = 6;
+                    bool useGPU = true;
+                    var sdf = model.SDF;
+                    if (sdf.Texture != null)
+                    {
+                        // Preserve options set on this model
+                        resolutionScale = sdf.ResolutionScale;
+                        lodIndex = sdf.LOD;
+                    }
+                    if (!model.GenerateSDF(resolutionScale, lodIndex, true, backfacesThreshold, useGPU))
                         model.Save();
                 }
             });
@@ -1468,6 +1491,16 @@ namespace FlaxEditor
             if (preset == null)
             {
                 Editor.LogWarning("Missing preset.");
+                if (settings.Presets != null)
+                {
+                    Editor.LogWarning("Available presets:");
+                    foreach (var p in settings.Presets)
+                    {
+                        Editor.LogWarning($"   > {p.Name}");
+                        foreach (var t in p.Targets)
+                            Editor.LogWarning($"     * {t.Name} ({t.Platform}, {t.Mode})");
+                    }
+                }
                 return true;
             }
 
@@ -1513,11 +1546,14 @@ namespace FlaxEditor
 
         internal bool Internal_HasGameViewportFocus()
         {
-            if (Windows.GameWin != null && Windows.GameWin.ContainsFocus)
+            var gameWin = Windows.GameWin;
+            if (gameWin != null && gameWin.ContainsFocus)
             {
-                var win = Windows.GameWin.Root;
+                var win = gameWin.Root;
                 if (win?.RootWindow is WindowRootControl root && root.Window && root.Window.IsFocused)
                 {
+                    if (gameWin.Parent is GUI.Docking.DockPanelProxy dockPanel && dockPanel.IsUsingDockPanel)
+                        return false;
                     if (StateMachine.IsPlayMode && StateMachine.PlayingState.IsPaused)
                         return false;
                     return true;

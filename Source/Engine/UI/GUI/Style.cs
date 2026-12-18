@@ -1,5 +1,7 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+using System;
+
 namespace FlaxEngine.GUI
 {
     /// <summary>
@@ -75,15 +77,28 @@ namespace FlaxEngine.GUI
         public Color Background;
 
         /// <summary>
+        /// The background secondary tone color for list/tree/table/grid bi-coloring.
+        /// </summary>
+        [EditorOrder(61)]
+        public Color BackgroundTone;
+
+        /// <summary>
         /// The light background color.
         /// </summary>
         [EditorOrder(70)]
         public Color LightBackground;
 
         /// <summary>
-        /// The drag window color.
+        /// The dark background color.
         /// </summary>
         [EditorOrder(80)]
+        public Color DarkBackground;
+
+        /// <summary>
+        /// The drag window color.
+        /// [Deprecated in v1.14]
+        /// </summary>
+        [HideInEditor, Obsolete("Not used anymore. Deprecated in v1.14.")]
         public Color DragWindow;
 
         /// <summary>
@@ -165,10 +180,34 @@ namespace FlaxEngine.GUI
         public Color CollectionBackgroundColor;
 
         /// <summary>
-        /// The progress normal color.
+        /// The progress bar normal color.
         /// </summary>
         [EditorOrder(200)]
         public Color ProgressNormal;
+
+        /// <summary>
+        /// The progress bar warning color.
+        /// </summary>
+        [EditorOrder(201)]
+        public Color ProgressWarning;
+
+        /// <summary>
+        /// The progress bar error color.
+        /// </summary>
+        [EditorOrder(201)]
+        public Color ProgressError;
+
+        /// <summary>
+        /// The background color for text selection.
+        /// </summary>
+        [EditorOrder(202)]
+        public Color SearchHighlight;
+
+        /// <summary>
+        /// The border color for text selection.
+        /// </summary>
+        [EditorOrder(203)]
+        public Color SearchHighlightBorder;
 
         /// <summary>
         /// The selection and drag drop highlights colors.
@@ -286,6 +325,22 @@ namespace FlaxEngine.GUI
             /// Color of the Statusbar in its failed state (e.g. with compilation errors)
             /// </summary>
             public Color Failed;
+        }
+
+        internal void DrawArrow(ref Rectangle rect, ref Color color, bool opened, float animProgress = 1.0f)
+        {
+            if (animProgress > 1.0f)
+            {
+                Render2D.DrawSprite(opened ? ArrowDown : ArrowRight, rect, color);
+            }
+            else
+            {
+                var angle = (opened ? animProgress : 1.0f - animProgress) * Mathf.PiOverTwo;
+                var rot = Matrix3x3.Translation2D(-rect.Center) * Matrix3x3.RotationZ(angle) * Matrix3x3.Translation2D(rect.Center);
+                Render2D.PushTransform(ref rot);
+                Render2D.DrawSprite(ArrowRight, rect, color);
+                Render2D.PopTransform();
+            }
         }
     }
 }

@@ -39,8 +39,17 @@ namespace FlaxEditor.Surface
         {
             "Newtonsoft.Json.",
             "System.Array",
+            "System.ComponentModel.",
             "System.Linq.Expressions.",
             "System.Reflection.",
+            "System.Numerics.",
+            "System.Runtime.CompilerServices.",
+            "System.Runtime.InteropServices.",
+            "System.Runtime.Intrinsics.",
+            "System.Security.",
+            "System.Text.",
+            "System.Xml.",
+            "MS.",
         };
 
         private static NodesCache _nodesCache = new NodesCache(IterateNodesCache);
@@ -186,6 +195,9 @@ namespace FlaxEditor.Surface
 
         /// <inheritdoc />
         public override bool CanSetParameters => true;
+
+        /// <inheritdoc />
+        public override bool CanShowPrivateParameters => true;
 
         /// <inheritdoc />
         public override bool UseContextMenuDescriptionPanel => true;

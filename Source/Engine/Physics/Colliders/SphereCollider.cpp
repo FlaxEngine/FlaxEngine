@@ -26,7 +26,7 @@ void SphereCollider::SetRadius(const float value)
 
 void SphereCollider::DrawPhysicsDebug(RenderView& view)
 {
-    const BoundingSphere sphere(_sphere.Center - view.Origin, _sphere.Radius);
+    const BoundingSphere sphere(_sphere.Center - view.Origin, Math::Abs(_sphere.Radius));
     if (!view.CullingFrustum.Intersects(sphere))
         return;
     if (view.Mode == ViewMode::PhysicsColliders && !GetIsTrigger())
@@ -43,7 +43,7 @@ void SphereCollider::OnDebugDrawSelf()
 void SphereCollider::OnDebugDrawSelected()
 {
     OnDebugDrawSelf();
-
+    DEBUG_DRAW_SPHERE(_sphere, Color::GreenYellow.AlphaMultiplied(0.1f), 0, true);
     if (_contactOffset > 0)
     {
         BoundingSphere contactBounds = _sphere;

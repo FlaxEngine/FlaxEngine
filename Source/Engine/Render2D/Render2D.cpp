@@ -2,6 +2,7 @@
 
 #include "Render2D.h"
 #include "Font.h"
+#include "FontAsset.h"
 #include "FontManager.h"
 #include "FontTextureAtlas.h"
 #include "RotatedRectangle.h"
@@ -11,6 +12,7 @@
 #include "Engine/Content/Assets/MaterialBase.h"
 #include "Engine/Content/Content.h"
 #include "Engine/Profiler/Profiler.h"
+#include "Engine/Graphics/Graphics.h"
 #include "Engine/Graphics/GPUContext.h"
 #include "Engine/Graphics/GPUDevice.h"
 #include "Engine/Graphics/GPUPipelineState.h"
@@ -18,6 +20,7 @@
 #include "Engine/Graphics/RenderTask.h"
 #include "Engine/Graphics/RenderTargetPool.h"
 #include "Engine/Graphics/DynamicBuffer.h"
+#include "Engine/Graphics/PixelFormatExtensions.h"
 #include "Engine/Graphics/Shaders/GPUShader.h"
 #include "Engine/Graphics/Shaders/GPUConstantBuffer.h"
 #include "Engine/Graphics/Shaders/GPUVertexLayout.h"
@@ -48,6 +51,9 @@
 
 #define RENDER2D_BLUR_MAX_SAMPLES 64
 
+#define RENDER2D_REMOVE_GAMMA_BEGIN(t, getFormat) const bool removeGamma = IsRemoveGammaEnabled && t && PixelFormatExtensions::IsSRGB(t->getFormat()); if (removeGamma) Features |= RenderingFeatures::RemoveGamma
+#define RENDER2D_REMOVE_GAMMA_END() if (removeGamma) Features &= ~RenderingFeatures::RemoveGamma
+
 // The format for the blur effect temporary buffer
 #define PS_Blur_Format PixelFormat::R8G8B8A8_UNorm
 
@@ -74,6 +80,7 @@ enum class DrawCallType : byte
     FillTexture,
     FillTexturePoint,
     DrawChar,
+    DrawCharMSDF,
     DrawCharMaterial,
     Custom,
     Material,
@@ -164,6 +171,7 @@ struct CachedPSO
     GPUPipelineState* PS_Color_NoAlpha;
 
     GPUPipelineState* PS_Font;
+    GPUPipelineState* PS_FontMSDF;
 
     GPUPipelineState* PS_BlurH;
     GPUPipelineState* PS_BlurV;
@@ -190,7 +198,7 @@ namespace
     GPUContext* Context = nullptr;
     GPUTextureView* Output = nullptr;
     GPUTextureView* DepthBuffer = nullptr;
-    Viewport View;
+    Viewport ViewViewport;
     Matrix ViewProjection;
 
     // Drawing
@@ -199,6 +207,7 @@ namespace
     Array<Float2> Lines2;
     bool IsScissorsRectEmpty;
     bool IsScissorsRectEnabled;
+    bool IsRemoveGammaEnabled;
 
     // Transform
     // Note: we use Matrix3x3 instead of Matrix because we use only 2D transformations on CPU side
@@ -218,8 +227,8 @@ namespace
     CachedPSO PsoDepth;
     CachedPSO PsoNoDepth;
     CachedPSO* CurrentPso = nullptr;
-    DynamicVertexBuffer VB(RENDER2D_INITIAL_VB_CAPACITY, (uint32)sizeof(Render2DVertex), TEXT("Render2D.VB"));
-    DynamicIndexBuffer IB(RENDER2D_INITIAL_IB_CAPACITY, sizeof(uint32), TEXT("Render2D.IB"));
+    DynamicVertexBuffer VB(0, (uint32)sizeof(Render2DVertex), TEXT("Render2D.VB"));
+    DynamicIndexBuffer IB(0, sizeof(uint32), TEXT("Render2D.IB"));
     uint32 VBIndex = 0;
     uint32 IBIndex = 0;
 }
@@ -236,6 +245,13 @@ namespace
 FORCE_INLINE void ApplyTransform(const Float2& value, Float2& result)
 {
     Matrix3x3::Transform2DPoint(value, TransformCached, result);
+}
+
+FORCE_INLINE float GetTransformScale()
+{
+    const Float2 axisX(TransformCached.M11, TransformCached.M12);
+    const Float2 axisY(TransformCached.M21, TransformCached.M22);
+    return (axisX.Length() + axisY.Length()) * 0.5f;
 }
 
 void ApplyTransform(const Rectangle& value, RotatedRectangle& result)
@@ -455,6 +471,7 @@ CanDrawCallCallback CanDrawCallBatch[] =
     CanDrawCallCallbackTexture, // FillTexture,
     CanDrawCallCallbackTexture, // FillTexturePoint,
     CanDrawCallCallbackChar, // DrawChar,
+    CanDrawCallCallbackChar, // DrawCharMSDF,
     CanDrawCallCallbackCharMaterial, // DrawCharMaterial,
     CanDrawCallCallbackFalse, // Custom,
     CanDrawCallCallbackMaterial, // Material,
@@ -515,6 +532,12 @@ bool CachedPSO::Init(GPUShader* shader, bool useDepth)
     desc.PS = shader->GetPS("PS_Font");
     PS_Font = GPUDevice::Instance->CreatePipelineState();
     if (PS_Font->Init(desc))
+        return true;
+    //
+    desc.BlendMode = BlendingMode::AlphaBlend;
+    desc.PS = shader->GetPS("PS_FontMSDF");
+    PS_FontMSDF = GPUDevice::Instance->CreatePipelineState();
+    if (PS_FontMSDF->Init(desc))
         return true;
     //
     desc.PS = shader->GetPS("PS_LineAA");
@@ -583,7 +606,7 @@ bool Render2D::IsRendering()
 
 const Viewport& Render2D::GetViewport()
 {
-    return View;
+    return ViewViewport;
 }
 
 #if COMPILE_WITH_DEV_ENV
@@ -605,7 +628,7 @@ bool Render2DService::Init()
     if (GUIShader == nullptr)
         return true;
 #if COMPILE_WITH_DEV_ENV
-    GUIShader.Get()->OnReloading.Bind<OnGUIShaderReloading>();
+    GUIShader.Get()->Reloading.Bind<OnGUIShaderReloading>();
 #endif
 
     VB.SetLayout(GPUVertexLayout::Get({
@@ -617,6 +640,8 @@ bool Render2DService::Init()
     }));
 
     DrawCalls.EnsureCapacity(RENDER2D_INITIAL_DRAW_CALL_CAPACITY);
+    VB.Data.EnsureCapacity(RENDER2D_INITIAL_VB_CAPACITY);
+    IB.Data.EnsureCapacity(RENDER2D_INITIAL_IB_CAPACITY);
 
     return false;
 }
@@ -680,9 +705,10 @@ void Render2D::Begin(GPUContext* context, GPUTextureView* output, GPUTextureView
     Context = context;
     Output = output;
     DepthBuffer = depthBuffer;
-    View = viewport;
+    ViewViewport = viewport;
     ViewProjection = viewProjection;
     DrawCalls.Clear();
+    IsRemoveGammaEnabled = Graphics::GammaColorSpace == false;
 
     // Initialize default transform
     const Matrix3x3 defaultTransform = Matrix3x3::Identity;
@@ -691,7 +717,7 @@ void Render2D::Begin(GPUContext* context, GPUTextureView* output, GPUTextureView
     TransformCached = defaultTransform;
 
     // Initialize default clip mask
-    const Rectangle defaultBounds(viewport.Location, viewport.Size);
+    const Rectangle defaultBounds(Float2::Zero, Float2(GPU_MAX_TEXTURE_SIZE, GPU_MAX_TEXTURE_SIZE));
     const RotatedRectangle defaultMask(defaultBounds);
     ClipLayersStack.Clear();
     ClipLayersStack.Add({ defaultMask, defaultBounds });
@@ -738,7 +764,7 @@ void Render2D::End()
             Output = nullptr;
             return;
         }
-        shader = GUIShader->GetShader();
+        shader = GUIShader->GPU;
     }
 
     // Flush geometry buffers
@@ -751,7 +777,7 @@ void Render2D::End()
     // Set output
     Context->ResetSR();
     Context->SetRenderTarget(DepthBuffer, Output);
-    Context->SetViewportAndScissors(View);
+    Context->SetViewportAndScissors(ViewViewport);
     Context->FlushState();
 
     // Prepare constant buffer
@@ -764,8 +790,8 @@ void Render2D::End()
     // Prepare PSO
     if (!PsoDepth.Inited)
     {
-        PsoDepth.Init(GUIShader.Get()->GetShader(), true);
-        PsoNoDepth.Init(GUIShader.Get()->GetShader(), false);
+        PsoDepth.Init(GUIShader.Get()->GPU, true);
+        PsoNoDepth.Init(GUIShader.Get()->GPU, false);
     }
     CurrentPso = DepthBuffer ? &PsoDepth : &PsoNoDepth;
 
@@ -994,6 +1020,10 @@ void DrawBatch(int32 startIndex, int32 count)
         Context->BindSR(0, d.AsChar.Tex);
         Context->SetState(CurrentPso->PS_Font);
         break;
+    case DrawCallType::DrawCharMSDF:
+        Context->BindSR(0, d.AsChar.Tex);
+        Context->SetState(CurrentPso->PS_FontMSDF);
+        break;
     case DrawCallType::DrawCharMaterial:
     {
         // Apply and bind material
@@ -1022,7 +1052,7 @@ void DrawBatch(int32 startIndex, int32 count)
         Context->DrawIndexed(countIb, 0, d.StartIB);
 
         // Restore pipeline (material apply overrides it)
-        const auto cb = GUIShader->GetShader()->GetCB(0);
+        const auto cb = GUIShader->GPU->GetCB(0);
         Context->BindCB(0, cb);
 
         return;
@@ -1051,7 +1081,7 @@ void DrawBatch(int32 startIndex, int32 count)
         Context->DrawIndexed(countIb, 0, d.StartIB);
 
         // Restore pipeline (material apply overrides it)
-        const auto cb = GUIShader->GetShader()->GetCB(0);
+        const auto cb = GUIShader->GPU->GetCB(0);
         Context->BindCB(0, cb);
 
         return;
@@ -1097,7 +1127,7 @@ void DrawBatch(int32 startIndex, int32 count)
         data.InvBufferSize.X = 1.0f / (float)renderTargetWidth;
         data.InvBufferSize.Y = 1.0f / (float)renderTargetHeight;
         data.SampleCount = ComputeBlurWeights(kernelSize, blurStrength, data.WeightAndOffsets);
-        const auto cb = GUIShader->GetShader()->GetCB(1);
+        const auto cb = GUIShader->GPU->GetCB(1);
         Context->UpdateCB(cb, &data);
         Context->BindCB(1, cb);
 
@@ -1126,7 +1156,7 @@ void DrawBatch(int32 startIndex, int32 count)
         // Restore output
         Context->ResetRenderTarget();
         Context->SetRenderTarget(DepthBuffer, Output);
-        Context->SetViewportAndScissors(View);
+        Context->SetViewportAndScissors(ViewViewport);
         Context->UnBindCB(1);
 
         // Link for drawing final blur as a texture
@@ -1173,7 +1203,8 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
     Float2 invAtlasSize = Float2::One;
     FontCharacterEntry previous;
     int32 kerning;
-    float scale = 1.0f / FontManager::FontScale;
+    const FontOptions& options = font->GetAsset()->GetOptions();
+    const float scale = font->GetScale(1.0f);
     const bool enableFallbackFonts = EnumHasAllFlags(Features, RenderingFeatures::FallbackFonts);
 
     // Render all characters
@@ -1186,7 +1217,7 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
     }
     else
     {
-        drawCall.Type = DrawCallType::DrawChar;
+        drawCall.Type = options.RasterMode == FontRasterMode::MSDF ? DrawCallType::DrawCharMSDF : DrawCallType::DrawChar;
         drawCall.AsChar.Mat = nullptr;
     }
     Float2 pointer = location;
@@ -1200,6 +1231,9 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
         {
             // Get character entry
             font->GetCharacter(currentChar, entry, enableFallbackFonts);
+
+            // Fallback fonts may have different MSDFSize, so we need to calculate scale per character
+            const float entryScale = entry.Font->GetScale(1.0f);
 
             // Check if need to select/change font atlas (since characters even in the same font may be located in different atlases)
             if (fontAtlas == nullptr || entry.TextureIndex != fontAtlasIndex)
@@ -1232,18 +1266,16 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
             {
                 kerning = 0;
             }
-            pointer.X += kerning * scale;
+            pointer.X += kerning * entryScale;
             previous = entry;
 
             // Omit whitespace characters
             if (!isWhitespace)
             {
                 // Calculate character size and atlas coordinates
-                const float x = pointer.X + entry.OffsetX * scale;
-                const float y = pointer.Y + (font->GetHeight() + font->GetDescender() - entry.OffsetY) * scale;
-
-                Rectangle charRect(x, y, entry.UVSize.X * scale, entry.UVSize.Y * scale);
-
+                const float x = pointer.X + entry.OffsetX * entryScale;
+                const float y = pointer.Y - entry.OffsetY * entryScale + (font->GetHeight() + font->GetDescender()) * scale;
+                Rectangle charRect(x, y, entry.UVSize.X * entryScale, entry.UVSize.Y * entryScale);
                 Float2 upperLeftUV = entry.UV * invAtlasSize;
                 Float2 rightBottomUV = (entry.UV + entry.UVSize) * invAtlasSize;
 
@@ -1255,7 +1287,7 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
             }
 
             // Move
-            pointer.X += entry.AdvanceX * scale;
+            pointer.X += entry.AdvanceX * entryScale;
         }
         else
         {
@@ -1288,7 +1320,8 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
     Float2 invAtlasSize = Float2::One;
     FontCharacterEntry previous;
     int32 kerning;
-    float scale = layout.Scale / FontManager::FontScale;
+    const FontOptions& options = font->GetAsset()->GetOptions();
+    const float scale = font->GetScale(layout.Scale);
     const bool enableFallbackFonts = EnumHasAllFlags(Features, RenderingFeatures::FallbackFonts);
 
     // Process text to get lines
@@ -1305,7 +1338,7 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
     }
     else
     {
-        drawCall.Type = DrawCallType::DrawChar;
+        drawCall.Type = options.RasterMode == FontRasterMode::MSDF ? DrawCallType::DrawCharMSDF : DrawCallType::DrawChar;
         drawCall.AsChar.Mat = nullptr;
     }
     for (int32 lineIndex = 0; lineIndex < Lines.Count(); lineIndex++)
@@ -1324,6 +1357,9 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
             {
                 // Get character entry
                 font->GetCharacter(currentChar, entry, enableFallbackFonts);
+
+                // Fallback fonts may have different MSDFSize, so we need to calculate scale per character
+                const float entryScale = entry.Font->GetScale(layout.Scale);
 
                 // Check if need to select/change font atlas (since characters even in the same font may be located in different atlases)
                 if (fontAtlas == nullptr || entry.TextureIndex != fontAtlasIndex)
@@ -1354,19 +1390,17 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
                 {
                     kerning = 0;
                 }
-                pointer.X += (float)kerning * scale;
+                pointer.X += (float)kerning * entryScale;
                 previous = entry;
 
                 // Omit whitespace characters
                 if (!isWhitespace)
                 {
                     // Calculate character size and atlas coordinates
-                    const float x = pointer.X + entry.OffsetX * scale;
-                    const float y = pointer.Y - entry.OffsetY * scale + Math::Ceil((font->GetHeight() + font->GetDescender()) * scale);
-
-                    Rectangle charRect(x, y, entry.UVSize.X * scale, entry.UVSize.Y * scale);
+                    const float x = pointer.X + entry.OffsetX * entryScale;
+                    const float y = pointer.Y - entry.OffsetY * entryScale + Math::Ceil((font->GetHeight() + font->GetDescender()) * scale);
+                    Rectangle charRect(x, y, entry.UVSize.X * entryScale, entry.UVSize.Y * entryScale);
                     charRect.Offset(layout.Bounds.Location);
-
                     Float2 upperLeftUV = entry.UV * invAtlasSize;
                     Float2 rightBottomUV = (entry.UV + entry.UVSize) * invAtlasSize;
 
@@ -1378,7 +1412,7 @@ void Render2D::DrawText(Font* font, const StringView& text, const Color& color, 
                 }
 
                 // Move
-                pointer.X += entry.AdvanceX * scale;
+                pointer.X += entry.AdvanceX * entryScale;
             }
         }
     }
@@ -1440,7 +1474,27 @@ void Render2D::DrawRectangle(const Rectangle& rect, const Color& color1, const C
     RENDER2D_CHECK_RENDERING_STATE;
 
     const auto& mask = ClipLayersStack.Peek().Mask;
-    thickness *= (TransformCached.M11 + TransformCached.M22 + TransformCached.M33) * 0.3333333f;
+    float thick = thickness;
+    thickness *= GetTransformScale();
+
+    // When lines thickness is very large, don't use corner caps and place line ends to not overlap
+    if (thickness > 4.0f)
+    {
+        thick *= Math::Lerp(0.6f, 1.0f, Math::Saturate(thick - 4.0f)); // Smooth transition between soft LineAA and harsh FillRect
+        Float2 totalMin = rect.GetUpperLeft() - Float2(thick * 0.5f);
+        Float2 totalMax = rect.GetBottomRight() + Float2(thick * 0.5f);
+        Float2 size = totalMax - totalMin;
+        Render2DDrawCall& drawCall = DrawCalls.AddOne();
+        drawCall.Type = NeedAlphaWithTint(color1, color2, color3, color4) ? DrawCallType::FillRect : DrawCallType::FillRectNoAlpha;
+        drawCall.StartIB = IBIndex;
+        drawCall.CountIB = 6 * 4;
+        // TODO: interpolate colors from corners to extended rectangle edges properly
+        WriteRect(Rectangle(totalMin.X, totalMin.Y, size.X, thick), color1, color2, color2, color1);
+        WriteRect(Rectangle(totalMin.X, totalMin.Y + rect.Size.Y, size.X, thick), color4, color3, color3, color4);
+        WriteRect(Rectangle(totalMin.X, totalMin.Y + thick, thick, rect.Size.Y - thick), color1, color1, color4, color4);
+        WriteRect(Rectangle(totalMax.X - thick, totalMin.Y + thick, thick, rect.Size.Y - thick), color2, color2, color3, color3);
+        return;
+    }
 
     Float2 points[5];
     ApplyTransform(rect.GetUpperLeft(), points[0]);
@@ -1583,6 +1637,7 @@ void Render2D::DrawRectangle(const Rectangle& rect, const Color& color1, const C
 void Render2D::DrawTexture(GPUTextureView* rt, const Rectangle& rect, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
+    RENDER2D_REMOVE_GAMMA_BEGIN(rt, GetFormat);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::FillRT;
@@ -1590,11 +1645,14 @@ void Render2D::DrawTexture(GPUTextureView* rt, const Rectangle& rect, const Colo
     drawCall.CountIB = 6;
     drawCall.AsRT.Ptr = rt;
     WriteRect(rect, color);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawTexture(GPUTexture* t, const Rectangle& rect, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall drawCall;
     drawCall.Type = DrawCallType::FillTexture;
@@ -1603,11 +1661,14 @@ void Render2D::DrawTexture(GPUTexture* t, const Rectangle& rect, const Color& co
     drawCall.AsTexture.Ptr = t;
     DrawCalls.Add(drawCall);
     WriteRect(rect, color);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawTexture(TextureBase* t, const Rectangle& rect, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall drawCall;
     drawCall.Type = DrawCallType::FillTexture;
@@ -1616,13 +1677,16 @@ void Render2D::DrawTexture(TextureBase* t, const Rectangle& rect, const Color& c
     drawCall.AsTexture.Ptr = t ? t->GetTexture() : nullptr;
     DrawCalls.Add(drawCall);
     WriteRect(rect, color);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawSprite(const SpriteHandle& spriteHandle, const Rectangle& rect, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
-    if (spriteHandle.Index == INVALID_INDEX || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip())
+    if (spriteHandle.Index < 0 || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip() || spriteHandle.Index >= spriteHandle.Atlas->Sprites.Count())
         return;
+    RENDER2D_REMOVE_GAMMA_BEGIN(spriteHandle.Atlas->GetTexture(), Format);
 
     Sprite* sprite = &spriteHandle.Atlas->Sprites.At(spriteHandle.Index);
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
@@ -1631,11 +1695,14 @@ void Render2D::DrawSprite(const SpriteHandle& spriteHandle, const Rectangle& rec
     drawCall.CountIB = 6;
     drawCall.AsTexture.Ptr = spriteHandle.Atlas->GetTexture();
     WriteRect(rect, color, sprite->Area.GetUpperLeft(), sprite->Area.GetBottomRight());
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawTexturePoint(GPUTexture* t, const Rectangle& rect, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::FillTexturePoint;
@@ -1643,13 +1710,16 @@ void Render2D::DrawTexturePoint(GPUTexture* t, const Rectangle& rect, const Colo
     drawCall.CountIB = 6;
     drawCall.AsTexture.Ptr = t;
     WriteRect(rect, color);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawSpritePoint(const SpriteHandle& spriteHandle, const Rectangle& rect, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
-    if (spriteHandle.Index == INVALID_INDEX || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip())
+    if (spriteHandle.Index < 0 || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip() || spriteHandle.Index >= spriteHandle.Atlas->Sprites.Count())
         return;
+    RENDER2D_REMOVE_GAMMA_BEGIN(spriteHandle.Atlas->GetTexture(), Format);
 
     Sprite* sprite = &spriteHandle.Atlas->Sprites.At(spriteHandle.Index);
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
@@ -1658,11 +1728,14 @@ void Render2D::DrawSpritePoint(const SpriteHandle& spriteHandle, const Rectangle
     drawCall.CountIB = 6;
     drawCall.AsTexture.Ptr = spriteHandle.Atlas->GetTexture();
     WriteRect(rect, color, sprite->Area.GetUpperLeft(), sprite->Area.GetBottomRight());
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::Draw9SlicingTexture(TextureBase* t, const Rectangle& rect, const Float4& border, const Float4& borderUVs, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall drawCall;
     drawCall.Type = DrawCallType::FillTexture;
@@ -1671,11 +1744,14 @@ void Render2D::Draw9SlicingTexture(TextureBase* t, const Rectangle& rect, const 
     drawCall.AsTexture.Ptr = t ? t->GetTexture() : nullptr;
     DrawCalls.Add(drawCall);
     Write9SlicingRect(rect, color, border, borderUVs);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::Draw9SlicingTexturePoint(TextureBase* t, const Rectangle& rect, const Float4& border, const Float4& borderUVs, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall drawCall;
     drawCall.Type = DrawCallType::FillTexturePoint;
@@ -1684,13 +1760,16 @@ void Render2D::Draw9SlicingTexturePoint(TextureBase* t, const Rectangle& rect, c
     drawCall.AsTexture.Ptr = t ? t->GetTexture() : nullptr;
     DrawCalls.Add(drawCall);
     Write9SlicingRect(rect, color, border, borderUVs);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::Draw9SlicingSprite(const SpriteHandle& spriteHandle, const Rectangle& rect, const Float4& border, const Float4& borderUVs, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
-    if (spriteHandle.Index == INVALID_INDEX || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip())
+    if (spriteHandle.Index < 0 || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip() || spriteHandle.Index >= spriteHandle.Atlas->Sprites.Count())
         return;
+    RENDER2D_REMOVE_GAMMA_BEGIN(spriteHandle.Atlas->GetTexture(), Format);
 
     Sprite* sprite = &spriteHandle.Atlas->Sprites.At(spriteHandle.Index);
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
@@ -1699,13 +1778,16 @@ void Render2D::Draw9SlicingSprite(const SpriteHandle& spriteHandle, const Rectan
     drawCall.CountIB = 6 * 9;
     drawCall.AsTexture.Ptr = spriteHandle.Atlas->GetTexture();
     Write9SlicingRect(rect, color, border, borderUVs, sprite->Area.Location, sprite->Area.Size);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::Draw9SlicingSpritePoint(const SpriteHandle& spriteHandle, const Rectangle& rect, const Float4& border, const Float4& borderUVs, const Color& color)
 {
     RENDER2D_CHECK_RENDERING_STATE;
-    if (spriteHandle.Index == INVALID_INDEX || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip())
+    if (spriteHandle.Index < 0 || !spriteHandle.Atlas || !spriteHandle.Atlas->GetTexture()->HasResidentMip() || spriteHandle.Index >= spriteHandle.Atlas->Sprites.Count())
         return;
+    RENDER2D_REMOVE_GAMMA_BEGIN(spriteHandle.Atlas->GetTexture(), Format);
 
     Sprite* sprite = &spriteHandle.Atlas->Sprites.At(spriteHandle.Index);
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
@@ -1714,6 +1796,8 @@ void Render2D::Draw9SlicingSpritePoint(const SpriteHandle& spriteHandle, const R
     drawCall.CountIB = 6 * 9;
     drawCall.AsTexture.Ptr = spriteHandle.Atlas->GetTexture();
     Write9SlicingRect(rect, color, border, borderUVs, sprite->Area.Location, sprite->Area.Size);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawCustom(GPUTexture* t, const Rectangle& rect, GPUPipelineState* ps, const Color& color)
@@ -1721,6 +1805,7 @@ void Render2D::DrawCustom(GPUTexture* t, const Rectangle& rect, GPUPipelineState
     RENDER2D_CHECK_RENDERING_STATE;
     if (ps == nullptr || !ps->IsValid())
         return;
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::Custom;
@@ -1729,6 +1814,8 @@ void Render2D::DrawCustom(GPUTexture* t, const Rectangle& rect, GPUPipelineState
     drawCall.AsCustom.Tex = t;
     drawCall.AsCustom.Pso = ps;
     WriteRect(rect, color);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 #if RENDER2D_USE_LINE_AA
@@ -1768,7 +1855,7 @@ void DrawLines(const Float2* points, int32 pointsCount, const Color& color1, con
     ASSERT(points && pointsCount >= 2);
     const auto& mask = ClipLayersStack.Peek().Mask;
 
-    thickness *= (TransformCached.M11 + TransformCached.M22 + TransformCached.M33) * 0.3333333f;
+    thickness *= GetTransformScale();
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.StartIB = IBIndex;
@@ -1899,7 +1986,7 @@ void Render2D::DrawBezier(const Float2& p1, const Float2& p2, const Float2& p3, 
     const Float2 d2 = p3 - p2;
     const Float2 d3 = p4 - p3;
     const float len = d1.Length() + d2.Length() + d3.Length();
-    const int32 segmentCount = Math::Clamp(Math::CeilToInt(len * 0.05f), 1, 100);
+    const int32 segmentCount = Math::Clamp(Math::CeilToInt(len * 0.05f * Platform::GetDpiScale()), 1, 100);
     const float segmentCountInv = 1.0f / (float)segmentCount;
 
     // Draw segmented curve
@@ -1925,7 +2012,7 @@ void Render2D::DrawSpline(const Float2& p1, const Float2& p2, const Float2& p3, 
     const Float2 d2 = p3 - p2;
     const Float2 d3 = p4 - p3;
     const float len = d1.Length() + d2.Length() + d3.Length();
-    const int32 segmentCount = Math::Clamp(Math::CeilToInt(len * 0.05f), 1, 100);
+    const int32 segmentCount = Math::Clamp(Math::CeilToInt(len * 0.05f * Platform::GetDpiScale()), 1, 100);
     const float segmentCountInv = 1.0f / (float)segmentCount;
 
     // Draw segmented curve
@@ -1948,6 +2035,9 @@ void Render2D::DrawMaterial(MaterialBase* material, const Rectangle& rect, const
     RENDER2D_CHECK_RENDERING_STATE;
     if (material == nullptr || !material->IsReady() || !material->IsGUI())
         return;
+
+    // Auto-remove gamma flag if it's disabled
+    Features &= IsRemoveGammaEnabled ? ~RenderingFeatures::None : ~RenderingFeatures::RemoveGamma;
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::Material;
@@ -2031,15 +2121,17 @@ void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<Float2>& vertices
     RENDER2D_CHECK_RENDERING_STATE;
     CHECK(vertices.Length() % 3 == 0);
     CHECK(vertices.Length() == uvs.Length());
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::FillTexture;
     drawCall.StartIB = IBIndex;
     drawCall.CountIB = vertices.Length();
     drawCall.AsTexture.Ptr = t;
-
     for (int32 i = 0; i < vertices.Length(); i += 3)
         WriteTri(vertices[i], vertices[i + 1], vertices[i + 2], uvs[i], uvs[i + 1], uvs[i + 2]);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<Float2>& vertices, const Span<Float2>& uvs, const Color& color)
@@ -2047,15 +2139,17 @@ void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<Float2>& vertices
     RENDER2D_CHECK_RENDERING_STATE;
     CHECK(vertices.Length() % 3 == 0);
     CHECK(vertices.Length() == uvs.Length());
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::FillTexture;
     drawCall.StartIB = IBIndex;
     drawCall.CountIB = vertices.Length();
     drawCall.AsTexture.Ptr = t;
-
     for (int32 i = 0; i < vertices.Length(); i += 3)
         WriteTri(vertices[i], vertices[i + 1], vertices[i + 2], uvs[i], uvs[i + 1], uvs[i + 2], color, color, color);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<Float2>& vertices, const Span<Float2>& uvs, const Span<Color>& colors)
@@ -2064,15 +2158,17 @@ void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<Float2>& vertices
     CHECK(vertices.Length() % 3 == 0);
     CHECK(vertices.Length() == uvs.Length());
     CHECK(vertices.Length() == colors.Length());
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::FillTexture;
     drawCall.StartIB = IBIndex;
     drawCall.CountIB = vertices.Length();
     drawCall.AsTexture.Ptr = t;
-
     for (int32 i = 0; i < vertices.Length(); i += 3)
         WriteTri(vertices[i], vertices[i + 1], vertices[i + 2], uvs[i], uvs[i + 1], uvs[i + 2], colors[i], colors[i + 1], colors[i + 2]);
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<uint16>& indices, const Span<Float2>& vertices, const Span<Float2>& uvs, const Span<Color>& colors)
@@ -2080,6 +2176,7 @@ void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<uint16>& indices,
     RENDER2D_CHECK_RENDERING_STATE;
     CHECK(vertices.Length() == uvs.Length());
     CHECK(vertices.Length() == colors.Length());
+    RENDER2D_REMOVE_GAMMA_BEGIN(t, Format);
 
     Render2DDrawCall& drawCall = DrawCalls.AddOne();
     drawCall.Type = DrawCallType::FillTexture;
@@ -2094,6 +2191,8 @@ void Render2D::DrawTexturedTriangles(GPUTexture* t, const Span<uint16>& indices,
         const uint16 i2 = indices.Get()[i++];
         WriteTri(vertices[i0], vertices[i1], vertices[i2], uvs[i0], uvs[i1], uvs[i2], colors[i0], colors[i1], colors[i2]);
     }
+
+    RENDER2D_REMOVE_GAMMA_END();
 }
 
 void Render2D::FillTriangles(const Span<Float2>& vertices, const Color& color)

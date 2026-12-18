@@ -15,15 +15,28 @@
 #include "Engine/Platform/CPUInfo.h"
 #include "Engine/Platform/Thread.h"
 #include "Engine/Profiler/ProfilerMemory.h"
+#include "Engine/Scripting/Internal/InternalCalls.h"
 
 FLAXENGINE_API bool IsInMainThread()
 {
     return Globals::MainThreadID == Platform::GetCurrentThreadID();
 }
 
+FLAXENGINE_API bool IsInRenderThread()
+{
+    return Globals::RenderThreadID == Platform::GetCurrentThreadID();
+}
+
+String ThreadPoolTask::ToString() const
+{
+    return String::Format(TEXT("Thread Pool Task ({0})"), (int32)GetState());
+}
+
+#if PLATFORM_THREADS_LIMIT > 1
+
 namespace ThreadPoolImpl
 {
-    volatile int64 ExitFlag = 0;
+    volatile intptr ExitFlag = 0;
     Array<Thread*> Threads;
     ConcurrentTaskQueue<ThreadPoolTask> Jobs; // Hello Steve!
     ConditionVariable JobsSignal;
@@ -31,11 +44,6 @@ namespace ThreadPoolImpl
 #ifdef THREAD_POOL_AFFINITY_MASK
     volatile int64 ThreadIndex = 0;
 #endif
-}
-
-String ThreadPoolTask::ToString() const
-{
-    return String::Format(TEXT("Thread Pool Task ({0})"), (int32)GetState());
 }
 
 void ThreadPoolTask::Enqueue()
@@ -117,6 +125,7 @@ int32 ThreadPool::ThreadProc()
     Platform::SetThreadAffinityMask(THREAD_POOL_AFFINITY_MASK((int32)index));
 #endif
     ThreadPoolTask* task;
+    MONO_THREAD_INFO_TYPE* monoThreadInfo = nullptr;
 
     // Work until end
     while (Platform::AtomicRead(&ThreadPoolImpl::ExitFlag) == 0)
@@ -125,14 +134,27 @@ int32 ThreadPool::ThreadProc()
         if (ThreadPoolImpl::Jobs.try_dequeue(task))
         {
             task->Execute();
+            MONO_THREAD_INFO_GET(monoThreadInfo);
         }
         else
         {
+            MONO_ENTER_GC_SAFE_WITH_INFO(monoThreadInfo);
             ThreadPoolImpl::JobsMutex.Lock();
             ThreadPoolImpl::JobsSignal.Wait(ThreadPoolImpl::JobsMutex);
             ThreadPoolImpl::JobsMutex.Unlock();
+            MONO_EXIT_GC_SAFE_WITH_INFO;
         }
     }
 
     return 0;
 }
+
+#else
+
+void ThreadPoolTask::Enqueue()
+{
+    // Run task on the main thread (fallback when no threading is supported)
+    Execute();
+}
+
+#endif

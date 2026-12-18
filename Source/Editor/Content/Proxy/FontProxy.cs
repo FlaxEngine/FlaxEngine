@@ -37,16 +37,42 @@ namespace FlaxEditor.Content
         public override Type AssetType => typeof(FontAsset);
 
         /// <inheritdoc />
+        public override void OnThumbnailDrawPrepare(ThumbnailRequest request)
+        {
+            GetPreviewText(request, out var text, out var font);
+            font.CacheText(text);
+        }
+
+        /// <inheritdoc />
         public override void OnThumbnailDrawBegin(ThumbnailRequest request, ContainerControl guiRoot, GPUContext context)
         {
-            var asset = FlaxEngine.Content.LoadAsync<FontAsset>(request.Item.ID);
-            guiRoot.AddChild(new Label
+            GetPreviewText(request, out var text, out var font);
+            var panel = new Panel
             {
-                Text = asset.FamilyName,
+                ClipChildren = false,
+                CullChildren = false,
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
-                Wrapping = TextWrapping.WrapWords
-            });
+                BackgroundColor = Style.Current.DarkBackground,
+                Parent = guiRoot,
+            };
+            var label = new Label
+            {
+                ClipText = false,
+                AutoFitText = true,
+                Font = new FontReference(font),
+                Text = text,
+                AnchorPreset = AnchorPresets.StretchAll,
+                Offsets = new Margin(5.0f),
+                Parent = panel,
+            };
+        }
+
+        private static void GetPreviewText(ThumbnailRequest request, out string text, out FlaxEngine.Font font)
+        {
+            var asset = FlaxEngine.Content.Load<FontAsset>(request.Item.ID);
+            text = asset.FamilyName.Replace(' ', '\n');
+            font = asset.CreateFont(12);
         }
     }
 }

@@ -1,9 +1,9 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using FlaxEditor.History;
 using FlaxEditor.Scripting;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -104,7 +104,7 @@ namespace FlaxEditor.GUI
                 if (_isValid(type))
                 {
                     var attributes = type.GetAttributes(true);
-                    if (IsHideAttributes(attributes))
+                    if (!ContainsHideAttribute(attributes))
                     {
                         var mType = type.Type;
                         if (mType != null)
@@ -114,7 +114,7 @@ namespace FlaxEditor.GUI
                                 continue;
 
                             // Skip if outer type is hidden
-                            if (mType.DeclaringType != null && IsHideAttributes(mType.DeclaringType.GetCustomAttributes(true)))
+                            if (mType.DeclaringType != null && ContainsHideAttribute(mType.DeclaringType.GetCustomAttributes(true)))
                                 continue;
 
                             // Blacklist some types
@@ -131,9 +131,21 @@ namespace FlaxEditor.GUI
             SortItems();
         }
 
-        private bool IsHideAttributes(object[] attributes)
+        private TypeSearchPopup(IEnumerable<ScriptType> items, Action<ScriptType> selected)
         {
-            return attributes.FirstOrDefault(IsHideAttribute) == null;
+            _isValid = null;
+            _selected = selected;
+
+            ItemClicked += OnItemClicked;
+
+            foreach (var item in items)
+                AddItem(new TypeItemView(item));
+            SortItems();
+        }
+
+        private bool ContainsHideAttribute(object[] attributes)
+        {
+            return attributes.Length != 0 && attributes.FirstOrDefault(IsHideAttribute) != null;
         }
 
         private bool IsHideAttribute(object attr)
@@ -158,6 +170,21 @@ namespace FlaxEditor.GUI
         public static TypeSearchPopup Show(Control showTarget, Float2 showTargetLocation, IsValidDelegate isValid, Action<ScriptType> selected)
         {
             var popup = new TypeSearchPopup(isValid, selected);
+            popup.Show(showTarget, showTargetLocation);
+            return popup;
+        }
+
+        /// <summary>
+        /// Shows the popup.
+        /// </summary>
+        /// <param name="showTarget">The show target.</param>
+        /// <param name="showTargetLocation">The show target location.</param>
+        /// <param name="items">Collection of types to display available to pick.</param>
+        /// <param name="selected">Event called on asset item pick.</param>
+        /// <returns>The dialog.</returns>
+        public static TypeSearchPopup Show(Control showTarget, Float2 showTargetLocation, IEnumerable<ScriptType> items, Action<ScriptType> selected)
+        {
+            var popup = new TypeSearchPopup(items, selected);
             popup.Show(showTarget, showTargetLocation);
             return popup;
         }

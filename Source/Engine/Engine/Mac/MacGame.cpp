@@ -38,7 +38,7 @@ void MacGame::InitMainWindowSettings(CreateWindowSettings& settings)
     // Windowed mode
     settings.HasBorder = windowMode == GameWindowMode::Windowed || windowMode == GameWindowMode::Fullscreen;
     settings.AllowMaximize = true;
-    settings.AllowMinimize = platformSettings->ResizableWindow;
+    settings.AllowMinimize = windowMode == GameWindowMode::Windowed || windowMode == GameWindowMode::Borderless;
 }
 
 #endif

@@ -8,6 +8,7 @@ using FlaxEditor.Scripting;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Utilities;
+using FlaxEditor.CustomEditors.GUI;
 
 namespace FlaxEditor.CustomEditors
 {
@@ -36,6 +37,11 @@ namespace FlaxEditor.CustomEditors
         /// Enables using default-value-related features of the properties editor (eg. revert to default option).
         /// </summary>
         UseDefault = 1 << 2,
+
+        /// <summary>
+        /// Enables using icons on group panels.
+        /// </summary>
+        UseIcons = 1 << 3,
     }
 
     /// <summary>
@@ -244,9 +250,19 @@ namespace FlaxEditor.CustomEditors
         protected readonly RootEditor Editor;
 
         /// <summary>
-        /// The selected objects list (read-only).
+        /// The current selection.
         /// </summary>
         public readonly ValueContainer Selection = new ValueContainer(ScriptMemberInfo.Null);
+
+        /// <summary>
+        /// The current properties search query.
+        /// </summary>
+        public string SearchText = string.Empty;
+
+        /// <summary>
+        /// The current groups filter query.
+        /// </summary>
+        public string GroupFilterText = string.Empty;
 
         /// <summary>
         /// The undo object used by this editor.
@@ -308,6 +324,16 @@ namespace FlaxEditor.CustomEditors
         public event Action<LayoutElementsContainer> AfterLayout;
 
         /// <summary>
+        /// Occurs when after search text query or group filter gets changes and UI presentations needs to be updated.
+        /// </summary>
+        public event Action FilterChanged;
+
+        /// <summary>
+        /// Occurs when after search text query or group filter gets changes and UI presentations needs to be updated.
+        /// </summary>
+        public event Action FilterChanged;
+
+        /// <summary>
         /// The Editor context that owns this presenter. Can be <see cref="FlaxEditor.Windows.PropertiesWindow"/> or <see cref="FlaxEditor.Windows.Assets.PrefabWindow"/> or other window/panel - custom editors can use it for more specific features.
         /// </summary>
         public IPresenterOwner Owner;
@@ -337,12 +363,13 @@ namespace FlaxEditor.CustomEditors
                 if (_readOnly != value)
                 {
                     _readOnly = value;
-                    UpdateReadOnly();
+                    UpdateReadOnly(Panel, !_readOnly);
                 }
             }
         }
 
         private bool _buildOnUpdate;
+        private bool _initialized;
         private bool _readOnly;
 
         /// <summary>
@@ -351,7 +378,7 @@ namespace FlaxEditor.CustomEditors
         /// <param name="undo">The undo. It's optional.</param>
         /// <param name="noSelectionText">The custom text to display when no object is selected. Default is No selection.</param>
         /// <param name="owner">The owner of the presenter.</param>
-        public CustomEditorPresenter(Undo undo, string noSelectionText = null, IPresenterOwner owner = null)
+        public CustomEditorPresenter(Undo undo = null, string noSelectionText = null, IPresenterOwner owner = null)
         {
             Undo = undo;
             Owner = owner;
@@ -423,6 +450,7 @@ namespace FlaxEditor.CustomEditors
         public virtual void BuildLayout()
         {
             // Clear layout
+            var firstInit = !_initialized;
             var panel = Panel.Parent as Panel;
             var parentScrollV = panel?.VScrollBar?.Value ?? -1;
             Panel.IsLayoutLocked = true;
@@ -430,6 +458,7 @@ namespace FlaxEditor.CustomEditors
 
             ClearLayout();
             _buildOnUpdate = false;
+            _initialized = true;
             Editor.Setup(this);
 
             Panel.IsLayoutLocked = false;
@@ -439,7 +468,11 @@ namespace FlaxEditor.CustomEditors
             if (parentScrollV > -1)
                 panel.VScrollBar.Value = parentScrollV;
             if (_readOnly)
-                UpdateReadOnly();
+                UpdateReadOnly(Panel, !_readOnly);
+            if (firstInit)
+                ApplyFilters();
+            else
+                UpdateRootGroupFilterVisibility();
         }
 
         /// <summary>
@@ -450,13 +483,15 @@ namespace FlaxEditor.CustomEditors
             _buildOnUpdate = true;
         }
 
-        private void UpdateReadOnly()
+        private static void UpdateReadOnly(ContainerControl root, bool enabled)
         {
-            // Only scrollbars are enabled
-            foreach (var child in Panel.Children)
+            // Disable UI but let some usability active (eg. scroll bars)
+            foreach (var child in root.Children)
             {
-                if (!(child is ScrollBar))
-                    child.Enabled = !_readOnly;
+                if (child is DropPanel dropPanel)
+                    UpdateReadOnly(dropPanel, enabled);
+                else if (!(child is ScrollBar))
+                    child.Enabled = enabled;
             }
         }
 
@@ -494,6 +529,21 @@ namespace FlaxEditor.CustomEditors
         }
 
         /// <summary>
+        /// Gets all the root group names (unique) used by this presenter layout.
+        /// </summary>
+        /// <returns>The list with all root group names (unique).</returns>
+        public string[] GetRootGroupNames()
+        {
+            var names = new HashSet<string>();
+            foreach (var child in Panel.Children)
+            {
+                if (child is DropPanel group && !string.IsNullOrEmpty(group.HeaderText))
+                    names.Add(group.HeaderText);
+            }
+            return names.ToArray();
+        }
+
+        /// <summary>
         /// Invokes <see cref="Modified"/> event.
         /// </summary>
         public void OnModified()
@@ -506,7 +556,11 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         protected virtual void OnSelectionChanged()
         {
-            BuildLayout();
+            // Defer building the layout after we have initialized to improve initial loading times
+            if (!_initialized)
+                _buildOnUpdate = true;
+            else
+                BuildLayout();
             SelectionChanged?.Invoke();
         }
 
@@ -521,6 +575,294 @@ namespace FlaxEditor.CustomEditors
             }
 
             Editor?.RefreshInternal();
+
+            // Apply root groups visibility to properly handle VisibleIfs that can show/hide groups (see GenericEditor.RefreshVisibleIfs)
+            UpdateRootGroupFilterVisibility();
+        }
+
+        /// <summary>
+        /// Applies search filter query to the presenter layout controls.
+        /// </summary>
+        public void ApplySearchFilter(string query)
+        {
+            if (SearchText == query)
+                return;
+            SearchText = query;
+            ApplyFilters();
+        }
+
+        /// <summary>
+        /// Applies root group filter to the presenter layout controls.
+        /// </summary>
+        public void ApplyGroupFilter(string groupName)
+        {
+            groupName = groupName?.Trim() ?? string.Empty;
+            if (string.Equals(GroupFilterText, groupName, StringComparison.OrdinalIgnoreCase))
+                return;
+            GroupFilterText = groupName;
+            ApplyFilters();
+        }
+
+        private void ApplyFilters()
+        {
+            if (Root == null)
+                return;
+            var query = SearchText;
+            var isQueryEmpty = string.IsNullOrEmpty(query);
+            var groupMatchCache = new Dictionary<DropPanel, bool>();
+            UpdateFilter(Root, query, isQueryEmpty, groupMatchCache);
+            UpdatePropertiesListsVisibility(Panel, query);
+            UpdateGroupsVisibility(Panel, query);
+            UpdateRootGroupFilterVisibility();
+            Panel.PerformLayout();
+            FilterChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Updates the visibility of properties lists and drop panels based on the current search query.
+        /// </summary>
+        public void UpdateGroupsAndListsVisibility()
+        {
+            if (string.IsNullOrEmpty(SearchText))
+            {
+                RestoreVisibilities(Panel);
+            }
+            else
+            {
+                UpdatePropertiesListsVisibility(Panel, SearchText);
+                UpdateGroupsVisibility(Panel, SearchText);
+            }
+            UpdateRootGroupFilterVisibility();
+            Panel.PerformLayout();
+        }
+
+        private void RestoreVisibilities(Control control)
+        {
+            if (control is DropPanel dropPanel)
+            {
+                dropPanel.SearchText = string.Empty;
+                dropPanel.Visible = true;
+            }
+            else if (control is PropertiesList list)
+            {
+                list.Visible = true;
+            }
+
+            if (control is ContainerControl container)
+            {
+                for (int i = 0; i < container.ChildrenCount; i++)
+                {
+                    RestoreVisibilities(container.GetChild(i));
+                }
+            }
+        }
+
+        private void UpdatePropertiesListsVisibility(Control control, string query)
+        {
+            if (control is PropertiesList list)
+            {
+                if (string.IsNullOrEmpty(query))
+                {
+                    list.Visible = true;
+                }
+                else
+                {
+                    bool anyVisible = false;
+                    foreach (var label in list.Element.Labels)
+                    {
+                        if (label.Visible)
+                        {
+                            anyVisible = true;
+                            break;
+                        }
+                    }
+                    list.Visible = anyVisible;
+                }
+            }
+
+            if (control is ContainerControl container)
+            {
+                for (int i = 0; i < container.ChildrenCount; i++)
+                {
+                    UpdatePropertiesListsVisibility(container.GetChild(i), query);
+                }
+            }
+        }
+
+        private void UpdateGroupsVisibility(Control control, string query)
+        {
+            if (control is DropPanel dropPanel)
+            {
+                dropPanel.SearchText = query;
+                for (int i = 0; i < dropPanel.ChildrenCount; i++)
+                {
+                    UpdateGroupsVisibility(dropPanel.GetChild(i), query);
+                }
+
+                if (string.IsNullOrEmpty(query))
+                {
+                    dropPanel.Visible = true;
+                }
+                else
+                {
+                    dropPanel.Visible = HasVisibleDescendants(dropPanel);
+                }
+            }
+            else if (control is ContainerControl container)
+            {
+                for (int i = 0; i < container.ChildrenCount; i++)
+                {
+                    UpdateGroupsVisibility(container.GetChild(i), query);
+                }
+            }
+        }
+
+        private void UpdateRootGroupFilterVisibility()
+        {
+            if (string.IsNullOrEmpty(GroupFilterText))
+                return;
+            foreach (var child in Panel.Children)
+            {
+                if (child is DropPanel group)
+                {
+                    group.Visible &= string.Equals(group.HeaderText, GroupFilterText, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+
+        private bool HasVisibleDescendants(ContainerControl container)
+        {
+            for (int i = 0; i < container.ChildrenCount; i++)
+            {
+                var child = container.GetChild(i);
+                if (child is PropertyNameLabel label && label.Visible)
+                {
+                    return true;
+                }
+                if (child is DropPanel dropPanel && dropPanel.Visible)
+                {
+                    return true;
+                }
+                if (child is ContainerControl subContainer && subContainer.Visible && HasVisibleDescendants(subContainer))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool IsInMatchingGroup(Control control, string query, Dictionary<DropPanel, bool> groupMatchCache)
+        {
+            if (string.IsNullOrEmpty(query))
+                return false;
+
+            var p = control.Parent;
+            while (p != null)
+            {
+                if (p is DropPanel dropPanel)
+                {
+                    if (!groupMatchCache.TryGetValue(dropPanel, out bool matches))
+                    {
+                        var headerText = dropPanel.HeaderText;
+                        matches = headerText != null && headerText.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                        groupMatchCache[dropPanel] = matches;
+                    }
+                    if (matches)
+                        return true;
+                }
+                p = p.Parent;
+            }
+            return false;
+        }
+
+        private bool UpdateFilter(CustomEditor editor, string query, bool forceVisible, Dictionary<DropPanel, bool> groupMatchCache)
+        {
+            bool isVisible = false;
+
+            bool labelMatches = false;
+            if (editor.LinkedLabel != null)
+            {
+                editor.LinkedLabel.SearchText = query;
+                if (forceVisible)
+                {
+                    labelMatches = true;
+                }
+                else if (!string.IsNullOrEmpty(query))
+                {
+                    var labelText = editor.LinkedLabel.Text.ToString();
+                    if (labelText.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        labelMatches = true;
+                    }
+                    else if (IsInMatchingGroup(editor.LinkedLabel, query, groupMatchCache))
+                    {
+                        labelMatches = true;
+                    }
+                }
+            }
+
+            bool isThisEditorVisible = forceVisible || labelMatches;
+
+            bool anyChildVisible = false;
+            bool forceChildrenVisible = isThisEditorVisible;
+
+            foreach (var child in editor.ChildrenEditors)
+            {
+                if (UpdateFilter(child, query, forceChildrenVisible, groupMatchCache))
+                {
+                    anyChildVisible = true;
+                }
+            }
+
+            isVisible = isThisEditorVisible || anyChildVisible;
+
+            if (editor.LinkedLabel != null)
+            {
+                SetLabelAndControlsVisible(editor.LinkedLabel, isVisible);
+            }
+
+            if (editor.Style == DisplayStyle.Group && editor.Layout != null && editor.Layout.Control != null)
+            {
+                editor.Layout.Control.Visible = isVisible;
+            }
+
+            return isVisible;
+        }
+
+        private void SetLabelAndControlsVisible(PropertyNameLabel label, bool visible)
+        {
+            label.Visible = visible;
+            var container = label.FirstChildControlContainer ?? label.Parent as PropertiesList;
+            if (container != null)
+            {
+                int startIndex = label.FirstChildControlIndex;
+                if (startIndex >= 0)
+                {
+                    int endIndex = container.Children.Count;
+                    var labels = container.Element.Labels;
+                    int labelIndex = labels.IndexOf(label);
+                    if (labelIndex >= 0 && labelIndex < labels.Count - 1)
+                    {
+                        for (int i = labelIndex + 1; i < labels.Count; i++)
+                        {
+                            var nextContainer = labels[i].FirstChildControlContainer ?? labels[i].Parent as PropertiesList;
+                            if (nextContainer == container)
+                            {
+                                endIndex = labels[i].FirstChildControlIndex - 1;
+                                break;
+                            }
+                        }
+                    }
+
+                    for (int i = startIndex; i < endIndex; i++)
+                    {
+                        if (i < container.Children.Count)
+                        {
+                            container.Children[i].Visible = visible;
+                        }
+                    }
+                }
+            }
         }
 
         /// <inheritdoc />

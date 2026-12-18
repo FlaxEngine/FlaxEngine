@@ -11,6 +11,85 @@ using Object = FlaxEngine.Object;
 namespace FlaxEditor.Content.Thumbnails
 {
     /// <summary>
+    /// Custom brush for drawing document with a custom tint and icon overlay.
+    /// </summary>
+    public sealed class DocumentIconBrush : IBrush
+    {
+        private SpriteHandle _document = Editor.Instance.Icons.Document;
+
+        /// <summary>
+        /// Foreground icon.
+        /// </summary>
+        public SpriteHandle Icon;
+
+        /// <summary>
+        /// Foreground icon tint color.
+        /// </summary>
+        public Color IconTint = Color.White;
+
+        /// <summary>
+        /// Background document icon tint color.
+        /// </summary>
+        public Color DocumentTint = Color.White;
+
+        /// <inheritdoc />
+        public Float2 Size => _document.Size;
+
+        /// <inheritdoc />
+        public int CompareTo(object obj)
+        {
+            return 0; // Not implemented
+        }
+
+        /// <inheritdoc />
+        public void Draw(Rectangle rect, Color color)
+        {
+            Render2D.DrawSprite(_document, rect, DocumentTint * color);
+            var iconRect = rect.MakeScaled(0.17f);
+            iconRect.Y += iconRect.Height * 0.05f;
+            Render2D.DrawSprite(Icon, iconRect, IconTint * color);
+        }
+    }
+
+    /// <summary>
+    /// Custom brush for drawing background with a custom tint and icon overlay.
+    /// </summary>
+    public sealed class BackgroundIconBrush : IBrush
+    {
+        /// <summary>
+        /// Icon.
+        /// </summary>
+        public SpriteHandle Icon;
+
+        /// <summary>
+        /// Icon tint color.
+        /// </summary>
+        public Color IconTint = Color.White;
+
+        /// <summary>
+        /// Background tint color.
+        /// </summary>
+        public Color BackgroundTint = Style.Current.DarkBackground;
+
+        /// <inheritdoc />
+        public Float2 Size => new Float2(128);
+
+        /// <inheritdoc />
+        public int CompareTo(object obj)
+        {
+            return 0; // Not implemented
+        }
+
+        /// <inheritdoc />
+        public void Draw(Rectangle rect, Color color)
+        {
+            Render2D.FillRectangle(rect, BackgroundTint * color);
+            var iconRect = rect.MakeScaled(0.4f);
+            Render2D.DrawSprite(Icon, iconRect, IconTint * color);
+        }
+    }
+
+    /// <summary>
     /// Manages asset thumbnails rendering and presentation.
     /// </summary>
     /// <seealso cref="FlaxEditor.Modules.EditorModule" />
@@ -45,12 +124,13 @@ namespace FlaxEditor.Content.Thumbnails
         {
             if (item == null)
                 throw new ArgumentNullException();
+            if (_task == null)
+                return;
 
-            // Check if use default icon
-            var defaultThumbnail = item.DefaultThumbnail;
-            if (defaultThumbnail.IsValid)
+            // Check if use default icon (or uses brush)
+            if (item.HasDefaultThumbnail)
             {
-                item.Thumbnail = defaultThumbnail;
+                item.Thumbnail = item.DefaultThumbnail;
                 return;
             }
 
@@ -120,39 +200,43 @@ namespace FlaxEditor.Content.Thumbnails
 
         internal static bool HasMinimumQuality(TextureBase asset)
         {
+            // Don't block thumbnails queue when texture fails to stream in (eg. unsupported format)
             if (asset.HasStreamingError)
-                return true; // Don't block thumbnails queue when texture fails to stream in (eg. unsupported format)
+                return true;
+
+            // Check if enough mip levels are loaded
             var mipLevels = asset.MipLevels;
             var minMipLevels = Mathf.Min(mipLevels, 7);
-            return asset.IsLoaded && asset.ResidentMipLevels >= Mathf.Max(minMipLevels, (int)(mipLevels * MinimumRequiredResourcesQuality));
+            if (asset.IsLoaded && asset.ResidentMipLevels >= Mathf.Max(minMipLevels, (int)(mipLevels * MinimumRequiredResourcesQuality)))
+                return true;
+
+            // Inform streaming about resource usage to stream it in for the thumbnail
+            asset.SetStreamingVisible();
+
+            return false;
         }
 
-        internal static bool HasMinimumQuality(Model asset)
+        internal static bool HasMinimumQuality(ModelBase asset)
         {
             if (!asset.IsLoaded)
                 return false;
-            var lods = asset.LODs.Length;
+            var lods = asset.LODsCount;
             var slots = asset.MaterialSlots;
-            foreach (var slot in slots)
-            {
-                if (slot.Material && !HasMinimumQuality(slot.Material))
-                    return false;
-            }
-            return asset.LoadedLODs >= Mathf.Max(1, (int)(lods * MinimumRequiredResourcesQuality));
-        }
 
-        internal static bool HasMinimumQuality(SkinnedModel asset)
-        {
-            var lods = asset.LODs.Length;
-            if (asset.IsLoaded && lods == 0)
-                return true; // Skeleton-only model
-            var slots = asset.MaterialSlots;
+            // Check if all materials are loaded (incl. dependent resources)
             foreach (var slot in slots)
             {
                 if (slot.Material && !HasMinimumQuality(slot.Material))
                     return false;
             }
-            return asset.LoadedLODs >= Mathf.Max(1, (int)(lods * MinimumRequiredResourcesQuality));
+
+            // Check if enough LODs are loaded
+            if (asset.LoadedLODs >= Mathf.Max(1, (int)(lods * MinimumRequiredResourcesQuality)))
+                return true;
+
+            // TODO: impl SetStreamingVisible for models similar to textures (ModelsStreamingHandler needs to use it)
+
+            return false;
         }
 
         internal static bool HasMinimumQuality(MaterialBase asset)
@@ -175,6 +259,14 @@ namespace FlaxEditor.Content.Thumbnails
             return baseMaterial == null || HasMinimumQualityInternal(baseMaterial);
         }
 
+        internal static bool HasMinimumQuality(Prefab asset)
+        {
+            if (!asset.IsLoaded)
+                return false;
+            var defaultInstance = asset.GetDefaultInstance();
+            return defaultInstance == null || HasMinimumQualityInternal(defaultInstance);
+        }
+
         private static bool HasMinimumQualityInternal(MaterialBase asset)
         {
             if (!asset.IsLoaded)
@@ -185,6 +277,43 @@ namespace FlaxEditor.Content.Thumbnails
                 if (parameter.Value is TextureBase asTexture && !HasMinimumQuality(asTexture))
                     return false;
             }
+            return true;
+        }
+
+        private static bool HasMinimumQualityInternal(Actor actor)
+        {
+            if (!actor.IsActive)
+                return true;
+
+            if (actor is ModelInstanceActor modelInstance)
+            {
+                var model = modelInstance.GetModel();
+                if (model && !HasMinimumQuality(model))
+                    return false;
+                var slots = modelInstance.MaterialSlots;
+                foreach (var slot in slots)
+                {
+                    if (slot.Material && !HasMinimumQuality(slot.Material))
+                        return false;
+                }
+            }
+            if (actor is SpriteRender spriteRender)
+            {
+                if (spriteRender.Material && !HasMinimumQuality(spriteRender.Material))
+                    return false;
+            }
+            if (actor is TextRender textRender)
+            {
+                if (textRender.Material && !HasMinimumQuality(textRender.Material))
+                    return false;
+            }
+
+            for (int i = 0; i < actor.ChildrenCount; i++)
+            {
+                if (!HasMinimumQualityInternal(actor.GetChild(i)))
+                    return false;
+            }
+
             return true;
         }
 
@@ -223,11 +352,12 @@ namespace FlaxEditor.Content.Thumbnails
         /// <inheritdoc />
         public override void OnInit()
         {
+            if (Editor.IsHeadlessMode || (GPUDevice.Instance != null && GPUDevice.Instance.RendererType == RendererType.Null))
+                return;
+
             // Create cache folder
             if (!Directory.Exists(_cacheFolder))
-            {
                 Directory.CreateDirectory(_cacheFolder);
-            }
 
             // Find atlases in a Editor cache directory
             var files = Directory.GetFiles(_cacheFolder, "cache_*.flax", SearchOption.TopDirectoryOnly);
@@ -303,7 +433,6 @@ namespace FlaxEditor.Content.Thumbnails
                 {
                     // Setup
                     _guiRoot.RemoveChildren();
-                    _guiRoot.AccentColor = request.Proxy.AccentColor;
 
                     // Call proxy to prepare for thumbnail rendering
                     request.Proxy.OnThumbnailDrawBegin(request, _guiRoot, context);
@@ -482,7 +611,7 @@ namespace FlaxEditor.Content.Thumbnails
         public override void OnUpdate()
         {
             // Wait some frames before start generating previews (late init feature)
-            if (Time.TimeSinceStartup < 1.0f || HasAllAtlasesLoaded() == false)
+            if (Time.TimeSinceStartup < 1.0f || HasAllAtlasesLoaded() == false || _task == null)
                 return;
 
             lock (_requests)
@@ -565,28 +694,12 @@ namespace FlaxEditor.Content.Thumbnails
         /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
         private class PreviewRoot : ContainerControl
         {
-            /// <summary>
-            /// The item accent color to draw.
-            /// </summary>
-            public Color AccentColor;
-
             /// <inheritdoc />
             public PreviewRoot()
             : base(0, 0, PreviewsCache.AssetIconSize, PreviewsCache.AssetIconSize)
             {
                 AutoFocus = false;
-                AccentColor = Color.Pink;
                 IsLayoutLocked = false;
-            }
-
-            /// <inheritdoc />
-            public override void Draw()
-            {
-                base.Draw();
-
-                // Draw accent
-                const float accentHeight = 2;
-                Render2D.FillRectangle(new Rectangle(0, Height - accentHeight, Width, accentHeight), AccentColor);
             }
         }
     }

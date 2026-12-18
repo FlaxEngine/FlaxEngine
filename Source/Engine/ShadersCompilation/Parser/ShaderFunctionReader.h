@@ -354,10 +354,7 @@ namespace ShaderProcessing
 
             // Clear current meta
             auto& current = ShaderMetaReaderType::_current;
-            current.Name.Clear();
-            current.Permutations.Clear();
-            current.Flags = ShaderFlags::Default;
-            current.MinFeatureLevel = FeatureLevel::ES2;
+            current = MetaType();
             _permutationReader->Clear();
 
             // Here we read '(x, y)\n' where 'x' is a shader function 'visible' flag, and 'y' is mini feature level
@@ -388,11 +385,13 @@ namespace ShaderProcessing
             };
             MinFeatureLevel levels[] =
             {
+                { FeatureLevel::ES2, "AUTO" },
                 { FeatureLevel::ES2, "FEATURE_LEVEL_ES2" },
                 { FeatureLevel::ES3, "FEATURE_LEVEL_ES3" },
                 { FeatureLevel::ES3_1, "FEATURE_LEVEL_ES3_1" },
                 { FeatureLevel::SM4, "FEATURE_LEVEL_SM4" },
                 { FeatureLevel::SM5, "FEATURE_LEVEL_SM5" },
+                { FeatureLevel::SM6, "FEATURE_LEVEL_SM6" },
             };
             bool missing = true;
             for (int32 i = 0; i < ARRAY_COUNT(levels); i++)
@@ -406,7 +405,7 @@ namespace ShaderProcessing
             }
             if (missing)
             {
-                parser->OnError(TEXT("Invalid shader function \'minFeatureLevel\' option value."));
+                parser->OnError(TEXT("Invalid shader function \'minFeatures\' option value."));
                 return;
             }
 
@@ -432,8 +431,14 @@ namespace ShaderProcessing
                 current.Permutations.Add(ShaderPermutation());
             }
 
+            // Development-only shaders need a flag from the parser (setup by compilation pipeline)
+            if (EnumHasAllFlags(current.Flags, ShaderFlags::DevelopmentOnly))
+                current.MinFeatures |= ShaderProfileFeatures::DevelopmentShaders;
+
             // Check if use this shader program
-            if ((current.Flags & ShaderFlags::Hidden) == (ShaderFlags)0 && current.MinFeatureLevel <= parser->GetFeatureLevel())
+            if ((current.Flags & ShaderFlags::Hidden) == (ShaderFlags)0 && // Is not hidden
+                current.MinFeatureLevel <= parser->GetFeatureLevel() && // Matches minimum Feature Level
+                EnumHasAllFlags(parser->GetFeatures(), current.MinFeatures)) // All GPU features are supported
             {
                 // Cache read function
                 ShaderMetaReaderType::_cache.Add(current);

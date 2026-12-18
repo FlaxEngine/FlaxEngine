@@ -1,18 +1,20 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 #include "MaterialShaderFeatures.h"
-#include "Engine/Graphics/RenderTask.h"
+#include "Engine/Graphics/RenderContext.h"
 #include "Engine/Graphics/RenderBuffers.h"
 #include "Engine/Graphics/Textures/GPUTexture.h"
 #include "Engine/Renderer/RenderList.h"
-#include "Engine/Renderer/ShadowsPass.h"
-#include "Engine/Renderer/GlobalSignDistanceFieldPass.h"
+#include "Engine/Renderer/Lighting/ShadowsPass.h"
+#include "Engine/Renderer/Utils/GlobalSignDistanceFieldPass.h"
 #if USE_EDITOR
 #include "Engine/Renderer/Lightmaps.h"
 #endif
+#include "Engine/Content/Content.h"
 #include "Engine/Graphics/GPUContext.h"
 #include "Engine/Level/Scene/Lightmap.h"
 #include "Engine/Level/Actors/EnvironmentProbe.h"
+#include "Engine/Renderer/Reflections/ReflectionsPass.h"
 
 void ForwardShadingFeature::Bind(MaterialShader::BindParameters& params, Span<byte>& cb, int32& srv)
 {
@@ -26,56 +28,52 @@ void ForwardShadingFeature::Bind(MaterialShader::BindParameters& params, Span<by
     const int32 shadowsBufferRegisterIndex = srv + 2;
     const int32 shadowMapShaderRegisterIndex = srv + 3;
     const int32 volumetricFogTextureRegisterIndex = srv + 4;
+    const int32 preIntegratedGFRegisterIndex = srv + 5;
     const bool canUseShadow = view.Pass != DrawPass::Depth;
 
     // Set fog input
-    GPUTextureView* volumetricFogTexture = nullptr;
-    if (cache->Fog)
-    {
-        cache->Fog->GetExponentialHeightFogData(view, data.ExponentialHeightFog);
-        VolumetricFogOptions volumetricFog;
-        cache->Fog->GetVolumetricFogOptions(volumetricFog);
-        if (volumetricFog.UseVolumetricFog() && params.RenderContext.Buffers->VolumetricFog)
-            volumetricFogTexture = params.RenderContext.Buffers->VolumetricFog->ViewVolume();
-        else
-            data.ExponentialHeightFog.VolumetricFogMaxDistance = -1.0f;
-    }
-    else
-    {
-        data.ExponentialHeightFog.FogMinOpacity = 1.0f;
-        data.ExponentialHeightFog.FogDensity = 0.0f;
-        data.ExponentialHeightFog.FogCutoffDistance = 0.1f;
-        data.ExponentialHeightFog.StartDistance = 0.0f;
-        data.ExponentialHeightFog.ApplyDirectionalInscattering = 0.0f;
-    }
-    params.GPUContext->BindSR(volumetricFogTextureRegisterIndex, volumetricFogTexture);
+    data.ExponentialHeightFog = cache->Fog.ExponentialHeightFogData;
+    data.VolumetricFogData = cache->Fog.VolumetricFogData;
+    params.GPUContext->BindSR(volumetricFogTextureRegisterIndex, cache->Fog.VolumetricFogTexture);
 
     // Set directional light input
+    GPUTexture* shadowMapAtlas = nullptr;
     if (cache->DirectionalLights.HasItems())
     {
         const auto& dirLight = cache->DirectionalLights.First();
-        GPUTexture* shadowMapAtlas;
         GPUBufferView* shadowsBuffer;
         ShadowsPass::GetShadowAtlas(params.RenderContext.Buffers, shadowMapAtlas, shadowsBuffer);
         const bool useShadow = shadowMapAtlas && canUseShadow && dirLight.HasShadow;
         dirLight.SetShaderData(data.DirectionalLight, useShadow);
         params.GPUContext->BindSR(shadowsBufferRegisterIndex, shadowsBuffer);
-        params.GPUContext->BindSR(shadowMapShaderRegisterIndex, shadowMapAtlas);
     }
     else
     {
         Platform::MemoryClear(&data.DirectionalLight, sizeof(data.DirectionalLight));
         params.GPUContext->UnBindSR(shadowsBufferRegisterIndex);
-        params.GPUContext->UnBindSR(shadowMapShaderRegisterIndex);
     }
+#if PLATFORM_WEB
+    // WebGPU expects the TextureSampleType::Depth but it will be default TextureSampleType::Float if shadow map atlas texture is missing so bind a dummy one
+    if (!shadowMapAtlas)
+    {
+        static GPUTexture* DummyShadowMap = nullptr;
+        if (!DummyShadowMap)
+        {
+            DummyShadowMap = GPUDevice::Instance->CreateTexture(TEXT("Dummy Shadow Map"));
+            DummyShadowMap->Init(GPUTextureDescription::New2D(1, 1, PixelFormat::D32_Float, GPUTextureFlags::ShaderResource | GPUTextureFlags::DepthStencil));
+            SetWebGPUTextureViewSampler(DummyShadowMap->View(), GPU_WEBGPU_SAMPLER_TYPE_DEPTH);
+        }
+        shadowMapAtlas = DummyShadowMap;
+    }
+#endif
+    params.GPUContext->BindSR(shadowMapShaderRegisterIndex, shadowMapAtlas);
 
     // Set sky light
     if (cache->SkyLights.HasItems())
     {
         auto& skyLight = cache->SkyLights.First();
         skyLight.SetShaderData(data.SkyLight, false);
-        const auto texture = skyLight.Image ? skyLight.Image->GetTexture() : nullptr;
-        params.GPUContext->BindSR(skyLightShaderRegisterIndex, GET_TEXTURE_VIEW_SAFE(texture));
+        params.GPUContext->BindSR(skyLightShaderRegisterIndex, skyLight.CubemapImageView);
     }
     else
     {
@@ -87,22 +85,27 @@ void ForwardShadingFeature::Bind(MaterialShader::BindParameters& params, Span<by
     bool noEnvProbe = true;
     // TODO: optimize env probe searching for a transparent material - use spatial cache for renderer to find it
     const BoundingSphere objectBounds(drawCall.ObjectPosition, drawCall.ObjectRadius);
+    float minDistanceSq = MAX_float;
+    GPUTexture* envProbeTexture = nullptr;
     for (int32 i = 0; i < cache->EnvironmentProbes.Count(); i++)
     {
         const RenderEnvironmentProbeData& probe = cache->EnvironmentProbes.Get()[i];
-        if (objectBounds.Intersects(BoundingSphere(probe.Position, probe.Radius)))
+        const float sphereCullDistance = (float)objectBounds.Radius + probe.Radius;
+        const float distanceSq = Float3::DistanceSquared(probe.Position, objectBounds.Center);
+        if (distanceSq <= sphereCullDistance * sphereCullDistance && distanceSq < minDistanceSq)
         {
             noEnvProbe = false;
+            minDistanceSq = distanceSq;
+            envProbeTexture = probe.Texture;
             probe.SetShaderData(data.EnvironmentProbe);
-            params.GPUContext->BindSR(envProbeShaderRegisterIndex, probe.Texture);
-            break;
         }
     }
     if (noEnvProbe)
-    {
-        data.EnvironmentProbe.Data1 = Float4::Zero;
-        params.GPUContext->UnBindSR(envProbeShaderRegisterIndex);
-    }
+        Platform::MemoryClear(&data.EnvironmentProbe, sizeof(data.EnvironmentProbe));
+    params.GPUContext->BindSR(envProbeShaderRegisterIndex, envProbeTexture);
+    // TODO: find a better way to find this texture (eg. cache GPUTextureView* handle within ForwardShading cache for a whole frame)
+    static AssetReference<Texture> PreIntegratedGF = Content::LoadAsyncInternal<Texture>(PRE_INTEGRATED_GF_ASSET_NAME);
+    params.GPUContext->BindSR(preIntegratedGFRegisterIndex, PreIntegratedGF->GetTexture());
 
     // Set local lights
     data.LocalLightsCount = 0;
@@ -135,7 +138,7 @@ bool LightmapFeature::Bind(MaterialShader::BindParameters& params, Span<byte>& c
     auto& drawCall = *params.DrawCall;
 
     const bool useLightmap = EnumHasAnyFlags(params.RenderContext.View.Flags, ViewFlags::GI)
-#if USE_EDITOR
+#if GPU_ENABLE_DEVELOPMENT
             && EnableLightmapsUsage
 #endif
             && drawCall.Surface.Lightmap != nullptr;
@@ -182,6 +185,7 @@ bool GlobalIlluminationFeature::Bind(MaterialShader::BindParameters& params, Spa
                 params.GPUContext->BindSR(srv + 0, bindingDataDDGI.ProbesData);
                 params.GPUContext->BindSR(srv + 1, bindingDataDDGI.ProbesDistance);
                 params.GPUContext->BindSR(srv + 2, bindingDataDDGI.ProbesIrradiance);
+                params.GPUContext->BindSR(srv + 3, bindingDataDDGI.ProbesRadiance);
             }
             break;
         }
@@ -191,10 +195,11 @@ bool GlobalIlluminationFeature::Bind(MaterialShader::BindParameters& params, Spa
     {
         // Unbind SRVs to prevent issues
         data.DDGI.CascadesCount = 0;
-        data.DDGI.FallbackIrradiance = Float3::Zero;
+        data.DDGI.FallbackIrradiance = Float4::Zero;
         params.GPUContext->UnBindSR(srv + 0);
         params.GPUContext->UnBindSR(srv + 1);
         params.GPUContext->UnBindSR(srv + 2);
+        params.GPUContext->UnBindSR(srv + 3);
     }
 
     cb = cb.Slice(sizeof(Data));

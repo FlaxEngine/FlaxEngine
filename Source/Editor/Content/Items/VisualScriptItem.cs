@@ -160,7 +160,7 @@ namespace FlaxEditor.Content
             }
             else
             {
-                _parameters = Utils.GetEmptyArray<ScriptMemberInfo.Parameter>();
+                _parameters = Array.Empty<ScriptMemberInfo.Parameter>();
             }
         }
 
@@ -281,6 +281,13 @@ namespace FlaxEditor.Content
 
         private void CacheData()
         {
+            if (!_asset)
+            {
+                _parameters = Array.Empty<ScriptMemberInfo>();
+                _methods = Array.Empty<ScriptMemberInfo>();
+                _attributes = Array.Empty<Attribute>();
+                return;
+            }
             if (_parameters != null)
                 return;
             if (_asset.WaitForLoaded())
@@ -296,7 +303,7 @@ namespace FlaxEditor.Content
                     _parameters[i] = new ScriptMemberInfo(new VisualScriptParameterInfo(this, parameters[i]));
             }
             else
-                _parameters = Utils.GetEmptyArray<ScriptMemberInfo>();
+                _parameters = Array.Empty<ScriptMemberInfo>();
 
             // Cache Visual Script methods info
             var methodsCount = _asset.GetMethodsCount();
@@ -307,7 +314,7 @@ namespace FlaxEditor.Content
                     _methods[i] = new ScriptMemberInfo(new VisualScriptMethodInfo(this, i));
             }
             else
-                _methods = Utils.GetEmptyArray<ScriptMemberInfo>();
+                _methods = Array.Empty<ScriptMemberInfo>();
 
             // Cache Visual Script attributes
             {
@@ -344,13 +351,13 @@ namespace FlaxEditor.Content
         }
 
         /// <inheritdoc />
-        public string Name => Path.GetFileNameWithoutExtension(_asset.Path);
+        public string Name => _asset ? Path.GetFileNameWithoutExtension(_asset.Path) : null;
 
         /// <inheritdoc />
         public string Namespace => string.Empty;
 
         /// <inheritdoc />
-        public string TypeName => JsonSerializer.GetStringID(_asset.ID);
+        public string TypeName => _asset ? JsonSerializer.GetStringID(_asset.ID) : null;
 
         /// <inheritdoc />
         public bool IsPublic => true;
@@ -518,7 +525,7 @@ namespace FlaxEditor.Content
             var baseType = BaseType;
             if (baseType)
                 return baseType.GetProperties(bindingAttr);
-            return Utils.GetEmptyArray<ScriptMemberInfo>();
+            return Array.Empty<ScriptMemberInfo>();
         }
 
         /// <inheritdoc />
@@ -557,6 +564,7 @@ namespace FlaxEditor.Content
         /// </summary>
         public static readonly List<VisualScriptItem> VisualScripts = new List<VisualScriptItem>();
 
+        private static FlaxEngine.GUI.IBrush _thumbnailBrush;
         private VisualScriptType _scriptType;
 
         /// <summary>
@@ -582,6 +590,15 @@ namespace FlaxEditor.Content
         {
             VisualScripts.Add(this);
             Editor.Instance.CodeEditing.ClearTypes();
+            if (_thumbnailBrush == null)
+            {
+                _thumbnailBrush = new Thumbnails.DocumentIconBrush
+                {
+                    Icon = Editor.Instance.Icons.Generic_Code,
+                    IconTint = Color.FromRGB(Utilities.Constants.ColorCode),
+                };
+            }
+            ThumbnailBrush = _thumbnailBrush;
         }
 
         /// <inheritdoc />
@@ -595,9 +612,6 @@ namespace FlaxEditor.Content
         {
             return (Actor)ScriptType.CreateInstance();
         }
-
-        /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.VisualScript128;
 
         /// <inheritdoc />
         protected override bool DrawShadow => false;

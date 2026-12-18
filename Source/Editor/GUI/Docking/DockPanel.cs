@@ -66,6 +66,32 @@ namespace FlaxEditor.GUI.Docking
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
     public class DockPanel : ContainerControl
     {
+        private sealed class DockSplitPanel : SplitPanel
+        {
+            public DockSplitPanel(Orientation orientation)
+            : base(orientation, ScrollBars.None, ScrollBars.None)
+            {
+            }
+
+            public override void Draw()
+            {
+                base.Draw();
+
+                var margin = SplitterMargin;
+                if (margin.Top > 0)
+                {
+                    // Draw top margin of the splitter
+                    var rect = SplitterRectangle;
+                    rect.Y -= margin.Top;
+                    rect.Height = margin.Top;
+                    Render2D.FillRectangle(rect, Style.Current.DarkBackground);
+                    rect.Width += 1; // Draw again to fix 1px artifacts on top due to overdrawing background of different color
+                    rect.Height = 6;
+                    Render2D.FillRectangle(rect, Style.Current.DarkBackground);
+                }
+            }
+        }
+
         /// <summary>
         /// The default dock tabs header height.
         /// </summary>
@@ -79,7 +105,7 @@ namespace FlaxEditor.GUI.Docking
         /// <summary>
         /// The default tabs header text right margin.
         /// </summary>
-        public const float DefaultRightTextMargin = 8;
+        public const float DefaultRightTextMargin = 4;
 
         /// <summary>
         /// The default tabs header buttons size.
@@ -291,6 +317,7 @@ namespace FlaxEditor.GUI.Docking
             {
                 _selectedTab.Focus();
             }
+            _tabsProxy.ScrollTabsTo(_selectedTab);
         }
 
         /// <summary>
@@ -433,12 +460,17 @@ namespace FlaxEditor.GUI.Docking
 
             // Create splitter and link controls
             var parent = _tabsProxy.Parent;
-            var splitter = new SplitPanel(o, ScrollBars.None, ScrollBars.None)
+            var splitter = new DockSplitPanel(o)
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
                 SplitterValue = splitterValue,
             };
+            if (state == DockState.DockLeft || state == DockState.DockRight)
+            {
+                // Skip top of the splitter from overlapping near dock panel tabs area for cleaner UI
+                splitter.SplitterMargin = new Margin(0, 0, DockPanelProxy.DefaultHeight, 0);
+            }
             splitter.Panel1.AddChild(c1);
             splitter.Panel2.AddChild(c2);
             parent.AddChild(splitter);
@@ -469,7 +501,7 @@ namespace FlaxEditor.GUI.Docking
                     var childPanels = _childPanels.ToArray();
                     if (childPanels.Length != 0)
                     {
-                        // Move tabs from child panels into this one
+                        // Fallback: move tabs from child panels into this one.
                         DockWindow selectedTab = null;
                         foreach (var childPanel in childPanels)
                         {
@@ -490,7 +522,8 @@ namespace FlaxEditor.GUI.Docking
                     {
                         // Unlink splitter
                         var splitterParent = splitter.Parent;
-                        Assert.IsNotNull(splitterParent);
+                        if (splitterParent == null)
+                            return;
                         splitter.Parent = null;
 
                         // Move controls from second split panel to the split panel parent
@@ -500,22 +533,62 @@ namespace FlaxEditor.GUI.Docking
                         {
                             scrPanel.GetChild(i).Parent = splitterParent;
                         }
-                        Assert.IsTrue(scrPanel.ChildrenCount == 0);
-                        Assert.IsTrue(splitterParent.ChildrenCount == srcPanelChildrenCount);
+                        if (scrPanel.ChildrenCount != 0 || splitterParent.ChildrenCount == srcPanelChildrenCount)
+                        {
+                            Editor.LogError("Broken dock panel layout!");
+                        }
 
                         // Delete
                         splitter.Dispose();
                     }
                 }
-                else if (!IsMaster)
+                else if (IsMaster && _childPanels.Count != 0)
                 {
-                    throw new InvalidOperationException();
+                    if (TryCollapseSplitter(_tabsProxy?.Parent as Panel))
+                        return;
                 }
             }
-            else if (!IsMaster)
+            else if (_childPanels.Count != 0)
             {
-                throw new InvalidOperationException();
+                if (TryCollapseSplitter(_tabsProxy?.Parent as Panel))
+                    return;
             }
+        }
+
+        internal bool CollapseEmptyTabsProxy()
+        {
+            if (TabsCount == 0 && ChildPanelsCount > 0)
+            {
+                return TryCollapseSplitter(_tabsProxy?.Parent as Panel);
+            }
+            return false;
+        }
+
+        private bool TryCollapseSplitter(Panel removedPanelParent)
+        {
+            if (removedPanelParent == null)
+                return false;
+            if (!(removedPanelParent.Parent is SplitPanel tabsSplitter))
+                return false;
+
+            var splitterParent = tabsSplitter.Parent;
+            if (splitterParent == null)
+                return false;
+            tabsSplitter.Parent = null;
+
+            var scrPanel = removedPanelParent == tabsSplitter.Panel2 ? tabsSplitter.Panel1 : tabsSplitter.Panel2;
+            var srcPanelChildrenCount = scrPanel.ChildrenCount;
+            for (int i = srcPanelChildrenCount - 1; i >= 0 && scrPanel.ChildrenCount > 0; i--)
+            {
+                scrPanel.GetChild(i).Parent = splitterParent;
+            }
+            Assert.IsTrue(scrPanel.ChildrenCount == 0);
+            Assert.IsTrue(splitterParent.ChildrenCount == srcPanelChildrenCount);
+
+            tabsSplitter.Dispose();
+            if (_tabsProxy != null && _tabsProxy.Parent == removedPanelParent)
+                _tabsProxy = null;
+            return true;
         }
 
         internal virtual void DockWindowInternal(DockState state, DockWindow window, bool autoSelect = true, float? splitterValue = null)
@@ -578,6 +651,7 @@ namespace FlaxEditor.GUI.Docking
             // Undock
             _tabs.RemoveAt(index);
             window.ParentDockPanel = null;
+            window._animatedTabPosition = -1;
 
             // Check if has no more tabs
             if (_tabs.Count == 0)
@@ -599,6 +673,7 @@ namespace FlaxEditor.GUI.Docking
         protected virtual void AddTab(DockWindow window, bool autoSelect = true)
         {
             _tabs.Add(window);
+            window._animatedTabPosition = -1;
             window.ParentDockPanel = this;
             if (autoSelect)
                 SelectTab(window);

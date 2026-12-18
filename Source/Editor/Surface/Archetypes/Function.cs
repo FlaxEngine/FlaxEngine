@@ -267,7 +267,7 @@ namespace FlaxEditor.Surface.Archetypes
             {
                 _nameField = new Label
                 {
-                    Width = 140.0f,
+                    Size = new Float2(140, FlaxEditor.Surface.Constants.BoxRowHeight),
                     TextColorHighlighted = Style.Current.ForegroundGrey,
                     HorizontalAlignment = TextAlignment.Near,
                     Parent = this,
@@ -386,8 +386,7 @@ namespace FlaxEditor.Surface.Archetypes
                     _types = surface.FunctionTypes;
                     _typePicker = new ComboBox
                     {
-                        Location = new Float2(4, 32),
-                        Width = 80.0f,
+                        Bounds = new Rectangle(4, 34, 80, FlaxEditor.Surface.Constants.BoxRowHeight),
                         Parent = this,
                     };
                     for (int i = 0; i < _types.Length; i++)
@@ -455,8 +454,7 @@ namespace FlaxEditor.Surface.Archetypes
                     _types = surface.FunctionTypes;
                     _typePicker = new ComboBox
                     {
-                        Location = new Float2(24, 32),
-                        Width = 80.0f,
+                        Bounds = new Rectangle(24, 34, 80, FlaxEditor.Surface.Constants.BoxRowHeight),
                         Parent = this,
                     };
                     for (int i = 0; i < _types.Length; i++)
@@ -576,7 +574,7 @@ namespace FlaxEditor.Surface.Archetypes
                     if (_parameters.Length == 0 && methodInfo.ValueType.IsVoid)
                     {
                         // Skip allocations if method is void and parameter-less
-                        Values[2] = Utils.GetEmptyArray<byte>();
+                        Values[2] = Array.Empty<byte>();
                     }
                     else
                     {
@@ -631,7 +629,7 @@ namespace FlaxEditor.Surface.Archetypes
             }
 
             /// <inheritdoc />
-            protected override Color FooterColor => new Color(200, 11, 112);
+            protected override Color ArchetypeColor => new Color(200, 11, 112);
 
             /// <inheritdoc />
             public override void OnLoaded(SurfaceNodeActions action)
@@ -716,7 +714,7 @@ namespace FlaxEditor.Surface.Archetypes
                     method.Name, // Method name
                     parametersCount, // Method parameters count
                     false, // Is Pure?
-                    Utils.GetEmptyArray<byte>(), // Cached function signature data
+                    Array.Empty<byte>(), // Cached function signature data
                     // Default value for parameters (27 entries)
                     // @formatter:off
                     null,null,null,null,null,null,null,null,null,null,
@@ -812,7 +810,7 @@ namespace FlaxEditor.Surface.Archetypes
                         signature.IsStatic = reader.ReadBoolean(); // Is Static
                         signature.ReturnType = VariantUtils.ReadVariantScriptType(reader); // Return type
                         var parametersCount = reader.ReadInt32(); // Parameters count
-                        signature.Params = parametersCount != 0 ? new SignatureParamInfo[parametersCount] : Utils.GetEmptyArray<SignatureParamInfo>();
+                        signature.Params = parametersCount != 0 ? new SignatureParamInfo[parametersCount] : Array.Empty<SignatureParamInfo>();
                         for (int i = 0; i < parametersCount; i++)
                         {
                             ref var param = ref signature.Params[i];
@@ -833,7 +831,7 @@ namespace FlaxEditor.Surface.Archetypes
                         signature.IsStatic = reader.ReadBoolean(); // Is Static
                         signature.ReturnType = VariantUtils.ReadVariantScriptType(reader); // Return type
                         var parametersCount = reader.ReadInt32(); // Parameters count
-                        signature.Params = parametersCount != 0 ? new SignatureParamInfo[parametersCount] : Utils.GetEmptyArray<SignatureParamInfo>();
+                        signature.Params = parametersCount != 0 ? new SignatureParamInfo[parametersCount] : Array.Empty<SignatureParamInfo>();
                         for (int i = 0; i < parametersCount; i++)
                         {
                             ref var param = ref signature.Params[i];
@@ -1133,25 +1131,22 @@ namespace FlaxEditor.Surface.Archetypes
                     // Open function content item if exists
                     var method = GetMethod(out var scriptType, out _, out _);
                     var item = scriptType.ContentItem;
-                    if (item != null)
-                    {
-                        var window = Editor.Instance.ContentEditing.Open(item);
+                    var window = Editor.Instance.ContentEditing.Open(item);
 
-                        // Focus method
-                        if (window is VisualScriptWindow vsWindow && method)
+                    // Focus method
+                    if (window is VisualScriptWindow vsWindow && method)
+                    {
+                        foreach (var node in vsWindow.Surface.Nodes)
                         {
-                            foreach (var node in vsWindow.Surface.Nodes)
+                            if (node is VisualScriptFunctionNode functionNode &&
+                                method.Name == functionNode._signature.Name &&
+                                ((method.ParametersCount == 0 && functionNode._signature.Parameters == null) || method.ParametersCount == functionNode._signature.Parameters.Length) &&
+                                method.IsVirtual == functionNode._signature.IsVirtual &&
+                                method.IsStatic == functionNode._signature.IsStatic &&
+                                method.ValueType == functionNode._signature.ReturnType)
                             {
-                                if (node is VisualScriptFunctionNode functionNode &&
-                                    method.Name == functionNode._signature.Name &&
-                                    ((method.ParametersCount == 0 && functionNode._signature.Parameters == null) || method.ParametersCount == functionNode._signature.Parameters.Length) &&
-                                    method.IsVirtual == functionNode._signature.IsVirtual &&
-                                    method.IsStatic == functionNode._signature.IsStatic &&
-                                    method.ValueType == functionNode._signature.ReturnType)
-                                {
-                                    vsWindow.ShowNode(node);
-                                    break;
-                                }
+                                vsWindow.ShowNode(node);
+                                break;
                             }
                         }
                     }
@@ -2187,8 +2182,8 @@ namespace FlaxEditor.Surface.Archetypes
                     _combobox.SelectedIndexChanged += OnSelectedChanged;
                     _helperButton = new Image
                     {
-                        Location = _combobox.UpperRight + new Float2(4, 3),
-                        Size = new Float2(12.0f),
+                        Location = _combobox.UpperRight + new Float2(2, 2),
+                        Size = new Float2(_combobox.Height - 4),
                         Parent = this,
                     };
                     _helperButton.Clicked += OnHelperButtonClicked;
@@ -2223,13 +2218,13 @@ namespace FlaxEditor.Surface.Archetypes
                 _combobox.SelectedIndex = toSelect;
                 if (toSelect != -1)
                 {
-                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Search12);
+                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Generic_Search);
                     _helperButton.Color = Color.White;
                     _helperButton.TooltipText = "Navigate to the handler function";
                 }
                 else if (_isBind)
                 {
-                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Add64);
+                    _helperButton.Brush = new SpriteBrush(Editor.Instance.Icons.Generic_Add);
                     _helperButton.Color = Color.Red;
                     _helperButton.TooltipText = "Add new handler function and bind it to this event";
                     _helperButton.Enabled = _signature != null;
@@ -2491,7 +2486,7 @@ namespace FlaxEditor.Surface.Archetypes
                 {
                     string.Empty, // Overriden method name
                     0, // Overriden method parameters count
-                    Utils.GetEmptyArray<byte>(), // Cached function signature data
+                    Array.Empty<byte>(), // Cached function signature data
                 },
             },
             new NodeArchetype
@@ -2509,7 +2504,7 @@ namespace FlaxEditor.Surface.Archetypes
                     string.Empty, // Method name
                     0, // Method parameters count
                     false, // Is Pure?
-                    Utils.GetEmptyArray<byte>(), // Cached function signature data
+                    Array.Empty<byte>(), // Cached function signature data
 
                     // Default value for parameters (27 entries)
                     // @formatter:off
@@ -2548,7 +2543,7 @@ namespace FlaxEditor.Surface.Archetypes
                 Size = new Float2(240, 20),
                 DefaultValues = new object[]
                 {
-                    Utils.GetEmptyArray<byte>(), // Function signature data
+                    Array.Empty<byte>(), // Function signature data
                 },
             },
             new NodeArchetype

@@ -347,7 +347,6 @@ private:
 
 public:
     // [Actor]
-    void Draw(RenderContext& renderContext) override;
     void Draw(RenderContextBatch& renderContextBatch) override;
     bool IntersectsItself(const Ray& ray, Real& distance, Vector3& normal) override;
     void Serialize(SerializeStream& stream, const void* otherObj) override;
@@ -371,6 +370,6 @@ private:
     ImplementPhysicsDebug;
     bool CreateCloth();
     void DestroyCloth();
-    void CalculateInvMasses(Array<float>& invMasses);
+    void CalculateInvMasses(class MeshAccessor& accessor, Array<float>& invMasses);
     void RunClothDeformer(const MeshBase* mesh, struct MeshDeformationData& deformation);
 };

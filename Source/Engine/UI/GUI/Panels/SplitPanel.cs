@@ -22,6 +22,7 @@ namespace FlaxEngine.GUI
         private Orientation _orientation;
         private float _splitterValue;
         private Rectangle _splitterRect;
+        private Margin _splitterMargin;
         private bool _splitterClicked, _mouseOverSplitter;
         private bool _cursorChanged;
 
@@ -38,9 +39,6 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// Gets or sets the panel orientation.
         /// </summary>
-        /// <value>
-        /// The orientation.
-        /// </value>
         public Orientation Orientation
         {
             get => _orientation;
@@ -58,9 +56,6 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// Gets or sets the splitter value (always in range [0; 1]).
         /// </summary>
-        /// <value>
-        /// The splitter value (always in range [0; 1]).
-        /// </value>
         public float SplitterValue
         {
             get => _splitterValue;
@@ -78,6 +73,24 @@ namespace FlaxEngine.GUI
                 }
             }
         }
+
+        /// <summary>
+        /// Margins for splitter UI, used to adjust it's area.
+        /// </summary>
+        public Margin SplitterMargin
+        {
+            get => _splitterMargin;
+            set
+            {
+                _splitterMargin = value;
+                UpdateSplitRect();
+            }
+        }
+
+        /// <summary>
+        /// Gets the area of the splitter bounds.
+        /// </summary>
+        public Rectangle SplitterRectangle => _splitterRect;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SplitPanel"/> class.
@@ -103,16 +116,18 @@ namespace FlaxEngine.GUI
 
         private void UpdateSplitRect()
         {
+            var size = Size;
             if (_orientation == Orientation.Horizontal)
             {
-                var split = Mathf.RoundToInt(_splitterValue * Width);
-                _splitterRect = new Rectangle(Mathf.Clamp(split - SplitterSizeHalf, 0.0f, Width), 0, SplitterSize, Height);
+                var split = SnapSplit(size.X);
+                _splitterRect = new Rectangle(Mathf.Clamp(split - SplitterSizeHalf, 0.0f, size.X), 0, SplitterSize, size.Y);
             }
             else
             {
-                var split = Mathf.RoundToInt(_splitterValue * Height);
-                _splitterRect = new Rectangle(0, Mathf.Clamp(split - SplitterSizeHalf, 0.0f, Height), Width, SplitterSize);
+                var split = SnapSplit(size.Y);
+                _splitterRect = new Rectangle(0, Mathf.Clamp(split - SplitterSizeHalf, 0.0f, size.Y), size.X, SplitterSize);
             }
+            SplitterMargin.ShrinkRectangle(ref _splitterRect);
         }
 
         private void StartTracking()
@@ -144,7 +159,8 @@ namespace FlaxEngine.GUI
 
             // Draw splitter
             var style = Style.Current;
-            Render2D.FillRectangle(_splitterRect, _splitterClicked ? style.BackgroundSelected : _mouseOverSplitter ? style.BackgroundHighlighted : style.LightBackground);
+            var color = _splitterClicked ? style.BackgroundSelected : _mouseOverSplitter ? style.BackgroundHighlighted : style.LightBackground;
+            Render2D.FillRectangle(_splitterRect, color);
         }
 
         /// <inheritdoc />
@@ -162,7 +178,10 @@ namespace FlaxEngine.GUI
 
             if (_splitterClicked)
             {
-                SplitterValue = _orientation == Orientation.Horizontal ? location.X / Width : location.Y / Height;
+                if (_orientation == Orientation.Horizontal && Width > 0)
+                    SplitterValue = location.X / Width;
+                else if (_orientation == Orientation.Vertical && Height > 0)
+                    SplitterValue = location.Y / Height;
                 Cursor = _orientation == Orientation.Horizontal ? CursorType.SizeWE : CursorType.SizeNS;
                 _cursorChanged = true;
             }
@@ -240,18 +259,28 @@ namespace FlaxEngine.GUI
         {
             base.PerformLayoutBeforeChildren();
 
+            var size = Size;
             if (_orientation == Orientation.Horizontal)
             {
-                var split = Mathf.RoundToInt(_splitterValue * Width);
-                Panel1.Bounds = new Rectangle(0, 0, split - SplitterSizeHalf, Height);
-                Panel2.Bounds = new Rectangle(split + SplitterSizeHalf, 0, Width - split - SplitterSizeHalf, Height);
+                var split = SnapSplit(size.X);
+                Panel1.Bounds = new Rectangle(0, 0, split - SplitterSizeHalf, size.Y);
+                Panel2.Bounds = new Rectangle(split + SplitterSizeHalf, 0, size.X - split - SplitterSizeHalf, size.Y);
             }
             else
             {
-                var split = Mathf.RoundToInt(_splitterValue * Height);
-                Panel1.Bounds = new Rectangle(0, 0, Width, split - SplitterSizeHalf);
-                Panel2.Bounds = new Rectangle(0, split + SplitterSizeHalf, Width, Height - split - SplitterSizeHalf);
+                var split = SnapSplit(size.Y);
+                Panel1.Bounds = new Rectangle(0, 0, size.X, split - SplitterSizeHalf);
+                Panel2.Bounds = new Rectangle(0, split + SplitterSizeHalf, size.X, size.Y - split - SplitterSizeHalf);
             }
+        }
+
+        private float SnapSplit(float size)
+        {
+            var split = _splitterValue * size;
+            //split = Mathf.RoundToInt(split);
+            var dpi = Platform.DpiScale; // Snap to pixels (including DPI zoom)
+            split = (int)(split * dpi) / dpi;
+            return split;
         }
     }
 }

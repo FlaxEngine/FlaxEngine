@@ -134,7 +134,8 @@ namespace FlaxEditor.Actions
                 var obj = Object.Find<SceneObject>(ref item.ID);
                 if (obj != null)
                 {
-                    scenes.Add(obj.Parent.Scene);
+                    if (obj.Parent != null)
+                        scenes.Add(obj.Parent.Scene);
                     if (obj is Actor actor)
                         actor.SetParent(newParent, _worldPositionsStays, true);
                     else
@@ -147,8 +148,7 @@ namespace FlaxEditor.Actions
             // Prefab links are broken by the C++ backend on actor reparenting
 
             // Mark scenes as edited
-            foreach (var scene in scenes)
-                Editor.Instance.Scene.MarkSceneEdited(scene);
+            Editor.Instance.Scene.MarkSceneEdited(scenes);
         }
 
         public void Undo()

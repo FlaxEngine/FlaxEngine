@@ -10,7 +10,6 @@ using System.Text;
 using System.Xml;
 using FlaxEditor.Content;
 using FlaxEditor.GUI.Dialogs;
-using FlaxEditor.GUI.Docking;
 using FlaxEditor.Windows;
 using FlaxEditor.Windows.Assets;
 using FlaxEditor.Windows.Profiler;
@@ -102,9 +101,9 @@ namespace FlaxEditor.Modules
         public DebugLogWindow DebugLogWin;
 
         /// <summary>
-        /// The output log window.
+        /// The console window.
         /// </summary>
-        public OutputLogWindow OutputLogWin;
+        public ConsoleWindow ConsoleWin;
 
         /// <summary>
         /// The toolbox window.
@@ -192,13 +191,9 @@ namespace FlaxEditor.Modules
             var mainWindow = MainWindow;
             if (mainWindow)
             {
-                var projectPath = Globals.ProjectFolder;
-#if PLATFORM_WINDOWS
-                projectPath = projectPath.Replace('/', '\\');
-#endif
                 var engineVersion = Editor.EngineProject.Version;
                 var engineVersionText = engineVersion.Revision > 0 ? $"{engineVersion.Major}.{engineVersion.Minor}.{engineVersion.Revision}" : $"{engineVersion.Major}.{engineVersion.Minor}";
-                var title = $"Flax Editor {engineVersionText} - \'{projectPath}\'";
+                var title = $"Flax Editor {engineVersionText} - \'{Editor.GameProject.Name}\'";
                 mainWindow.Title = title;
             }
         }
@@ -491,10 +486,15 @@ namespace FlaxEditor.Modules
                         Editor.LogWarning("Empty panel inside layout.");
                         p.RemoveIt();
                     }
+                    else
+                    {
+                        p.CollapseEmptyTabsProxy();
+                    }
                 }
             }
 
             panel.SelectTab(selectedTab);
+            panel.CollapseEmptyTabsProxy();
         }
 
         private static void SaveBounds(XmlWriter writer, Window win)
@@ -540,10 +540,12 @@ namespace FlaxEditor.Modules
 
             if (isMaximized)
             {
-                if (win.IsMaximized)
+                var wasMaximized = win.IsMaximized;
+                if (!wasMaximized)
                     win.Restore();
                 win.ClientPosition = bounds.Location;
-                win.Maximize();
+                if (!wasMaximized)
+                    win.Maximize();
             }
             else
             {
@@ -555,7 +557,7 @@ namespace FlaxEditor.Modules
                 {
                     win.ClientPosition = bounds.Location;
                 }
-                if (isMinimized)
+                if (isMinimized && !win.IsMinimized)
                     win.Minimize();
             }
         }
@@ -698,14 +700,16 @@ namespace FlaxEditor.Modules
             {
                 // Check if there is a floating window that has the same size
                 var dpi = (float)Platform.Dpi / 96.0f;
+#if PLATFORM_MAC && !PLATFORM_SDL
+                dpi = 1.0f; // TODO: refactor DPI support on macOS to skip such hacks
+#endif
                 var dpiScale = Platform.CustomDpiScale;
                 var defaultSize = window.DefaultSize * dpi;
-                for (var i = 0; i < Editor.UI.MasterPanel.FloatingPanels.Count; i++)
+                foreach (FloatWindowDockPanel panel in Editor.UI.MasterPanel.FloatingPanels)
                 {
-                    var win = Editor.UI.MasterPanel.FloatingPanels[i];
-                    if (Float2.Abs(win.Size - defaultSize).LengthSquared < 100)
+                    if (Float2.Abs(panel.Window.Window.Size - defaultSize).LengthSquared < 100)
                     {
-                        window.Show(DockState.DockFill, win);
+                        window.Show(DockState.DockFill, panel);
                         window.Focus();
                         return;
                     }
@@ -736,12 +740,8 @@ namespace FlaxEditor.Modules
             // Check if it's an asset ID
             if (Guid.TryParse(typename, out Guid id))
             {
-                var el = Editor.ContentDatabase.Find(id);
-                if (el != null)
-                {
-                    // Open asset
-                    return Editor.ContentEditing.Open(el, true);
-                }
+                // Open asset
+                return Editor.ContentEditing.Open(Editor.ContentDatabase.Find(id), true);
             }
 
             return null;
@@ -754,34 +754,39 @@ namespace FlaxEditor.Modules
 
             _windowsLayoutPath = StringUtils.CombinePaths(Globals.ProjectCacheFolder, "WindowsLayout.xml");
 
-            // Create main window
-            var settings = CreateWindowSettings.Default;
-            settings.Title = "Flax Editor";
-            settings.Size = Platform.DesktopSize * 0.75f;
-            settings.StartPosition = WindowStartPosition.CenterScreen;
-            settings.ShowAfterFirstPaint = true;
-#if PLATFORM_WINDOWS
-            if (!Editor.Instance.Options.Options.Interface.UseNativeWindowSystem)
+            if (!Editor.IsHeadlessMode)
             {
-                settings.HasBorder = false;
+                // Create main window
+                var settings = CreateWindowSettings.Default;
+                settings.Title = "Flax Editor";
+                settings.Size = Platform.DesktopSize * 0.75f;
+                settings.MinimumSize = new Float2(200, 150);
+                settings.StartPosition = WindowStartPosition.CenterScreen;
+                settings.ShowAfterFirstPaint = true;
 
-                // Skip OS sizing frame and implement it using LeftButtonHit
-                settings.HasSizingFrame = false;
-            }
-#elif PLATFORM_LINUX
-            settings.HasBorder = false;
+                if (Utilities.Utils.UseCustomWindowDecorations(isMainWindow: true))
+                {
+                    settings.HasBorder = false;
+#if PLATFORM_WINDOWS && !PLATFORM_SDL
+                    // Skip OS sizing frame and implement it using LeftButtonHit
+                    settings.HasSizingFrame = false;
 #endif
-            MainWindow = Platform.CreateWindow(ref settings);
-            if (MainWindow == null)
-            {
-                Editor.LogError("Failed to create editor main window!");
-                return;
-            }
-            UpdateWindowTitle();
+                }
+#if PLATFORM_LINUX && !PLATFORM_SDL
+                settings.HasBorder = false;
+#endif
+                MainWindow = Platform.CreateWindow(ref settings);
+                if (MainWindow == null)
+                {
+                    Editor.LogError("Failed to create editor main window!");
+                    return;
+                }
+                UpdateWindowTitle();
 
-            // Link for main window events
-            MainWindow.Closing += MainWindow_OnClosing;
-            MainWindow.Closed += MainWindow_OnClosed;
+                // Link for main window events
+                MainWindow.Closing += MainWindow_OnClosing;
+                MainWindow.Closed += MainWindow_OnClosed;
+            }
 
             // Create default editor windows
             ContentWin = new ContentWindow(Editor);
@@ -790,7 +795,7 @@ namespace FlaxEditor.Modules
             PropertiesWin = new PropertiesWindow(Editor);
             SceneWin = new SceneTreeWindow(Editor);
             DebugLogWin = new DebugLogWindow(Editor);
-            OutputLogWin = new OutputLogWindow(Editor);
+            ConsoleWin = new ConsoleWindow(Editor);
             ToolboxWin = new ToolboxWindow(Editor);
             GraphicsQualityWin = new GraphicsQualityWindow(Editor);
             GameCookerWin = new GameCookerWindow(Editor);
@@ -896,9 +901,11 @@ namespace FlaxEditor.Modules
 
                     if (type.IsAssignableTo(typeof(AssetEditorWindow)))
                     {
-                        var ctor = type.GetConstructor(new Type[] { typeof(Editor), typeof(AssetItem) });
                         var assetItem = Editor.ContentDatabase.FindAsset(winData.AssetItemID);
+                        var assetType = assetItem.GetType();
+                        var ctor = type.GetConstructor(new Type[] { typeof(Editor), assetType });
                         var win = (AssetEditorWindow)ctor.Invoke(new object[] { Editor.Instance, assetItem });
+
                         win.Show(winData.DockState, winData.DockState != DockState.Float ? winData.DockedTo : null, winData.SelectOnShow, winData.SplitterValue);
                         if (winData.DockState == DockState.Float)
                         {

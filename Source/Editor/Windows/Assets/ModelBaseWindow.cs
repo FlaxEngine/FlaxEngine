@@ -112,12 +112,17 @@ namespace FlaxEditor.Windows.Assets
 
                 Window._isolateIndex = -1;
                 Window._highlightIndex = -1;
+                Window._meshProxy = this;
             }
 
             public override void OnClean()
             {
-                Window._isolateIndex = -1;
-                Window._highlightIndex = -1;
+                if (Window != null)
+                {
+                    Window._isolateIndex = -1;
+                    Window._highlightIndex = -1;
+                    Window._meshProxy = null;
+                }
 
                 base.OnClean();
             }
@@ -402,38 +407,10 @@ namespace FlaxEditor.Windows.Assets
                                 slots[i].ShadowsMode = shadowsModes[i];
                             }
 
-                            UpdateMaterialSlotsUI();
+                            Window?._meshProxy?.UpdateMaterialSlotsUI();
                         }
                     }
                 }
-            }
-
-            private readonly List<ComboBox> _materialSlotComboBoxes = new List<ComboBox>();
-
-            /// <summary>
-            /// Updates the material slots UI parts. Should be called after material slot rename.
-            /// </summary>
-            public void UpdateMaterialSlotsUI()
-            {
-                Window._skipEffectsGuiEvents = true;
-
-                // Generate material slots labels (with index prefix)
-                var slots = Asset.MaterialSlots;
-                var slotsLabels = new string[slots.Length];
-                for (int i = 0; i < slots.Length; i++)
-                {
-                    slotsLabels[i] = string.Format("[{0}] {1}", i, slots[i].Name);
-                }
-
-                // Update comboboxes
-                for (int i = 0; i < _materialSlotComboBoxes.Count; i++)
-                {
-                    var comboBox = _materialSlotComboBoxes[i];
-                    comboBox.SetItems(slotsLabels);
-                    comboBox.SelectedIndex = ((Mesh)comboBox.Tag).MaterialSlotIndex;
-                }
-
-                Window._skipEffectsGuiEvents = false;
             }
 
             protected class ProxyEditor : ProxyEditorBase
@@ -638,16 +615,17 @@ namespace FlaxEditor.Windows.Assets
 
             private void DrawMeshUVs(int meshIndex, ref MeshDataCache.MeshData meshData, ref Rectangle bounds)
             {
+                var style = Style.Current;
                 if (meshData.IndexBuffer == null || meshData.VertexAccessor == null)
                 {
-                    Render2D.DrawText(Style.Current.FontMedium, "Missing mesh data", bounds, Color.Red, TextAlignment.Center, TextAlignment.Center);
+                    Render2D.DrawText(Style.Current.FontMedium, "Missing mesh data", bounds, style.ProgressError, TextAlignment.Center, TextAlignment.Center);
                     return;
                 }
-                var linesColor = _highlightIndex != -1 && _highlightIndex == meshIndex ? Style.Current.BackgroundSelected : Color.White;
+                var linesColor = _highlightIndex != -1 && _highlightIndex == meshIndex ? style.BackgroundSelected : style.Foreground;
                 var texCoordStream = meshData.VertexAccessor.TexCoord(_channel);
                 if (!texCoordStream.IsValid)
                 {
-                    Render2D.DrawText(Style.Current.FontMedium, "Missing texcoords channel", bounds, Color.Yellow, TextAlignment.Center, TextAlignment.Center);
+                    Render2D.DrawText(Style.Current.FontMedium, "Missing texcoords channel", bounds, style.ProgressWarning, TextAlignment.Center, TextAlignment.Center);
                     return;
                 }
                 var uvScale = bounds.Size;
@@ -774,14 +752,12 @@ namespace FlaxEditor.Windows.Assets
 
         protected readonly SplitPanel _split;
         protected readonly Tabs _tabs;
-        protected readonly ToolStripButton _saveButton;
-
+        private MeshesPropertiesProxyBase _meshProxy;
         protected ModelImportSettings _importSettings = new ModelImportSettings();
         protected bool _refreshOnLODsLoaded;
         protected bool _skipEffectsGuiEvents;
         protected int _isolateIndex = -1;
         protected int _highlightIndex = -1;
-
         protected MeshDataCache _meshData;
 
         /// <inheritdoc />
@@ -789,9 +765,6 @@ namespace FlaxEditor.Windows.Assets
         : base(editor, item)
         {
             var inputOptions = Editor.Options.Options.Input;
-
-            // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Save64, Save).LinkTooltip("Save", ref inputOptions.Save);
 
             // Split Panel
             _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
@@ -807,7 +780,7 @@ namespace FlaxEditor.Windows.Assets
             {
                 AnchorPreset = AnchorPresets.StretchAll,
                 Offsets = Margin.Zero,
-                TabsSize = new Float2(60, 20),
+                TabsSize = new Float2(60, Tabs.MinSize),
                 TabsTextHorizontalAlignment = TextAlignment.Center,
                 UseScroll = true,
                 Parent = _split.Panel2
@@ -818,14 +791,6 @@ namespace FlaxEditor.Windows.Assets
         /// Updates the highlight/isolate effects on a model asset.
         /// </summary>
         protected abstract void UpdateEffectsOnAsset();
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
-        }
 
         /// <inheritdoc />
         protected override void UnlinkItem()
@@ -857,6 +822,14 @@ namespace FlaxEditor.Windows.Assets
             ClearEditedFlag();
 
             base.OnAssetLoaded();
+        }
+
+        /// <inheritdoc />
+        protected override void DiscardChanges()
+        {
+            _asset?.Reload();
+
+            base.DiscardChanges();
         }
 
         /// <inheritdoc />

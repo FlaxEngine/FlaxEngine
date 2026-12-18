@@ -15,6 +15,7 @@
 #include "Engine/Scripting/ManagedCLR/MCore.h"
 #include "Engine/Threading/ThreadLocal.h"
 #include "Engine/Utilities/StringConverter.h"
+#include "Engine/Graphics/GPUDevice.h"
 #include <ThirdParty/tracy/tracy/Tracy.hpp>
 
 #define GROUPS_COUNT (int32)ProfilerMemory::Groups::MAX
@@ -243,6 +244,7 @@ void InitProfilerMemory(const Char* cmdLine, int32 stage)
 #define INIT_PARENT(parent, child) GroupParents[(int32)ProfilerMemory::Groups::child] = (uint8)ProfilerMemory::Groups::parent
     INIT_PARENT(Engine, EngineThreading);
     INIT_PARENT(Engine, EngineDelegate);
+    INIT_PARENT(Engine, EngineDebug);
     INIT_PARENT(Malloc, MallocArena);
     INIT_PARENT(Graphics, GraphicsTextures);
     INIT_PARENT(Graphics, GraphicsRenderTargets);
@@ -260,10 +262,14 @@ void InitProfilerMemory(const Char* cmdLine, int32 stage)
     INIT_PARENT(Content, ContentFiles);
     INIT_PARENT(Level, LevelFoliage);
     INIT_PARENT(Level, LevelTerrain);
+    INIT_PARENT(Navigation, NavigationMesh);
+    INIT_PARENT(Navigation, NavigationBuilding);
+    INIT_PARENT(Physics, PhysicsCloth);
     INIT_PARENT(Scripting, ScriptingVisual);
     INIT_PARENT(Scripting, ScriptingCSharp);
     INIT_PARENT(ScriptingCSharp, ScriptingCSharpGCCommitted);
     INIT_PARENT(ScriptingCSharp, ScriptingCSharpGCHeap);
+    INIT_PARENT(UI, UIFonts);
 #undef INIT_PARENT
 
     // Init group names
@@ -309,15 +315,21 @@ void InitProfilerMemory(const Char* cmdLine, int32 stage)
 
 void TickProfilerMemory()
 {
-    // Update .NET GC memory stats
-    int64 totalCommitted, heapSize;
-    MCore::GC::MemoryInfo(totalCommitted, heapSize);
-    int64 gcComittedDelta = totalCommitted - GroupMemory[(int32)ProfilerMemory::Groups::ScriptingCSharpGCCommitted];
-    GroupMemory[(int32)ProfilerMemory::Groups::ScriptingCSharpGCCommitted] = totalCommitted;
-    GroupMemory[(int32)ProfilerMemory::Groups::ScriptingCSharpGCHeap] = heapSize;
-    UPDATE_PEEK(ProfilerMemory::Groups::ScriptingCSharpGCCommitted);
-    UPDATE_PEEK(ProfilerMemory::Groups::ScriptingCSharpGCHeap);
-    Platform::InterlockedAdd(&GroupMemory[(int32)ProfilerMemory::Groups::TotalTracked], gcComittedDelta);
+    // Update .NET GC memory stats (at most 10 times per second: GC.GetGCMemoryInfo allocates managed memory)
+    static double LastGCStatsTime = 0.0;
+    const double time = Platform::GetTimeSeconds();
+    if (time - LastGCStatsTime >= 0.1)
+    {
+        LastGCStatsTime = time;
+        int64 totalCommitted, heapSize;
+        MCore::GC::MemoryInfo(totalCommitted, heapSize);
+        int64 gcComittedDelta = totalCommitted - GroupMemory[(int32)ProfilerMemory::Groups::ScriptingCSharpGCCommitted];
+        GroupMemory[(int32)ProfilerMemory::Groups::ScriptingCSharpGCCommitted] = totalCommitted;
+        GroupMemory[(int32)ProfilerMemory::Groups::ScriptingCSharpGCHeap] = heapSize;
+        UPDATE_PEEK(ProfilerMemory::Groups::ScriptingCSharpGCCommitted);
+        UPDATE_PEEK(ProfilerMemory::Groups::ScriptingCSharpGCHeap);
+        Platform::InterlockedAdd(&GroupMemory[(int32)ProfilerMemory::Groups::TotalTracked], gcComittedDelta);
+    }
 
     // Update profiler memory
     PointersLocker.Lock();
@@ -334,11 +346,17 @@ void TickProfilerMemory()
     memory.UsedPhysicalMemory -= GroupMemory[(int32)ProfilerMemory::Groups::Profiler];
     GroupMemory[(int32)ProfilerMemory::Groups::Total] = memory.UsedPhysicalMemory;
     GroupMemory[(int32)ProfilerMemory::Groups::TotalUntracked] = Math::Max<int64>(memory.UsedPhysicalMemory - GroupMemory[(int32)ProfilerMemory::Groups::TotalTracked], 0);
+    if (GPUDevice::Instance)
+    {
+        auto memoryGPU = GPUDevice::Instance->GetMemoryStats();
+        GroupMemory[(int32)ProfilerMemory::Groups::TotalGPU] = memoryGPU.UsedDedicatedMemory + memoryGPU.UsedSystemMemory;
+    }
 
     // Update peeks
     UPDATE_PEEK(ProfilerMemory::Groups::Profiler);
     UPDATE_PEEK(ProfilerMemory::Groups::Total);
     UPDATE_PEEK(ProfilerMemory::Groups::TotalUntracked);
+    UPDATE_PEEK(ProfilerMemory::Groups::TotalGPU);
     GroupMemoryPeek[(int32)ProfilerMemory::Groups::Total] = Math::Max(GroupMemoryPeek[(int32)ProfilerMemory::Groups::Total], GroupMemoryPeek[(int32)ProfilerMemory::Groups::TotalTracked]);
 }
 
@@ -483,6 +501,13 @@ void ProfilerMemory::OnGroupUpdate(Groups group, int64 sizeDelta, int64 countDel
 {
     Platform::InterlockedAdd(&GroupMemory[(int32)group], sizeDelta);
     Platform::InterlockedAdd(&GroupMemoryCount[(int32)group], countDelta);
+    UPDATE_PEEK(group);
+}
+
+void ProfilerMemory::OnGroupSet(Groups group, int64 size, int64 count)
+{
+    Platform::AtomicStore(&GroupMemory[(int32)group], size);
+    Platform::AtomicStore(&GroupMemoryCount[(int32)group], count);
     UPDATE_PEEK(group);
 }
 

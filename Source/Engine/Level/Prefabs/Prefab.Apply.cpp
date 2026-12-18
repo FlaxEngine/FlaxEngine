@@ -24,6 +24,7 @@
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Threading/MainThreadTask.h"
 #include "Editor/Editor.h"
+#include "FlaxEngine.Gen.h"
 
 // Apply flow:
 // - collect all prefabs using this prefab (load and create default instances)
@@ -227,9 +228,9 @@ public:
 void PrefabInstanceData::CollectPrefabInstances(PrefabInstancesData& prefabInstancesData, const Guid& prefabId, Actor* defaultInstance, Actor* targetActor)
 {
     ScopeLock lock(PrefabManager::PrefabsReferencesLocker);
-    if (PrefabManager::PrefabsReferences.ContainsKey(prefabId))
+    if (auto instancesPtr = PrefabManager::PrefabsReferences.TryGet(prefabId))
     {
-        auto& instances = PrefabManager::PrefabsReferences[prefabId];
+        auto& instances = *instancesPtr;
         int32 usedCount = 0;
         for (int32 instanceIndex = 0; instanceIndex < instances.Count(); instanceIndex++)
         {
@@ -313,6 +314,12 @@ bool PrefabInstanceData::SynchronizePrefabInstances(PrefabInstancesData& prefabI
         Actor* oldTargetActor = instance.TargetActor;
         if (!oldTargetActor || EnumHasAnyFlags(oldTargetActor->Flags, ObjectFlags::WasMarkedToDelete))
             continue;
+
+        // Get scene objects in the prefab instance (use old target actor to maintain actors order matching the prefab data)
+        sceneObjects->Clear();
+        SceneQuery::GetAllSerializableSceneObjects(instance.TargetActor, *sceneObjects.Value);
+
+        // Fixup prefab root when it was changed
         Actor* newTargetActor = FindActorWithPrefabObjectId(instance.TargetActor, defaultInstance->GetID());
         if (!newTargetActor)
         {
@@ -321,14 +328,16 @@ bool PrefabInstanceData::SynchronizePrefabInstances(PrefabInstancesData& prefabI
         else if (oldTargetActor != newTargetActor)
         {
             LOG(Info, "Changing root object of prefab instance from {0} to {1}", oldTargetActor->ToString(), newTargetActor->ToString());
-            newTargetActor->SetParent(oldTargetActor->GetParent(), true, false);
+            Actor* oldTargetParent = oldTargetActor->GetParent();
+            if (newTargetActor == oldTargetParent || newTargetActor->GetParent() == oldTargetActor)
+            {
+                // Direct reparenting needs additional step to prevent loop in a hierarchy
+                oldTargetActor->SetParent(nullptr, true, false);
+            }
+            newTargetActor->SetParent(oldTargetParent, true, false);
             oldTargetActor->SetParent(newTargetActor, true, false);
             instance.TargetActor = newTargetActor;
         }
-
-        // Get scene objects in the prefab instance
-        sceneObjects->Clear();
-        SceneQuery::GetAllSerializableSceneObjects(instance.TargetActor, *sceneObjects.Value);
 
         int32 existingObjectsCount = sceneObjects->Count();
         modifier->IdsMapping.EnsureCapacity((existingObjectsCount + newPrefabObjectIds.Count()));
@@ -350,7 +359,7 @@ bool PrefabInstanceData::SynchronizePrefabInstances(PrefabInstancesData& prefabI
                     continue;
                 }
 
-                modifier.Value->IdsMapping[obj->GetPrefabObjectID()] = obj->GetSceneObjectId();
+                modifier.Value->IdsMapping[obj->GetPrefabObjectID()] = obj->GetID();
             }
         }
 
@@ -650,6 +659,11 @@ bool Prefab::ApplyAll(Actor* targetActor)
         LOG(Warning, "Failed to create default prefab instance for the prefab asset.");
         return true;
     }
+    if (targetActor == _defaultInstance || targetActor->HasActorInHierarchy(_defaultInstance) || _defaultInstance->HasActorInHierarchy(targetActor))
+    {
+        LOG(Error, "Cannot apply changes to the prefab using default instance. Use manually spawned prefab instance instead.");
+        return true;
+    }
     if (targetActor->GetPrefabObjectID() != GetRootObjectId())
     {
         LOG(Warning, "Applying prefab changes with modified root object. Root object id: {0}, new root: {1} (prefab object id: {2})", GetRootObjectId().ToString(), targetActor->ToString(), targetActor->GetPrefabObjectID());
@@ -759,7 +773,13 @@ bool Prefab::ApplyAll(Actor* targetActor)
     if (ApplyAllInternal(targetActor, true, thisPrefabInstancesData))
         return true;
 
-    SyncNestedPrefabs(allPrefabs, allPrefabsInstancesData);
+    // Sync nested prefabs
+    if (allPrefabs.HasItems())
+    {
+        LOG(Info, "Updating referencing prefabs");
+        HashSet<Guid> synced;
+        SyncNestedPrefabs(allPrefabs, allPrefabsInstancesData, synced);
+    }
 
     const auto endTime = DateTime::NowUTC();
     LOG(Info, "Prefab updated! {0} ms", (int32)(endTime - startTime).GetTotalMilliseconds());
@@ -815,6 +835,8 @@ bool Prefab::ApplyAllInternal(Actor* targetActor, bool linkTargetActorObjectToPr
     PROFILE_CPU_NAMED("Prefab.Apply");
     ScopeLock lock(Locker);
     const auto prefabId = GetID();
+    const auto oldRootId = GetRootObjectId();
+    const auto newRootId = targetActor->GetPrefabObjectID();
 
     // Gather all scene objects in target instance (reused later)
     CollectionPoolCache<ActorsCache::SceneObjectsListType>::ScopeCache targetObjects = ActorsCache::SceneObjectsListCache.Get();
@@ -1012,8 +1034,14 @@ bool Prefab::ApplyAllInternal(Actor* targetActor, bool linkTargetActorObjectToPr
         rapidjson_flax::Document targetDataDocument;
         if (NestedPrefabs.HasItems())
         {
+            // Use initial data buffer (unstripped) but reorder objects to match the sequence (eg. when new object was added to the nested prefab)
             targetDataDocument.Parse(dataBuffer.GetString(), dataBuffer.GetSize());
-            SceneObjectsFactory::PrefabSyncData prefabSyncData(*sceneObjects.Value, targetDataDocument, modifier.Value);
+            Array<SceneObject*> reorderedObjects = *sceneObjects.Value;
+            newPrefabInstanceIdToDataIndexCounter = 0;
+            for (auto i = newPrefabInstanceIdToDataIndex.Begin(); i.IsNotEnd(); ++i)
+                reorderedObjects.Insert(i->Value, sceneObjects->At(newPrefabInstanceIdToDataIndexStart + newPrefabInstanceIdToDataIndexCounter++));
+            reorderedObjects.Resize(sceneObjects.Value->Count()); // reorderedObjects matches order in targetDataDocument
+            SceneObjectsFactory::PrefabSyncData prefabSyncData(reorderedObjects, targetDataDocument, modifier.Value);
             SceneObjectsFactory::SetupPrefabInstances(context, prefabSyncData);
 
             if (context.Instances.HasItems())
@@ -1116,15 +1144,14 @@ bool Prefab::ApplyAllInternal(Actor* targetActor, bool linkTargetActorObjectToPr
 
         // Find the prefab root object (the root is usually serialized first)
         auto root = dynamic_cast<Actor*>(sceneObjects.Value->At(0));
-        if (root && root->_parent)
+        int32 targetActorIdx = oldObjectsIds.Find(newRootId);
+        if (newRootId != oldRootId && targetActorIdx > 0 && targetActorIdx < sceneObjects.Value->Count() && dynamic_cast<Actor*>(sceneObjects.Value->At(targetActorIdx)))
         {
             // When changing prefab root the target actor is a new root so try to find it in the objects
-            int32 targetActorIdx = oldObjectsIds.Find(targetActor->GetPrefabObjectID());
-            if (targetActorIdx > 0 && targetActorIdx < sceneObjects.Value->Count() && dynamic_cast<Actor*>(sceneObjects.Value->At(targetActorIdx)))
-            {
-                root = dynamic_cast<Actor*>(sceneObjects.Value->At(targetActorIdx));
-            }
-
+            root = (Actor*)sceneObjects.Value->At(targetActorIdx);
+        }
+        else if (root && root->_parent)
+        {
             // Try using the first actor without a parent as a new root
             for (int32 i = 1; i < sceneObjects->Count(); i++)
             {
@@ -1136,13 +1163,13 @@ bool Prefab::ApplyAllInternal(Actor* targetActor, bool linkTargetActorObjectToPr
                     break;
                 }
             }
-
+        }
+        if (root && root->_parent)
+        {
             // Keep root unlinked
-            if (root->_parent)
-            {
-                root->_parent->Children.Remove(root);
-                root->_parent = nullptr;
-            }
+            root->_parent->Children.Remove(root);
+            root->_parent = nullptr;
+            root->OnParentChanged();
         }
         if (!root)
         {
@@ -1222,7 +1249,7 @@ bool Prefab::UpdateInternal(const Array<SceneObject*>& defaultInstanceObjects, r
     {
         return Init(TypeName, StringAnsiView(tmpBuffer.GetString(), (int32)tmpBuffer.GetSize()));
     }
-#if 1 // Set to 0 to use memory-only reload that does not modifies the source file - useful for testing and debugging prefabs apply
+#if 1 // Set to 0 to use memory-only reload that does not modify the source file - useful for testing and debugging prefabs apply
 #if COMPILE_WITH_ASSETS_IMPORTER
     Locker.Unlock();
 
@@ -1281,7 +1308,7 @@ bool Prefab::UpdateInternal(const Array<SceneObject*>& defaultInstanceObjects, r
             _defaultInstance->DeleteObject();
             _defaultInstance = nullptr;
         }
-        _isLoaded = false;
+        _loadState = 0;
 
         // Update prefab data manually (to prevent updating source asset file - just for testing)
         Document.Parse(buffer.GetString(), buffer.GetSize());
@@ -1334,7 +1361,7 @@ bool Prefab::UpdateInternal(const Array<SceneObject*>& defaultInstanceObjects, r
                 NestedPrefabs.Add(prefabId);
             }
         }
-        _isLoaded = true;
+        _loadState = 1;
     }
 #endif
 
@@ -1381,34 +1408,31 @@ bool Prefab::SyncChangesInternal(PrefabInstancesData& prefabInstancesData)
     return ApplyAllInternal(targetActor, false, prefabInstancesData);
 }
 
-void Prefab::SyncNestedPrefabs(const NestedPrefabsList& allPrefabs, Array<PrefabInstancesData>& allPrefabsInstancesData) const
+void Prefab::SyncNestedPrefabs(const NestedPrefabsList& allPrefabs, Array<PrefabInstancesData>& allPrefabsInstancesData, HashSet<Guid>& synced) const
 {
     PROFILE_CPU();
-    LOG(Info, "Updating referencing prefabs");
-
-    // TODO: this may not work well for very complex prefab nesting -> loop order matters, maybe build a graph of dependencies?
 
     // Call recursive for all referencing prefab assets to refresh nested prefabs
     for (int32 i = 0; i < allPrefabs.Count(); i++)
     {
-        auto nestedPrefab = allPrefabs[i].Get();
-        if (nestedPrefab)
+        Prefab* nestedPrefab = allPrefabs[i].Get();
+        if (!nestedPrefab || synced.Contains(nestedPrefab->GetID()))
+            continue;
+        if (nestedPrefab->WaitForLoaded())
         {
-            if (nestedPrefab->WaitForLoaded())
-            {
-                LOG(Warning, "Waiting for prefab asset load failed.");
-                continue;
-            }
+            LOG(Warning, "Waiting for '{}' load failed.", nestedPrefab->ToString());
+            continue;
+        }
 
-            // Sync only if prefab is used by this prefab (directly) and it has been captured before
-            const int32 nestedPrefabIndex = nestedPrefab->NestedPrefabs.Find(GetID());
-            if (nestedPrefabIndex != -1)
-            {
-                if (nestedPrefab->SyncChangesInternal(allPrefabsInstancesData[i]))
-                    continue;
-                nestedPrefab->SyncNestedPrefabs(allPrefabs, allPrefabsInstancesData);
-                ObjectsRemovalService::Flush();
-            }
+        // Sync only if prefab is used by this prefab (directly) and it has been captured before
+        const int32 nestedPrefabIndex = nestedPrefab->NestedPrefabs.Find(GetID());
+        if (nestedPrefabIndex != -1)
+        {
+            synced.Add(nestedPrefab->GetID());
+            if (nestedPrefab->SyncChangesInternal(allPrefabsInstancesData[i]))
+                continue;
+            nestedPrefab->SyncNestedPrefabs(allPrefabs, allPrefabsInstancesData, synced);
+            ObjectsRemovalService::Flush();
         }
     }
 }

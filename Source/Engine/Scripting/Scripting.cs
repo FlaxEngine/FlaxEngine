@@ -137,8 +137,8 @@ namespace FlaxEngine
             {
                 Debug.LogError($"Unhandled Exception: {exception.Message}");
                 Debug.LogException(exception);
-                if (e.IsTerminating && !System.Diagnostics.Debugger.IsAttached)
-                    Platform.Fatal($"Unhandled Exception: {exception}");
+                //if (e.IsTerminating && !System.Diagnostics.Debugger.IsAttached)
+                //    Platform.Fatal($"Unhandled Exception: {exception}");
             }
         }
 
@@ -198,7 +198,7 @@ namespace FlaxEngine
         private static void OnLocalizationChanged()
         {
             // Invariant-globalization only (see InitHostfxr with Mono)
-#if !(PLATFORM_IOS || PLATFORM_SWITCH)
+#if !(PLATFORM_IOS || PLATFORM_SWITCH || PLATFORM_PS4 || PLATFORM_PS5)
             var currentThread = Thread.CurrentThread;
             var language = Localization.CurrentLanguage;
             if (language != null)
@@ -261,7 +261,7 @@ namespace FlaxEngine
 
         internal static ManagedHandle CultureInfoToManaged(int lcid)
         {
-#if PLATFORM_IOS || PLATFORM_SWITCH
+#if PLATFORM_IOS || PLATFORM_SWITCH || PLATFORM_PS4 || PLATFORM_PS5
             // Invariant-globalization only (see InitHostfxr with Mono)
             lcid = 0;
 #endif
@@ -286,6 +286,7 @@ namespace FlaxEngine
             {
                 Background = Color.FromBgra(0xFF1C1C1C),
                 LightBackground = Color.FromBgra(0xFF2D2D30),
+                DarkBackground = Color.FromBgra(0xFF3F3F46),
                 Foreground = Color.FromBgra(0xFFFFFFFF),
                 ForegroundGrey = Color.FromBgra(0xFFA9A9B3),
                 ForegroundDisabled = Color.FromBgra(0xFF787883),
@@ -300,6 +301,8 @@ namespace FlaxEngine
                 TextBoxBackgroundSelected = Color.FromBgra(0xFF3F3F46),
                 CollectionBackgroundColor = Color.FromBgra(0x14CCCCCC),
                 ProgressNormal = Color.FromBgra(0xFF0ad328),
+                ProgressError = new Color(0.79f, 0.146f, 0.0f, 1.0f),
+                ProgressWarning = Color.Yellow,
                 Statusbar = new Style.StatusbarStyle
                 {
                     PlayMode = Color.FromBgra(0xFF2F9135),
@@ -309,7 +312,8 @@ namespace FlaxEngine
 
                 SharedTooltip = new Tooltip(),
             };
-            style.DragWindow = style.BackgroundSelected * 0.7f;
+            style.SearchHighlight = style.ProgressNormal * 0.6f;
+            style.SearchHighlightBorder = style.ProgressNormal;
 
             // Use optionally bundled default font (matches Editor)
             var defaultFont = Content.LoadAsyncInternal<FontAsset>("Editor/Fonts/Roboto-Regular");
@@ -349,7 +353,7 @@ namespace FlaxEngine
                 {
                     // Someone added another action within current callback
                     var tmp = new List<Action>();
-                    for (int i = newlyAdded; i < UpdateActions.Count; i++)
+                    for (int i = count; i < UpdateActions.Count; i++)
                         tmp.Add(UpdateActions[i]);
                     UpdateActions.Clear();
                     UpdateActions.AddRange(tmp);

@@ -140,7 +140,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Editor";
-            Icon = editor.Icons.Grid32;
+            Icon = editor.Icons.General_Scene;
 
             // Create viewport
             Viewport = new MainEditorGizmoViewport(editor)
@@ -189,7 +189,7 @@ namespace FlaxEditor.Windows
 
             _pilotActor = actor;
             _pilotStart = actor.Transform;
-            _pilotBounds = actor.BoxWithChildren;
+            _pilotBounds = actor.BoundingBoxWithChildren;
             Viewport.ViewTransform = _pilotStart;
             if (_pilotWidget == null)
             {
@@ -211,6 +211,7 @@ namespace FlaxEditor.Windows
             _pilotWidget.Text = string.Format("Piloting actor: {0} (click to stop)", actor.Name);
             _pilotWidget.PerformLayout();
             _pilotWidget.Parent.PerformLayout();
+            SelectTab();
         }
 
         /// <summary>
@@ -257,7 +258,7 @@ namespace FlaxEditor.Windows
         private void UpdateCameraPreview()
         {
             // Disable rendering preview during GI baking
-            if (Editor.StateMachine.CurrentState.IsPerformanceHeavy)
+            if (Editor == null || Editor.StateMachine.CurrentState.IsPerformanceHeavy)
             {
                 HideAllCameraPreviews();
                 return;
@@ -407,6 +408,14 @@ namespace FlaxEditor.Windows
         }
 
         /// <inheritdoc />
+        protected override void OnSizeChanged()
+        {
+            base.OnSizeChanged();
+
+            UpdateCameraPreview();
+        }
+
+        /// <inheritdoc />
         public override void OnDestroy()
         {
             HideAllCameraPreviews();
@@ -425,51 +434,64 @@ namespace FlaxEditor.Windows
             writer.WriteAttributeString("GridEnabled", Viewport.Grid.Enabled.ToString());
             writer.WriteAttributeString("ShowFpsCounter", Viewport.ShowFpsCounter.ToString());
             writer.WriteAttributeString("ShowNavigation", Viewport.ShowNavigation.ToString());
+            writer.WriteAttributeString("UseOrthographicProjection", Viewport.UseOrthographicProjection.ToString());
             writer.WriteAttributeString("NearPlane", Viewport.NearPlane.ToString());
             writer.WriteAttributeString("FarPlane", Viewport.FarPlane.ToString());
             writer.WriteAttributeString("FieldOfView", Viewport.FieldOfView.ToString());
             writer.WriteAttributeString("MovementSpeed", Viewport.MovementSpeed.ToString());
+            writer.WriteAttributeString("Brightness", Viewport.Brightness.ToString());
+            writer.WriteAttributeString("ViewportIconsScale", ViewportIconsRenderer.Scale.ToString());
+            writer.WriteAttributeString("ResolutionScale", Viewport.ResolutionScale.ToString());
             writer.WriteAttributeString("OrthographicScale", Viewport.OrthographicScale.ToString());
-            writer.WriteAttributeString("UseOrthographicProjection", Viewport.UseOrthographicProjection.ToString());
             writer.WriteAttributeString("ViewFlags", ((ulong)Viewport.Task.View.Flags).ToString());
+            writer.WriteAttributeString("DebugView", ((int)Viewport.Task.ViewMode).ToString());
+            writer.WriteAttributeString("LayerMask", Viewport.Task.ViewLayersMask.Mask.ToString());
         }
 
         /// <inheritdoc />
         public override void OnLayoutDeserialize(XmlElement node)
         {
+            if (!Editor.Options.Options.Viewport.UsePersistenceOverDefaults)
+                return;
+            
             if (bool.TryParse(node.GetAttribute("GridEnabled"), out bool value1))
                 Viewport.Grid.Enabled = value1;
-
             if (bool.TryParse(node.GetAttribute("ShowFpsCounter"), out value1))
                 Viewport.ShowFpsCounter = value1;
-
             if (bool.TryParse(node.GetAttribute("ShowNavigation"), out value1))
                 Viewport.ShowNavigation = value1;
-
-            if (float.TryParse(node.GetAttribute("NearPlane"), out float value2))
-                Viewport.NearPlane = value2;
-
-            if (float.TryParse(node.GetAttribute("FarPlane"), out value2))
-                Viewport.FarPlane = value2;
-
-            if (float.TryParse(node.GetAttribute("FieldOfView"), out value2))
-                Viewport.FieldOfView = value2;
-
-            if (float.TryParse(node.GetAttribute("MovementSpeed"), out value2))
-                Viewport.MovementSpeed = value2;
-
-            if (float.TryParse(node.GetAttribute("OrthographicScale"), out value2))
-                Viewport.OrthographicScale = value2;
-
             if (bool.TryParse(node.GetAttribute("UseOrthographicProjection"), out value1))
                 Viewport.UseOrthographicProjection = value1;
-
+            if (float.TryParse(node.GetAttribute("NearPlane"), out float value2))
+                Viewport.NearPlane = value2;
+            if (float.TryParse(node.GetAttribute("FarPlane"), out value2))
+                Viewport.FarPlane = value2;
+            if (float.TryParse(node.GetAttribute("FieldOfView"), out value2))
+                Viewport.FieldOfView = value2;
+            if (float.TryParse(node.GetAttribute("MovementSpeed"), out value2))
+                Viewport.MovementSpeed = value2;
+            if (float.TryParse(node.GetAttribute("Brightness"), out value2))
+                Viewport.Brightness = value2;
+            if (float.TryParse(node.GetAttribute("ResolutionScale"), out value2))
+                Viewport.ResolutionScale = value2;
+            if (float.TryParse(node.GetAttribute("ViewportIconsScale"), out value2))
+                ViewportIconsRenderer.Scale = value2;
+            if (float.TryParse(node.GetAttribute("OrthographicScale"), out value2))
+                Viewport.OrthographicScale = value2;
             if (ulong.TryParse(node.GetAttribute("ViewFlags"), out ulong value3))
                 Viewport.Task.ViewFlags = (ViewFlags)value3;
-
-            // Reset view flags if opening with different engine version (ViewFlags enum could be modified)
+            if (int.TryParse(node.GetAttribute("DebugView"), out int value4))
+                Viewport.Task.ViewMode = (ViewMode)value4;
+            if (uint.TryParse(node.GetAttribute("LayerMask"), out uint value5))
+                Viewport.Task.ViewLayersMask = new LayersMask(value5);
+            
+            // Reset view flags and view mode if opening with different engine version
+            // (ViewFlags and ViewMode enums could be modified)
             if (Editor.LastProjectOpenedEngineBuild != Globals.EngineBuildNumber)
+            {
                 Viewport.Task.ViewFlags = ViewFlags.DefaultEditor;
+                Viewport.Task.ViewMode = ViewMode.Default;
+            }
         }
 
         /// <inheritdoc />

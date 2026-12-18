@@ -21,11 +21,14 @@ struct RenderView;
 // Amount of units per terrain geometry vertex (can be adjusted per terrain instance using non-uniform scale factor)
 #define TERRAIN_UNITS_PER_VERTEX 100.0f
 
-// Enable/disable terrain editing and changing at runtime. If your game doesn't use procedural terrain in game then disable this option to reduce build size.
+#ifndef TERRAIN_EDITING
+// Enables terrain editing and changing at runtime. If your game doesn't use procedural terrain in game then disable this option to reduce build size.
 #define TERRAIN_EDITING 1
+#endif
 
 // Enable/disable terrain heightmap samples modification and gather. Used by the editor to modify the terrain with the brushes.
-#define TERRAIN_UPDATING 1
+// [Deprecated in 1.12, use TERRAIN_EDITING instead]
+#define TERRAIN_UPDATING (TERRAIN_EDITING)
 
 // Enable/disable terrain physics collision drawing
 #define TERRAIN_USE_PHYSICS_DEBUG (USE_EDITOR && 1)
@@ -177,7 +180,7 @@ public:
     /// <summary>
     /// Gets the terrain geometry LOD index used for collision.
     /// </summary>
-    API_PROPERTY(Attributes="EditorOrder(500), DefaultValue(-1), Limit(-1, 100, 0.1f), EditorDisplay(\"Collision\", \"Collision LOD\")")
+    API_PROPERTY(Attributes="EditorOrder(500), DefaultValue(-1), Limit(-1, 100, 0.1f), EditorDisplay(\"Collider\", \"Collision LOD\")")
     FORCE_INLINE int32 GetCollisionLOD() const
     {
         return _collisionLod;
@@ -191,7 +194,7 @@ public:
     /// <summary>
     /// Gets the list with physical materials used to define the terrain collider physical properties - each for terrain layer (layer index matches index in this array).
     /// </summary>
-    API_PROPERTY(Attributes="EditorOrder(520), EditorDisplay(\"Collision\"), Collection(MinCount=8, MaxCount=8)")
+    API_PROPERTY(Attributes="EditorOrder(520), EditorDisplay(\"Collider\"), Collection(MinCount=8, MaxCount=8)")
     FORCE_INLINE const Array<JsonAssetReference<PhysicalMaterial>, FixedAllocation<8>>& GetPhysicalMaterials() const
     {
         return _physicalMaterials;
@@ -239,6 +242,18 @@ public:
     {
         return static_cast<int32>(_chunkSize);
     }
+
+    /// <summary>
+    /// Gets the heightmap texture size (square) used by a single patch (shared by all chunks within that patch).
+    /// </summary>
+    /// <remarks>ChunkSize * ChunksCountEdge + 1</remarks>
+    API_PROPERTY() int32 GetHeightmapSize() const;
+
+    /// <summary>
+    /// Gets the size of the patch in world-units (square) without actor scale.
+    /// </summary>
+    /// <remarks>UnitsPerVertex * ChunksCountEdge * ChunkSize</remarks>
+    API_PROPERTY() float GetPatchSize() const;
 
     /// <summary>
     /// Gets the terrain patches count. Each patch contains 16 chunks arranged into a 4x4 square.
@@ -329,7 +344,6 @@ public:
     API_FUNCTION() void SetChunkOverrideMaterial(API_PARAM(Ref) const Int2& patchCoord, API_PARAM(Ref) const Int2& chunkCoord, MaterialBase* value);
 
 #if TERRAIN_EDITING
-
     /// <summary>
     /// Setups the terrain patch using the specified heightmap data.
     /// </summary>
@@ -352,10 +366,6 @@ public:
     /// <returns>True if failed, otherwise false.</returns>
     API_FUNCTION() bool SetupPatchSplatMap(API_PARAM(Ref) const Int2& patchCoord, int32 index, int32 splatMapLength, const Color32* splatMap, bool forceUseVirtualStorage = false);
 
-#endif
-
-public:
-#if TERRAIN_EDITING
     /// <summary>
     /// Setups the terrain. Clears the existing data.
     /// </summary>
@@ -447,12 +457,11 @@ public:
 private:
     ImplementPhysicsDebug;
     bool DrawSetup(RenderContext& renderContext);
-    void DrawImpl(RenderContext& renderContext, HashSet<TerrainChunk*, class RendererAllocation>& drawnChunks);
+    void DrawImpl(RenderContext& renderContext, DrawPass drawModes, HashSet<TerrainChunk*, class RendererAllocation>& drawnChunks, bool isMain);
 
 public:
     // [PhysicsColliderActor]
     void Draw(RenderContextBatch& renderContextBatch) override;
-    void Draw(RenderContext& renderContext) override;
 #if USE_EDITOR
     void OnDebugDrawSelected() override;
 #endif

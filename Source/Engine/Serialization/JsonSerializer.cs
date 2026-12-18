@@ -198,6 +198,7 @@ namespace FlaxEngine.Json
             settings.Converters.Add(new SceneReferenceConverter());
             settings.Converters.Add(new SoftObjectReferenceConverter());
             settings.Converters.Add(new SoftTypeReferenceConverter());
+            settings.Converters.Add(new ScriptingObjectInterfaceReferenceConverter());
             settings.Converters.Add(new BehaviorKnowledgeSelectorAnyConverter());
             settings.Converters.Add(new ControlReferenceConverter());
             settings.Converters.Add(new MarginConverter());
@@ -270,8 +271,8 @@ namespace FlaxEngine.Json
 
             // Special case when saving reference to prefab object and the objects are different but the point to the same prefab object
             // In that case, skip saving reference as it's defined in prefab (will be populated via IdsMapping during deserialization)
-            if (objA is SceneObject sceneA && objB is SceneObject sceneB && sceneA && sceneB && sceneA.HasPrefabLink && sceneB.HasPrefabLink)
-                return sceneA.PrefabObjectID == sceneB.PrefabObjectID;
+            if (objA is SceneObject sceneObjA && objB is SceneObject sceneObjB && sceneObjA && sceneObjB && sceneObjA.HasPrefabLink && sceneObjB.HasPrefabLink)
+                return sceneObjA.PrefabObjectID == sceneObjB.PrefabObjectID;
 
             // Comparing an Int32 and Int64 both of the same value returns false, make types the same then compare
             if (objA.GetType() != objB.GetType())
@@ -286,7 +287,6 @@ namespace FlaxEngine.Json
                            type == typeof(Int32) ||
                            type == typeof(UInt32) ||
                            type == typeof(Int64) ||
-                           type == typeof(SByte) ||
                            type == typeof(UInt64);
                 }
                 if (IsInteger(objA) && IsInteger(objB))
@@ -301,6 +301,12 @@ namespace FlaxEngine.Json
             {
                 if (aList.Count != bList.Count)
                     return false;
+                for (int i = 0; i < aList.Count; i++)
+                {
+                    if (!ValueEquals(aList[i], bList[i]))
+                        return false;
+                }
+                return true;
             }
             if (objA is IEnumerable aEnumerable && objB is IEnumerable bEnumerable)
             {
@@ -316,8 +322,30 @@ namespace FlaxEngine.Json
                 return !bEnumerator.MoveNext();
             }
 
-            if (objA is ICustomValueEquals customValueEquals && objA.GetType() == objB.GetType())
+            // Custom comparer
+            if (objA is ICustomValueEquals customValueEquals)
                 return customValueEquals.ValueEquals(objB);
+
+            // If type contains SceneObject references then it needs to use custom comparision that handles prefab links (see SceneObjectEquals)
+            var typeA = objA.GetType();
+            if (typeA.IsValueType && !typeA.IsEnum && !typeA.IsPrimitive)
+            {
+                var contract = Settings.ContractResolver.ResolveContract(typeA);
+                if (contract is JsonObjectContract objContract)
+                {
+                    foreach (var property in objContract.Properties)
+                    {
+                        var valueProvider = property.ValueProvider;
+                        var propA = valueProvider.GetValue(objA);
+                        var propB = valueProvider.GetValue(objB);
+                        if (!ValueEquals(propA, propB))
+                            return false;
+                    }
+                    return true;
+                }
+            }
+
+            // Generic fallback
             return objA.Equals(objB);
 #endif
         }
@@ -480,16 +508,22 @@ namespace FlaxEngine.Json
             cache.MemoryStream.Initialize(jsonBuffer, jsonLength);
             cache.Reader.DiscardBufferedData();
             var jsonReader = new JsonTextReader(cache.Reader);
-            if (*jsonBuffer != (byte)'{' && input is LocalizedString asLocalizedString)
+            if (*jsonBuffer != (byte)'{')
             {
                 // Hack for objects that are serialized into sth different thant "{..}" (eg. LocalizedString can be saved as plain string if not using localization)
-                asLocalizedString.Id = null;
-                asLocalizedString.Value = jsonReader.ReadAsString();
+                if (input is LocalizedString asLocalizedString)
+                {
+                    asLocalizedString.Id = null;
+                    asLocalizedString.Value = jsonReader.ReadAsString();
+                    return;
+                }
+                if (input is SceneReference)
+                {
+                    typeof(SceneReference).GetField("ID").SetValue(input, ParseID(jsonReader.ReadAsString()));
+                    return;
+                }
             }
-            else
-            {
-                cache.JsonSerializer.Populate(jsonReader, input);
-            }
+            cache.JsonSerializer.Populate(jsonReader, input);
             if (cache.JsonSerializer.CheckAdditionalContent)
             {
                 while (jsonReader.Read())
@@ -592,83 +626,33 @@ namespace FlaxEngine.Json
         }
 
         /// <summary>
-        /// Parses the given object identifier represented in the internal serialization format.
+        /// Tries to parse the given object identifier represented in the internal serialization format.
         /// </summary>
         /// <param name="str">The ID string.</param>
         /// <param name="id">The identifier.</param>
-        public static unsafe void ParseID(string str, out Guid id)
+        /// <returns>True if cannot parse text, otherwise false</returns>
+        public static unsafe bool ParseID(string str, out Guid id)
         {
+            bool result = true;
             GuidInterop g;
-
-            // Broken after VS 15.5
-            /*fixed (char* a = str)
+            if (str != null && str.Length == 32)
             {
-                char* b = a + 8;
-                char* c = b + 8;
-                char* d = c + 8;
-
-                ParseHex(a, 8, out g.A);
-                ParseHex(b, 8, out g.B);
-                ParseHex(c, 8, out g.C);
-                ParseHex(d, 8, out g.D);
-            }*/
-
-            // Temporary fix (not using raw char* pointer)
-            ParseHex(str, 0, 8, out g.A);
-            ParseHex(str, 8, 8, out g.B);
-            ParseHex(str, 16, 8, out g.C);
-            ParseHex(str, 24, 8, out g.D);
-
-            id = *(Guid*)&g;
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static unsafe void ParseHex(char* str, int length, out uint result)
-        {
-            uint sum = 0;
-            char* p = str;
-            char* end = str + length;
-
-            if (*p == '0' && *(p + 1) == 'x')
-                p += 2;
-
-            while (p < end && *p != 0)
-            {
-                int c = *p - '0';
-
-                if (c < 0 || c > 9)
-                {
-                    c = char.ToLower(*p) - 'a' + 10;
-                    if (c < 10 || c > 15)
-                    {
-                        result = 0;
-                        return;
-                    }
-                }
-
-                sum = 16 * sum + (uint)c;
-
-                p++;
+                // Matches Flax Guid parsing of FormatType::N
+                result = ParseHex(str, 0, 8, out g.A) ||
+                         ParseHex(str, 8, 8, out g.B) ||
+                         ParseHex(str, 16, 8, out g.C) ||
+                         ParseHex(str, 24, 8, out g.D);
             }
-
-            result = sum;
+            id = *(Guid*)&g;
+            return result;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal static void ParseHex(string str, int start, int length, out uint result)
+        internal static bool ParseHex(string str, int start, int length, out uint result)
         {
             uint sum = 0;
             int p = start;
             int end = start + length;
-
-            if (str.Length < end)
-            {
-                result = 0;
-                return;
-            }
-
-            if (str[p] == '0' && str[p + 1] == 'x')
-                p += 2;
 
             while (p < end && str[p] != 0)
             {
@@ -680,16 +664,16 @@ namespace FlaxEngine.Json
                     if (c < 10 || c > 15)
                     {
                         result = 0;
-                        return;
+                        return true;
                     }
                 }
 
                 sum = 16 * sum + (uint)c;
-
                 p++;
             }
 
             result = sum;
+            return p != end;
         }
     }
 }

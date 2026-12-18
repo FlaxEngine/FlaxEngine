@@ -67,14 +67,16 @@ API_ENUM() enum class BuildPlatform
 
     /// <summary>
     /// Universal Windows Platform (UWP) (x86 architecture)
+    /// [Deprecated and unsupported platform]
     /// </summary>
-    API_ENUM(Attributes="EditorDisplay(null, \"Windows Store x86\")")
+    API_ENUM(Attributes="EditorDisplay(null, \"Windows Store x86\"), Obsolete")
     UWPx86 = 3,
 
     /// <summary>
     /// Universal Windows Platform (UWP) (x64 architecture)
+    /// [Deprecated and unsupported platform]
     /// </summary>
-    API_ENUM(Attributes="EditorDisplay(null, \"Windows Store x64\")")
+    API_ENUM(Attributes="EditorDisplay(null, \"Windows Store x64\"), Obsolete")
     UWPx64 = 4,
 
     /// <summary>
@@ -141,6 +143,11 @@ API_ENUM() enum class BuildPlatform
     /// </summary>
     API_ENUM(Attributes="EditorDisplay(null, \"Windows ARM64\")")
     WindowsARM64 = 15,
+
+    /// <summary>
+    /// Web
+    /// </summary>
+    Web = 16,
 };
 
 /// <summary>
@@ -188,6 +195,11 @@ enum class DotNetAOTModes
     /// Use Mono AOT to cross-compile all used C# assemblies into native platform static libraries which can be linked into a single shared library.
     /// </summary>
     MonoAOTStatic,
+
+    /// <summary>
+    /// Target platform doesn't support .NET or it has been disabled.
+    /// </summary>
+    NoDotnet,
 };
 
 extern FLAXENGINE_API const Char* ToString(const BuildPlatform platform);
@@ -349,6 +361,11 @@ public:
     /// The binary modules used in the build. Valid after scripts compilation step. This list includes game, all plugins modules and engine module.
     /// </summary>
     Array<BinaryModuleInfo, InlinedAllocation<64>> BinaryModules;
+
+    /// <summary>
+    /// Cached version of the built binaries from project Version Control.
+    /// </summary>
+    String VersionControlInfo;
 
 public:
 

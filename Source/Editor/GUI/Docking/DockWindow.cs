@@ -17,6 +17,7 @@ namespace FlaxEditor.GUI.Docking
     {
         private string _title;
         private Float2 _titleSize;
+        internal float _animatedTabPosition = -1;
 
         /// <summary>
         /// The master panel.
@@ -50,7 +51,7 @@ namespace FlaxEditor.GUI.Docking
         /// <summary>
         /// Gets a value indicating whether this window is docked.
         /// </summary>
-        public bool IsDocked => _dockedTo != null;
+        public bool IsDocked => _dockedTo != null && _dockedTo.TabsCount > 1;
 
         /// <summary>
         /// Gets a value indicating whether this window is selected.
@@ -65,7 +66,7 @@ namespace FlaxEditor.GUI.Docking
         /// <summary>
         /// Gets the default window size (in UI units, unscaled by DPI which is handled by windowing system).
         /// </summary>
-        public virtual Float2 DefaultSize => new Float2(900, 580);
+        public virtual Float2 DefaultSize => new Float2(1200, 740);
 
         /// <summary>
         /// Gets the serialization typename.
@@ -89,7 +90,7 @@ namespace FlaxEditor.GUI.Docking
                 // Check if is docked to the floating window and is selected so update window title
                 if (IsSelected && _dockedTo is FloatWindowDockPanel floatPanel)
                 {
-                    floatPanel.Window.Title = Title;
+                    floatPanel.UpdateTitle(_title);
                 }
             }
         }
@@ -183,6 +184,26 @@ namespace FlaxEditor.GUI.Docking
         /// <param name="position">Window location.</param>
         public void ShowFloating(Float2 location, Float2 size, WindowStartPosition position = WindowStartPosition.CenterParent)
         {
+            CreateFloating(location, size, position, true);
+        }
+
+        /// <summary>
+        /// Creates the window in a floating state.
+        /// </summary>
+        public void CreateFloating()
+        {
+            CreateFloating(Float2.Zero, Float2.Zero);
+        }
+
+        /// <summary>
+        /// Creates the window in a floating state.
+        /// </summary>
+        /// <param name="location">Window location.</param>
+        /// <param name="size">Window size, set <see cref="Float2.Zero"/> to use default.</param>
+        /// <param name="position">Window location.</param>
+        /// <param name="showWindow">Window visibility.</param>
+        public void CreateFloating(Float2 location, Float2 size, WindowStartPosition position = WindowStartPosition.CenterParent, bool showWindow = false)
+        {
             Undock();
 
             // Create window
@@ -199,14 +220,17 @@ namespace FlaxEditor.GUI.Docking
             windowGUI.UnlockChildrenRecursive();
             windowGUI.PerformLayout();
 
-            // Show
-            window.Show();
-            window.BringToFront();
-            window.Focus();
-            OnShow();
+            if (showWindow)
+            {
+                // Show
+                window.Show();
+                window.BringToFront();
+                window.Focus();
+                OnShow();
 
-            // Perform layout again
-            windowGUI.PerformLayout();
+                // Perform layout again
+                windowGUI.PerformLayout();
+            }
         }
 
         /// <summary>
@@ -357,8 +381,7 @@ namespace FlaxEditor.GUI.Docking
         {
             // Defocus itself
             if (ContainsFocus)
-                Focus();
-            Defocus();
+                Focus(null);
 
             // Call undock
             if (_dockedTo != null)
@@ -465,7 +488,7 @@ namespace FlaxEditor.GUI.Docking
             base.Focus();
 
             SelectTab(false);
-            BringToFront();
+            _dockedTo?.RootWindow?.Focus();
         }
 
         /// <inheritdoc />

@@ -79,8 +79,10 @@ void VisualStudioCodeEditor::FindEditors(Array<CodeEditor*>* output)
     // Detect Flatpak installations
     {
         CreateProcessSettings procSettings;
-        procSettings.FileName = TEXT("/bin/bash -c \"flatpak list --app --columns=application | grep com.visualstudio.code -c\"");
+        procSettings.FileName = TEXT("/bin/bash");
+        procSettings.Arguments = TEXT("-c \"flatpak list --app --columns=application | grep com.visualstudio.code -c\"");
         procSettings.HiddenWindow = true;
+        procSettings.LogOutput = false;
         if (Platform::CreateProcess(procSettings) == 0)
         {
             const String runPath(TEXT("flatpak run com.visualstudio.code"));
@@ -128,12 +130,18 @@ String VisualStudioCodeEditor::GetName() const
     return _isInsiders ? TEXT("Visual Studio Code - Insiders") : TEXT("Visual Studio Code");
 }
 
+String VisualStudioCodeEditor::GetGenerateProjectCustomArgs() const
+{
+    return TEXT("-vs2026 -vscode -omnisharp");
+}
+
 void VisualStudioCodeEditor::OpenFile(const String& path, int32 line)
 {
     // Generate VS solution files for intellisense
-    if (!FileSystem::FileExists(Globals::ProjectFolder / Editor::Project->Name + TEXT(".sln")))
+    if (!FileSystem::FileExists(Globals::ProjectFolder / Editor::Project->Name + TEXT(".sln")) &&
+        !FileSystem::FileExists(Globals::ProjectFolder / Editor::Project->Name + TEXT(".slnx")))
     {
-        ScriptsBuilder::GenerateProject(TEXT("-vs2022"));
+        ScriptsBuilder::GenerateProject(TEXT("-vs2026"));
     }
 
     // Generate project files if missing
@@ -158,9 +166,10 @@ void VisualStudioCodeEditor::OpenFile(const String& path, int32 line)
 void VisualStudioCodeEditor::OpenSolution()
 {
     // Generate VS solution files for intellisense
-    if (!FileSystem::FileExists(Globals::ProjectFolder / Editor::Project->Name + TEXT(".sln")))
+    if (!FileSystem::FileExists(Globals::ProjectFolder / Editor::Project->Name + TEXT(".sln")) &&
+        !FileSystem::FileExists(Globals::ProjectFolder / Editor::Project->Name + TEXT(".slnx")))
     {
-        ScriptsBuilder::GenerateProject(TEXT("-vs2022"));
+        ScriptsBuilder::GenerateProject(TEXT("-vs2026"));
     }
 
     // Generate project files if solution is missing

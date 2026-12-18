@@ -115,6 +115,7 @@ namespace Flax.Build.Projects.VisualStudio
             if (Version >= VisualStudioVersion.VisualStudio2022)
                 vcProjectFileContent.AppendLine("    <ResolveNuGetPackages>false</ResolveNuGetPackages>");
             vcProjectFileContent.AppendLine("    <VCTargetsPath Condition=\"$(Configuration.Contains('Linux'))\">./</VCTargetsPath>");
+            vcProjectFileContent.AppendLine("    <VCTargetsPath Condition=\"$(Configuration.Contains('Mac'))\">./</VCTargetsPath>");
             vcProjectFileContent.AppendLine("  </PropertyGroup>");
 
             // Default properties
@@ -242,11 +243,11 @@ namespace Flax.Build.Projects.VisualStudio
             foreach (var file in files)
             {
                 string fileType;
-                if (file.EndsWith(".h", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".inl", StringComparison.OrdinalIgnoreCase))
+                if (file.EndsWith(".h", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".inl", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".hpp", StringComparison.OrdinalIgnoreCase))
                 {
                     fileType = "ClInclude";
                 }
-                else if (file.EndsWith(".cpp", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cc", StringComparison.OrdinalIgnoreCase))
+                else if (file.EndsWith(".cpp", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".cc", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".c", StringComparison.OrdinalIgnoreCase))
                 {
                     fileType = "ClCompile";
                 }
@@ -377,11 +378,17 @@ namespace Flax.Build.Projects.VisualStudio
 
             vcUserFileContent.AppendLine("</Project>");
 
-            if (platforms.Any(x => x.Target == TargetPlatform.Linux))
+            if (platforms.Any(x => x.Target == TargetPlatform.Linux || x.Target == TargetPlatform.Mac))
             {
-                // Override MSBuild .targets file with one that runs NMake commands (workaround for Rider on Linux)
+                var editorPath = Utilities.NormalizePath(Path.Combine(Globals.EngineRoot, Platform.GetEditorBinaryDirectory(), "$(Configuration.Split('.')[2])", $"FlaxEditor{Utilities.GetPlatformExecutableExt()}")).Replace('\\', '/');
+                var debuggerProjectPath = Globals.Project.Name == "Flax" ? "" : Globals.Project.ProjectFolderPath;
+                var debuggerWorkingDirectory = Globals.Project.ProjectFolderPath;
+
+                // Override MSBuild .targets file with one that runs NMake commands (workaround for Rider not finding "Microsoft.Cpp.Default.props" file)
                 var cppTargetsFileContent = new StringBuilder();
+                cppTargetsFileContent.AppendLine("<?xml version=\"1.0\" encoding=\"utf-8\"?>");
                 cppTargetsFileContent.AppendLine("<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\" TreatAsLocalProperty=\"Platform\">");
+                cppTargetsFileContent.AppendLine("  <Import Project=\"Rider.Workarounds.Cpp.props\"/>");
                 cppTargetsFileContent.AppendLine("  <Target Name=\"Build\">");
                 cppTargetsFileContent.AppendLine("    <Exec Command='$(NMakeBuildCommandLine)'/>");
                 cppTargetsFileContent.AppendLine("  </Target>");
@@ -395,12 +402,56 @@ namespace Flax.Build.Projects.VisualStudio
                 cppTargetsFileContent.AppendLine("    <TargetExt></TargetExt>");
                 cppTargetsFileContent.AppendLine("    <TargetName>$(RootNamespace)$(Configuration.Split('.')[0])</TargetName>");
                 cppTargetsFileContent.AppendLine("    <TargetPath>$(OutDir)/$(TargetName)$(TargetExt)</TargetPath>");
+                if (!string.IsNullOrEmpty(debuggerProjectPath))
+                    cppTargetsFileContent.AppendLine(string.Format("    <LocalDebuggerCommandArguments>-project=\"{0}\"</LocalDebuggerCommandArguments>", debuggerProjectPath));
+                else
+                    cppTargetsFileContent.AppendLine("    <LocalDebuggerCommandArguments></LocalDebuggerCommandArguments>");
+                cppTargetsFileContent.AppendLine(string.Format("    <LocalDebuggerCommand>{0}</LocalDebuggerCommand>", editorPath));
+                cppTargetsFileContent.AppendLine(string.Format("    <LocalDebuggerWorkingDirectory>{0}</LocalDebuggerWorkingDirectory>", debuggerWorkingDirectory));
                 cppTargetsFileContent.AppendLine("  </PropertyGroup>");
                 cppTargetsFileContent.AppendLine("</Project>");
+                
+                // Workarounds for Rider language server to not show errors over well known symbols 
+                Dictionary<string, string> preprocessor = new Dictionary<string, string>()
+                {
+                    {"__attribute__(x)", ""},
+                    {"__null", "0"},
+                    {"__extension__", ""},
+                    {"__asm__", "__asm"},
+                    {"_SIZE_T", "1"},
+                };
+                // Undefine hardcoded MSVC definitions
+                HashSet<string> undefine = new HashSet<string>()
+                {
+                    "_MSC_VER",
+                    "_MSC_EXTENSIONS",
+                    "_M_IX86",
+                    "_WIN32",
+                };
+
+                // Expose all known preprocessor definitions known by the compiler to language server 
+                var clangDefinitions = Utilities.ReadProcessOutput("clang++", "-dM -E -x c++ /dev/null");
+                foreach (var (def, val) in clangDefinitions.Split('\n').Select(x => (x.Split(' ')[1], x.Split(' ')[2])))
+                    preprocessor.Add(def, val);
+
+                var workaroundsFileContent = new StringBuilder();
+                workaroundsFileContent.AppendLine($"<?xml version=\"1.0\" encoding=\"utf-8\"?>");
+                workaroundsFileContent.AppendLine($"<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\" TreatAsLocalProperty=\"Platform\">");
+                workaroundsFileContent.AppendLine($"  <ItemDefinitionGroup>");
+                workaroundsFileContent.AppendLine($"    <ClCompile>");
+                workaroundsFileContent.AppendLine($"      <AdditionalOptions>{string.Join(' ', undefine.Select(x => $"/U {x}"))} %(AdditionalOptions)</AdditionalOptions>");
+                workaroundsFileContent.AppendLine($"    </ClCompile>");
+                workaroundsFileContent.AppendLine($"  </ItemDefinitionGroup>");
+                workaroundsFileContent.AppendLine($"  <PropertyGroup>");
+                workaroundsFileContent.AppendLine($"    <NMakeIncludeSearchPath>/usr/include/c++/16/aarch64-redhat-linux/;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>");
+                workaroundsFileContent.AppendLine($"    <NMakePreprocessorDefinitions>{string.Join(';', preprocessor.Select(x => $"{x.Key}={x.Value}"))};$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>");
+                workaroundsFileContent.AppendLine($"  </PropertyGroup>");
+                workaroundsFileContent.AppendLine($"</Project>");
 
                 Utilities.WriteFileIfChanged(Path.Combine(projectDirectory, "Microsoft.Cpp.targets"), cppTargetsFileContent.ToString());
                 Utilities.WriteFileIfChanged(Path.Combine(projectDirectory, "Microsoft.Cpp.Default.props"), vcUserFileContent.ToString());
                 Utilities.WriteFileIfChanged(Path.Combine(projectDirectory, "Microsoft.Cpp.props"), vcUserFileContent.ToString());
+                Utilities.WriteFileIfChanged(Path.Combine(projectDirectory, "Rider.Workarounds.Cpp.props"), workaroundsFileContent.ToString());
             }
 
             // Save the files

@@ -8,7 +8,7 @@
 #include "Engine/Renderer/RenderList.h"
 #include "Engine/Serialization/Serialization.h"
 #include "Engine/Graphics/RenderView.h"
-#include "Engine/Graphics/RenderTask.h"
+#include "Engine/Graphics/RenderContext.h"
 #include "Engine/Graphics/RenderBuffers.h"
 #include "Engine/Graphics/Shaders/GPUConstantBuffer.h"
 #include "Engine/Renderer/GBufferPass.h"
@@ -21,20 +21,19 @@ ExponentialHeightFog::ExponentialHeightFog(const SpawnParams& params)
     _drawCategory = SceneRendering::PreRender;
 
     // Load shader
-    _shader = Content::LoadAsyncInternal<Shader>(TEXT("Shaders/Fog"));
+    _shader = Content::LoadAsyncInternal<Shader>(TEXT("Shaders/Lighting/Fog"));
     if (_shader == nullptr)
     {
         LOG(Fatal, "Cannot load fog shader.");
     }
 #if COMPILE_WITH_DEV_ENV
-    _shader.Get()->OnReloading.Bind<ExponentialHeightFog, &ExponentialHeightFog::OnShaderReloading>(this);
+    _shader.Get()->Reloading.Bind<ExponentialHeightFog, &ExponentialHeightFog::OnShaderReloading>(this);
 #endif
 }
 
-void ExponentialHeightFog::Draw(RenderContext& renderContext)
+void ExponentialHeightFog::Draw(RenderContextBatch& renderContextBatch)
 {
-    // Render only when shader is valid and fog can be rendered
-    // Do not render exponential fog in orthographic views
+    const RenderContext& renderContext = renderContextBatch.GetMainContext();
     if (EnumHasAnyFlags(renderContext.View.Flags, ViewFlags::Fog)
         && EnumHasAnyFlags(renderContext.View.Pass, DrawPass::GBuffer)
         && _shader
@@ -55,7 +54,7 @@ void ExponentialHeightFog::Draw(RenderContext& renderContext)
             psDesc.BlendMode.DestBlendAlpha = BlendingMode::Blend::Zero;
             psDesc.BlendMode.BlendOpAlpha = BlendingMode::Operation::Add;
             psDesc.BlendMode.RenderTargetWriteMask = BlendingMode::ColorWrite::RGB;
-            if (_psFog.Create(psDesc, _shader->GetShader(), "PS_Fog"))
+            if (_psFog.Create(psDesc, _shader->GPU, "PS_Fog"))
             {
                 LOG(Warning, "Cannot create graphics pipeline state object for '{0}'.", ToString());
                 return;
@@ -63,7 +62,7 @@ void ExponentialHeightFog::Draw(RenderContext& renderContext)
         }
 
         // Register for Fog Pass
-        renderContext.List->Fog = this;
+        renderContext.List->Fog.Init(renderContext.View, this);
     }
 }
 
@@ -129,9 +128,9 @@ bool ExponentialHeightFog::IntersectsItself(const Ray& ray, Real& distance, Vect
     return false;
 }
 
-void ExponentialHeightFog::GetVolumetricFogOptions(VolumetricFogOptions& result) const
+void ExponentialHeightFog::GetVolumetricFogOptions(const RenderView& view, VolumetricFogOptions& result) const
 {
-    const float height = (float)GetPosition().Y;
+    const float height = (float)(GetPosition().Y - view.Origin.Y);
     const float density = FogDensity / 1000.0f;
     const float heightFalloff = FogHeightFalloff / 1000.0f;
 
@@ -146,7 +145,7 @@ void ExponentialHeightFog::GetVolumetricFogOptions(VolumetricFogOptions& result)
 
 void ExponentialHeightFog::GetExponentialHeightFogData(const RenderView& view, ShaderExponentialHeightFogData& result) const
 {
-    const float height = (float)GetPosition().Y;
+    const float height = (float)(GetPosition().Y - view.Origin.Y);
     const float density = FogDensity / 1000.0f;
     const float heightFalloff = FogHeightFalloff / 1000.0f;
     const float viewHeight = view.Position.Y;
@@ -163,7 +162,7 @@ void ExponentialHeightFog::GetExponentialHeightFogData(const RenderView& view, S
     result.FogCutoffDistance = FogCutoffDistance >= 0 ? FogCutoffDistance : view.Far + FogCutoffDistance;
     if (useDirectionalLightInscattering)
     {
-        result.InscatteringLightDirection = -DirectionalInscatteringLight->GetDirection();
+        result.InscatteringLightDirection = -DirectionalInscatteringLight->GetForward();
         result.DirectionalInscatteringColor = DirectionalInscatteringColor.ToFloat3();
         result.DirectionalInscatteringExponent = Math::Clamp(DirectionalInscatteringExponent, 0.000001f, 1000.0f);
         result.DirectionalInscatteringStartDistance = Math::Min(DirectionalInscatteringStartDistance, view.Far - 1.0f);
@@ -182,26 +181,31 @@ void ExponentialHeightFog::GetExponentialHeightFogData(const RenderView& view, S
 GPU_CB_STRUCT(Data {
     ShaderGBufferData GBuffer;
     ShaderExponentialHeightFogData ExponentialHeightFog;
+    ShaderVolumetricFogData VolumetricFog;
+    Float4 TemporalAAJitter;
     });
 
 void ExponentialHeightFog::DrawFog(GPUContext* context, RenderContext& renderContext, GPUTextureView* output)
 {
     PROFILE_GPU_CPU("Exponential Height Fog");
-    auto integratedLightScattering = renderContext.Buffers->VolumetricFog;
-    bool useVolumetricFog = integratedLightScattering != nullptr;
+    auto volumetricFogTexture = renderContext.List->Fog.VolumetricFogTexture;
+    bool useVolumetricFog = volumetricFogTexture != nullptr;
 
     // Setup shader inputs
     Data data;
     GBufferPass::SetInputs(renderContext.View, data.GBuffer);
-    GetExponentialHeightFogData(renderContext.View, data.ExponentialHeightFog);
-    auto cb = _shader->GetShader()->GetCB(0);
-    ASSERT(cb->GetSize() == sizeof(Data));
+    data.ExponentialHeightFog = renderContext.List->Fog.ExponentialHeightFogData;
+    data.VolumetricFog = renderContext.List->Fog.VolumetricFogData;
+    data.TemporalAAJitter = renderContext.View.TemporalAAJitter;
+    auto cb = _shader->GPU->GetCB(0);
+    ASSERT_LOW_LAYER(cb->GetSize() == sizeof(Data));
     context->UpdateCB(cb, &data);
     context->BindCB(0, cb);
     context->BindSR(0, renderContext.Buffers->DepthBuffer);
-    context->BindSR(1, integratedLightScattering ? integratedLightScattering->ViewVolume() : nullptr);
+    context->BindSR(1, volumetricFogTexture);
 
     // TODO: instead of rendering fullscreen triangle, draw quad transformed at the fog start distance (also it could use early depth discard)
+    // TODO: or use DepthBounds to limit the fog rendering to the distance range
 
     // Draw fog
     const int32 psIndex = (useVolumetricFog ? 1 : 0);

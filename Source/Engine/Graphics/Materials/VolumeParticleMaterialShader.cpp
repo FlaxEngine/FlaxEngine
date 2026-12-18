@@ -5,12 +5,12 @@
 #include "MaterialParams.h"
 #include "Engine/Core/Math/Matrix3x4.h"
 #include "Engine/Renderer/DrawCall.h"
-#include "Engine/Renderer/VolumetricFogPass.h"
 #include "Engine/Renderer/RenderList.h"
+#include "Engine/Renderer/Lighting/VolumetricFogPass.h"
 #include "Engine/Graphics/RenderView.h"
 #include "Engine/Graphics/GPUContext.h"
 #include "Engine/Graphics/GPUDevice.h"
-#include "Engine/Graphics/RenderTask.h"
+#include "Engine/Graphics/RenderContext.h"
 #include "Engine/Graphics/Shaders/GPUShader.h"
 #include "Engine/Graphics/Shaders/GPUConstantBuffer.h"
 #include "Engine/Particles/Graph/CPU/ParticleEmitterGraph.CPU.h"
@@ -25,6 +25,7 @@ PACK_STRUCT(struct VolumeParticleMaterialShaderData {
     float VolumetricFogMaxDistance;
     int32 ParticleStride;
     int32 ParticleIndex;
+    Float4 GridSliceParameters;
     });
 
 DrawPass VolumeParticleMaterialShader::GetDrawModes() const
@@ -86,6 +87,7 @@ void VolumeParticleMaterialShader::Bind(BindParameters& params)
         materialData->VolumetricFogMaxDistance = customData->VolumetricFogMaxDistance;
         materialData->ParticleStride = drawCall.Particle.Particles->Stride;
         materialData->ParticleIndex = customData->ParticleIndex;
+        materialData->GridSliceParameters = customData->GridSliceParameters;
     }
 
     // Bind constants

@@ -36,8 +36,6 @@
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Profiler/ProfilerMemory.h"
 
-extern void registerFlaxEngineInternalCalls();
-
 class ScriptingService : public EngineService
 {
 public:
@@ -96,9 +94,9 @@ namespace
         }
     };
 
-    Dictionary<Guid, ScriptingObjectData> _objectsDictionary(1024 * 16);
+    Dictionary<Guid, ScriptingObjectData> _objectsDictionary;
 #else
-    Dictionary<Guid, ScriptingObject*> _objectsDictionary(1024 * 16);
+    Dictionary<Guid, ScriptingObject*> _objectsDictionary;
 #endif
     bool _isEngineAssemblyLoaded = false;
     bool _hasGameModulesLoaded = false;
@@ -179,6 +177,10 @@ bool ScriptingService::Init()
     PROFILE_MEM(Scripting);
     Stopwatch stopwatch;
 
+    _objectsLocker.Lock();
+    _objectsDictionary.EnsureCapacity(16 * 1024);
+    _objectsLocker.Unlock();
+
     // Initialize managed runtime
     if (MCore::LoadEngine())
     {
@@ -200,9 +202,6 @@ bool ScriptingService::Init()
 #endif
     domain->SetCurrentDomain(true);
     _scriptsDomain = domain;
-
-    // Add internal calls
-    registerFlaxEngineInternalCalls();
 
     // Load assemblies
     if (Scripting::Load())
@@ -267,7 +266,7 @@ void ScriptingService::Update()
     }
     _objectsLocker.Unlock();
 
-#if defined(USE_NETCORE) && !USE_EDITOR
+#if USE_NETCORE && !USE_EDITOR
     // Force GC to run in background periodically to avoid large blocking collections causing hitches
     if (Time::Update.TicksCount % 60 == 0)
     {
@@ -366,7 +365,32 @@ bool Scripting::LoadBinaryModules(const String& path, const String& projectFolde
         return true;
     }
 
-    // TODO: validate Name, Platform, Architecture, Configuration from file
+    // Load metadata
+#if !BUILD_RELEASE
+    const String platform = JsonTools::GetString(document, "Platform");
+    const String architecture = JsonTools::GetString(document, "Architecture");
+    const String configuration = JsonTools::GetString(document, "Configuration");
+    const Char* engineConfiguration = BUILD_DEBUG ? TEXT("Debug") : (BUILD_DEVELOPMENT ? TEXT("Development") : TEXT("Release"));
+    if (platform != ToStringExact(PLATFORM_TYPE) ||
+        architecture != ToString(PLATFORM_ARCH) ||
+        configuration != engineConfiguration)
+    {
+        LOG(Error, "Incorrect binary modules configuration!");
+        LOG(Error, "Loaded: {}, {}, {}", platform, architecture, configuration);
+        LOG(Error, "Expected: {}, {}, {}", ToStringExact(PLATFORM_TYPE), ToString(PLATFORM_ARCH), engineConfiguration);
+    }
+#endif
+    auto versionControlInfoMember = document.FindMember("VersionControlInfo");
+    if (versionControlInfoMember != document.MemberEnd())
+    {
+        String versionControlInfo = versionControlInfoMember->value.GetText();
+        Array<String> components;
+        versionControlInfo.Split('+', components);
+        if (components.Count() == 3)
+            LOG(Info, "Version: {}, branch: {}, commit: {}", components[0], components[1], components[2]);
+        else
+            LOG(Info, "Version: {}", versionControlInfo);
+    }
 
     // Load all references
     auto referencesMember = document.FindMember("References");
@@ -502,6 +526,7 @@ bool Scripting::LoadBinaryModules(const String& path, const String& projectFolde
             // C#
             if (managedPath.HasChars() && !((ManagedBinaryModule*)module)->Assembly->IsLoaded())
             {
+                (((ManagedBinaryModule*)module)->Assembly)->_canReload = module->CanReload;
                 if (((ManagedBinaryModule*)module)->Assembly->Load(managedPath, nativePath))
                 {
                     LOG(Error, "Failed to load C# assembly '{0}' for binary module {1}.", managedPath, name);
@@ -528,6 +553,7 @@ bool Scripting::Load()
 #if USE_CSHARP
     // Load C# core assembly
     ManagedBinaryModule* corlib = GetBinaryModuleCorlib();
+    corlib->CanReload = false;
     if (corlib->Assembly->LoadCorlib())
     {
         LOG(Error, "Failed to load corlib C# assembly.");
@@ -568,15 +594,23 @@ bool Scripting::Load()
 #endif
 
     // Load FlaxEngine
-    const String flaxEnginePath = Globals::BinariesFolder / TEXT("FlaxEngine.CSharp.dll");
     auto* flaxEngineModule = (NativeBinaryModule*)GetBinaryModuleFlaxEngine();
     if (!flaxEngineModule->Assembly->IsLoaded())
     {
+#if USE_CSHARP
+        String flaxEnginePath = Globals::BinariesFolder / TEXT("FlaxEngine.CSharp.dll");
+#if USE_MONO_AOT
+        if (!FileSystem::FileExists(flaxEnginePath))
+            flaxEnginePath = Globals::BinariesFolder / TEXT("Dotnet") / TEXT("FlaxEngine.CSharp.dll");
+#endif
         if (flaxEngineModule->Assembly->Load(flaxEnginePath))
         {
             LOG(Error, "Failed to load FlaxEngine C# assembly.");
             return true;
         }
+#endif
+        flaxEngineModule->CanReload = false;
+        flaxEngineModule->Assembly->_canReload = false;
         onEngineLoaded(flaxEngineModule->Assembly);
 
         // Insert type aliases for vector types that don't exist in C++ but are just typedef (properly redirect them to actual types)
@@ -650,6 +684,10 @@ void Scripting::Release()
     PROFILE_MEM(Scripting);
     // Note: this action can be called from main thread (due to Mono problems with assemblies actions from other threads)
     ASSERT(IsInMainThread());
+
+    // Nothing managed exists when the runtime never loaded (Init failed before the root domain was set): the exit must not call into it
+    if (_rootDomain == nullptr)
+        return;
 
     // Fire event
     ScriptsUnload();

@@ -61,7 +61,6 @@ namespace FlaxEditor.Windows
 
                 var iconImage = new Image
                 {
-                    Brush = new SpriteBrush(Editor.Instance.Icons.Plugin128),
                     Parent = this,
                     Bounds = new Rectangle(margin, margin, iconSize, iconSize),
                 };
@@ -69,6 +68,8 @@ namespace FlaxEditor.Windows
                 var icon = PluginUtils.TryGetPluginIcon(plugin);
                 if (icon)
                     iconImage.Brush = new TextureBrush(icon);
+                else
+                    iconImage.Brush = new SpriteBrush(Editor.Instance.Icons.Files_Module);
 
                 Size = new Float2(300, 100);
 
@@ -185,6 +186,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Plugins";
+            Icon = editor.Icons.Actor_Model;
 
             var vp = new Panel
             {
@@ -345,6 +347,11 @@ namespace FlaxEditor.Windows
                 gitPathTextBox.Clear();
                 popup.Hide();
             };
+
+            // Auto-fill repo URL from clipboard
+            var clipboardText = Clipboard.Text ?? string.Empty;
+            if (clipboardText.EndsWith(".git") || clipboardText.Contains("github.com/"))
+                gitPathTextBox.Text = clipboardText.Trim();
         }
 
         private async void OnCloneButtonClicked(string pluginName, string gitPath)

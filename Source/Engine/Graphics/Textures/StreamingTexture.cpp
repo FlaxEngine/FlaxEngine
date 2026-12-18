@@ -9,6 +9,7 @@
 #include "Engine/Graphics/RenderTools.h"
 #include "Engine/Graphics/Async/Tasks/GPUUploadTextureMipTask.h"
 #include "Engine/Scripting/Enums.h"
+#include "Engine/Tools/TextureTool/TextureTool.h"
 
 TextureHeader_Deprecated::TextureHeader_Deprecated()
 {
@@ -42,7 +43,7 @@ TextureHeader::TextureHeader(const TextureHeader_Deprecated& old)
 static_assert(sizeof(TextureHeader_Deprecated) == 10 * sizeof(int32), "Invalid TextureHeader size.");
 static_assert(sizeof(TextureHeader) == 36, "Invalid TextureHeader size.");
 
-StreamingTexture::StreamingTexture(ITextureOwner* parent, const String& name)
+StreamingTexture::StreamingTexture(ITextureOwner* parent, const StringView& name)
     : StreamableResource(StreamingGroups::Instance()->Textures())
     , _owner(parent)
     , _texture(nullptr)
@@ -54,8 +55,6 @@ StreamingTexture::StreamingTexture(ITextureOwner* parent, const String& name)
     ASSERT(GPUDevice::Instance);
     _texture = GPUDevice::Instance->CreateTexture(name);
     ASSERT(_texture != nullptr);
-
-    _header.MipLevels = 0;
 }
 
 StreamingTexture::~StreamingTexture()
@@ -87,19 +86,42 @@ bool StreamingTexture::Create(const TextureHeader& header)
     if (header.MipLevels > GPU_MAX_TEXTURE_MIP_LEVELS
         || Math::IsNotInRange(header.Width, 1, GPU_MAX_TEXTURE_SIZE)
         || Math::IsNotInRange(header.Height, 1, GPU_MAX_TEXTURE_SIZE)
-    )
+        )
     {
+        TextureHeader emptyHeader;
+        if (Platform::MemoryCompare(&header, &emptyHeader, sizeof(TextureHeader)) == 0)
+        {
+            // Texture has empty header - not created yet
+            ScopeLock lock(_owner->GetOwnerLocker());
+            if (_texture && IsInitialized())
+                _texture->ReleaseGPU();
+            _header = header;
+            _isBlockCompressed = false;
+            _minMipCountBlockCompressed = 0;
+            return false;
+        }
         LOG(Warning, "Invalid texture header.");
         return true;
     }
 
     ASSERT(_texture);
-
     ScopeLock lock(_owner->GetOwnerLocker());
 
     if (IsInitialized())
     {
-        _texture->ReleaseGPU();
+        // Avoid de-allocating texture if it doesn't change
+        if (_texture->Width() == header.Width &&
+            _texture->Height() == header.Height &&
+            _texture->Depth() == header.Depth &&
+            _texture->MipLevels() == header.MipLevels &&
+            _texture->Format() == header.Format)
+        {
+            _texture->SetResidentMipLevels(0);
+        }
+        else
+        {
+            _texture->ReleaseGPU();
+        }
     }
 
     // Cache header
@@ -114,12 +136,14 @@ bool StreamingTexture::Create(const TextureHeader& header)
         // Ensure that streaming doesn't go too low because the hardware expects the texture to be min in size of compressed texture block
         const int32 blockSize = PixelFormatExtensions::ComputeBlockSize(_header.Format);
         int32 lastMip = header.MipLevels - 1;
-        while ((header.Width >> lastMip) < blockSize && (header.Height >> lastMip) < blockSize && lastMip > 0)
+        while (Math::Min(header.Width >> lastMip, header.Height >> lastMip) < blockSize && lastMip > 0)
             lastMip--;
         _minMipCountBlockCompressed = Math::Min(header.MipLevels - lastMip + 1, header.MipLevels);
     }
 
     // Request resource streaming
+    if (GPUDevice::Instance && GPUDevice::Instance->GetRendererType() == RendererType::Null)
+        return false;
 #if GPU_ENABLE_TEXTURES_STREAMING
     bool isDynamic = !_header.NeverStream;
 #else
@@ -142,7 +166,10 @@ void StreamingTexture::UnloadTexture()
 uint64 StreamingTexture::GetTotalMemoryUsage() const
 {
     const uint64 arraySize = _header.IsCubeMap ? 6 : 1;
-    return RenderTools::CalculateTextureMemoryUsage(_header.Format, _header.Width, _header.Height, _header.MipLevels) * arraySize;
+    PixelFormat format = _header.Format;
+    if (_texture && _texture->IsAllocated())
+        format = _texture->Format();
+    return RenderTools::CalculateTextureMemoryUsage(format, _header.Width, _header.Height, _header.MipLevels) * arraySize;
 }
 
 String StreamingTexture::ToString() const
@@ -246,6 +273,7 @@ protected:
 
     void OnSync() override
     {
+        // Update residency
         _newTexture->SetResidentMipLevels(_uploadedMipCount);
         Swap(_streamingTexture->_texture, _newTexture);
         SAFE_DELETE_GPU_RESOURCE(_newTexture);
@@ -294,13 +322,14 @@ Task* StreamingTexture::UpdateAllocation(int32 residency)
         GPUTextureDescription desc;
         if (IsCubeMap())
         {
-            ASSERT(width == height);
+            ASSERT_LOW_LAYER(width == height);
             desc = GPUTextureDescription::NewCube(width, residency, _header.Format, GPUTextureFlags::ShaderResource);
         }
         else
         {
             desc = GPUTextureDescription::New2D(width, height, residency, _header.Format, GPUTextureFlags::ShaderResource);
         }
+        desc.Format = TextureTool::GetTextureFormat(_header.Type, desc.Format, desc.Width, desc.Height, _header.IsSRGB);
 
         // Setup texture
         if (texture->Init(desc))
@@ -367,38 +396,34 @@ protected:
     Result run(GPUTasksContext* context) override
     {
         const auto texture = _texture.Get();
-        if (texture == nullptr)
+        if (texture == nullptr || !texture->IsAllocated())
             return Result::MissingResources;
-
-        // Ensure that texture has been allocated before this task and has proper format
-        if (!texture->IsAllocated() || texture->Format() != _streamingTexture->GetHeader()->Format)
-        {
-            LOG(Error, "Cannot stream texture {0} (streaming format: {1})", texture->ToString(), ScriptingEnum::ToString(_streamingTexture->GetHeader()->Format));
-            return Result::Failed;
-        }
 
         // Get asset data
         BytesContainer data;
         const auto absoluteMipIndex = _streamingTexture->TextureMipIndexToTotalIndex(_mipIndex);
-        _streamingTexture->GetOwner()->GetMipData(absoluteMipIndex, data);
+        uint32 rowPitch, slicePitch;
+        _streamingTexture->GetOwner()->GetMipData(absoluteMipIndex, data, rowPitch, slicePitch);
         if (data.IsInvalid())
             return Result::MissingData;
-
-        // Cache data
+        PixelFormat dataFormat = _streamingTexture->GetHeader()->Format;
         const int32 arraySize = texture->ArraySize();
-        uint32 rowPitch, slicePitch;
-        if (!_streamingTexture->GetOwner()->GetMipDataCustomPitch(absoluteMipIndex, rowPitch, slicePitch))
-            texture->ComputePitch(_mipIndex, rowPitch, slicePitch);
         _data.Link(data);
-        ASSERT(data.Length() >= (int32)slicePitch * arraySize);
 
         // Update all array slices
         const byte* dataSource = data.Get();
+        int32 dataPerSlice = data.Length() / arraySize; // In most cases it's a slice pitch, except when using transcoding (eg. Basis), then each slice has to use the same amount of memory
         for (int32 arrayIndex = 0; arrayIndex < arraySize; arrayIndex++)
         {
-            context->GPU->UpdateTexture(texture, arrayIndex, _mipIndex, dataSource, rowPitch, slicePitch);
-            dataSource += slicePitch;
+            if (TextureTool::UpdateTexture(context->GPU, texture, arrayIndex, _mipIndex, Span<byte>(dataSource, dataPerSlice), rowPitch, slicePitch, dataFormat))
+            {
+                LOG(Error, "Cannot stream mip {} of texture {} (format: {})", _mipIndex, texture->ToString(), ScriptingEnum::ToString(dataFormat));
+                return Result::Failed;
+            }
+            dataSource += dataPerSlice;
         }
+
+        UpdateResidency(texture);
 
         return Result::Ok;
     }

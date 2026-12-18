@@ -148,6 +148,7 @@ namespace FlaxEditor.Viewport.Previews
             // Setup preview scene
             _previewModel = new StaticModel();
             SelectedModelIndex = 0;
+            Task.ViewFlags &= ~ViewFlags.EyeAdaptation;
 
             // Link actors for rendering
             Task.AddCustomActor(_previewModel);
@@ -174,11 +175,11 @@ namespace FlaxEditor.Viewport.Previews
         }
 
         /// <inheritdoc />
-        public override bool HasLoadedAssets
+        public override bool HasContentLoaded
         {
             get
             {
-                if (!base.HasLoadedAssets)
+                if (!base.HasContentLoaded)
                     return false;
                 UpdateMaterial();
                 return true;
@@ -303,8 +304,7 @@ namespace FlaxEditor.Viewport.Previews
             {
                 _terrain = new Terrain();
                 _terrain.Setup(1, 63);
-                var chunkSize = _terrain.ChunkSize;
-                var heightMapSize = chunkSize * Terrain.PatchEdgeChunksCount + 1;
+                var heightMapSize = _terrain.HeightmapSize;
                 var heightMapLength = heightMapSize * heightMapSize;
                 var heightmap = new float[heightMapLength];
                 var patchCoord = new Int2(0, 0);

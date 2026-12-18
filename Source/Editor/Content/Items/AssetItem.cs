@@ -98,12 +98,12 @@ namespace FlaxEditor.Content
         }
 
         /// <summary>
-        /// Reloads the asset (if it's loaded).
+        /// Reloads the asset (if it's loaded or failed to load).
         /// </summary>
         public void Reload()
         {
             var asset = FlaxEngine.Content.GetAsset(ID);
-            if (asset != null && asset.IsLoaded)
+            if (asset != null && (asset.IsLoaded || asset.LastLoadFailed))
             {
                 asset.Reload();
             }
@@ -130,7 +130,7 @@ namespace FlaxEditor.Content
         }
 
         /// <summary>
-        /// Called when user dags this item into editor viewport or scene tree node.
+        /// Called when user drags this item into editor viewport or scene tree node.
         /// </summary>
         /// <param name="context">The editor context (eg. editor viewport or scene tree node).</param>
         /// <returns>True if item can be dropped in, otherwise false.</returns>
@@ -149,6 +149,11 @@ namespace FlaxEditor.Content
             throw new NotSupportedException($"Asset {GetType()} doesn't support dropping into viewport.");
         }
 
+        /// <summary>
+        /// Enables live preview of the spawned object during drag action over the viwport to preview the object on a scene.
+        /// </summary>
+        public virtual bool EditorDropLivePreview => false;
+
         /// <inheritdoc />
         protected override bool DrawShadow => true;
 
@@ -156,6 +161,13 @@ namespace FlaxEditor.Content
         public override ContentItem Find(Guid id)
         {
             return id == ID ? this : null;
+        }
+
+        /// <inheritdoc />
+        public override void OnEditorDragStart()
+        {
+            // Preload asset
+            LoadAsync();
         }
 
         /// <inheritdoc />

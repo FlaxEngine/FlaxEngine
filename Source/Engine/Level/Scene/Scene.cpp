@@ -10,7 +10,6 @@
 #include "Engine/Foliage/Foliage.h"
 #include "Engine/Physics/Colliders/MeshCollider.h"
 #include "Engine/Level/Actors/StaticModel.h"
-#include "Engine/Level/ActorsCache.h"
 #include "Engine/Navigation/NavigationSettings.h"
 #include "Engine/Navigation/NavMeshBoundsVolume.h"
 #include "Engine/Navigation/NavMesh.h"
@@ -44,9 +43,9 @@ BoundingBox SceneNavigation::GetNavigationBounds()
     if (Volumes.IsEmpty())
         return BoundingBox::Empty;
     PROFILE_CPU_NAMED("GetNavigationBounds");
-    auto box = Volumes[0]->GetBox();
+    auto box = Volumes[0]->GetBoundingBox();
     for (int32 i = 1; i < Volumes.Count(); i++)
-        BoundingBox::Merge(box, Volumes[i]->GetBox(), box);
+        BoundingBox::Merge(box, Volumes[i]->GetBoundingBox(), box);
     return box;
 }
 
@@ -55,7 +54,7 @@ NavMeshBoundsVolume* SceneNavigation::FindNavigationBoundsOverlap(const Bounding
     NavMeshBoundsVolume* result = nullptr;
     for (int32 i = 0; i < Volumes.Count(); i++)
     {
-        if (Volumes[i]->GetBox().Intersects(bounds))
+        if (Volumes[i]->GetBoundingBox().Intersects(bounds))
         {
             result = Volumes[i];
             break;
@@ -120,8 +119,6 @@ void Scene::BuildCSG(float timeoutMs)
     CSGData.BuildCSG(timeoutMs);
 }
 
-#if USE_EDITOR
-
 String Scene::GetPath() const
 {
     AssetInfo info;
@@ -137,6 +134,8 @@ String Scene::GetFilename() const
 {
     return StringUtils::GetFileNameWithoutExtension(GetPath());
 }
+
+#if USE_EDITOR
 
 String Scene::GetDataFolderPath() const
 {
@@ -389,11 +388,14 @@ void Scene::BeginPlay(SceneBeginData* data)
         if (model == nullptr)
             CreateCsgModel();
     }
+
+    Ticking.SetTicking(true);
 }
 
 void Scene::EndPlay()
 {
     // Improve scene cleanup performance by removing all data from scene rendering and ticking containers
+    Ticking.SetTicking(false);
     Ticking.Clear();
     Rendering.Clear();
     Navigation.Clear();

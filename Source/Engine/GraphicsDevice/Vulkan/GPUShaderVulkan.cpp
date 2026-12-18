@@ -11,8 +11,8 @@
 #include "Engine/Core/Log.h"
 #include "Engine/Core/Types/DataContainer.h"
 #include "Engine/Serialization/MemoryReadStream.h"
-#include "Engine/Graphics/PixelFormatExtensions.h"
 #include "Engine/Profiler/ProfilerMemory.h"
+#include <ThirdParty/LZ4/lz4.h>
 
 #if PLATFORM_DESKTOP
 #define VULKAN_UNIFORM_RING_BUFFER_SIZE (24 * 1024 * 1024)
@@ -101,6 +101,11 @@ void UniformBufferUploaderVulkan::OnReleaseGPU()
     }
 }
 
+#if GPU_ENABLE_DEBUG_LAYER
+#include "Engine/Threading/ThreadLocal.h"
+ThreadLocal<const GPUShaderProgramInitializer*> CurrentVulkanShaderLoading;
+#endif
+
 GPUShaderProgram* GPUShaderVulkan::CreateGPUShaderProgram(ShaderStage type, const GPUShaderProgramInitializer& initializer, Span<byte> bytecode, MemoryReadStream& stream)
 {
     // Extract the SPIR-V shader header from the cache
@@ -109,8 +114,28 @@ GPUShaderProgram* GPUShaderVulkan::CreateGPUShaderProgram(ShaderStage type, cons
 
     // Extract the SPIR-V bytecode
     BytesContainer spirv;
-    ASSERT(header->Type == SpirvShaderHeader::Types::Raw);
-    spirv.Link(bytecode);
+    switch (header->Type)
+    {
+    case SpirvShaderHeader::Types::SPIRV:
+        spirv.Link(bytecode);
+        break;
+    case SpirvShaderHeader::Types::SPIRV_LZ4:
+    {
+        int32 originalSize = *(int32*)bytecode.Get();
+        bytecode = bytecode.Slice(sizeof(int32));
+        spirv.Allocate(originalSize);
+        const int32 res = LZ4_decompress_safe((const char*)bytecode.Get(), (char*)spirv.Get(), bytecode.Length(), originalSize);
+        if (res <= 0)
+        {
+            LOG(Error, "Failed to decompress shader");
+            return nullptr;
+        }
+        break;
+    }
+    default:
+        LOG(Error, "Invalid shader program format");
+        return nullptr;
+    }
 
     // Create shader module from SPIR-V bytecode
     VkShaderModule shaderModule = VK_NULL_HANDLE;
@@ -127,7 +152,13 @@ GPUShaderProgram* GPUShaderVulkan::CreateGPUShaderProgram(ShaderStage type, cons
         createInfo.pNext = &validationInfo;
     }
 #endif
+#if GPU_ENABLE_DEBUG_LAYER
+    CurrentVulkanShaderLoading = &initializer;
+#endif
     VALIDATE_VULKAN_RESULT(vkCreateShaderModule(_device->Device, &createInfo, nullptr, &shaderModule));
+#if GPU_ENABLE_DEBUG_LAYER
+    CurrentVulkanShaderLoading = nullptr;
+#endif
 #if GPU_ENABLE_RESOURCE_NAMING
     VK_SET_DEBUG_NAME(_device, shaderModule, VK_OBJECT_TYPE_SHADER_MODULE, initializer.Name.GetText());
 #endif

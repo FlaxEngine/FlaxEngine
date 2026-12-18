@@ -1,11 +1,11 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System;
-using System.Linq;
 using FlaxEditor.CustomEditors.Elements;
-using FlaxEditor.Scripting;
+using FlaxEditor.GUI;
 using FlaxEngine;
 using FlaxEngine.Utilities;
+using System;
+using System.Linq;
 
 namespace FlaxEditor.CustomEditors.Editors
 {
@@ -40,8 +40,7 @@ namespace FlaxEditor.CustomEditors.Editors
             else
             {
                 var enumType = Values.Type.Type != typeof(object) || Values[0] == null ? TypeUtils.GetType(Values.Type) : Values[0].GetType();
-                element = layout.Enum(enumType, null, mode);
-                element.ComboBox.ValueChanged += OnValueChanged;
+                element = layout.Enum(enumType, null, mode, OnValueChanged);
             }
         }
 
@@ -50,7 +49,7 @@ namespace FlaxEditor.CustomEditors.Editors
         /// </summary>
         protected virtual void OnValueChanged()
         {
-            SetValue(element.ComboBox.EnumTypeValue);
+            SetValue(element.EnumTypeValue);
         }
 
         /// <inheritdoc />
@@ -64,7 +63,7 @@ namespace FlaxEditor.CustomEditors.Editors
             }
             else
             {
-                element.ComboBox.EnumTypeValue = Values[0];
+                element.EnumTypeValue = Values[0];
             }
         }
     }

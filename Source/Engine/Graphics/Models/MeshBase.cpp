@@ -9,6 +9,7 @@
 #include "Engine/Graphics/GPUContext.h"
 #include "Engine/Graphics/GPUDevice.h"
 #include "Engine/Graphics/PixelFormatExtensions.h"
+#include "Engine/Graphics/RenderContext.h"
 #include "Engine/Graphics/Shaders/GPUVertexLayout.h"
 #include "Engine/Profiler/ProfilerCPU.h"
 #include "Engine/Renderer/DrawCall.h"
@@ -38,10 +39,11 @@ namespace
 #endif
 }
 
-MeshAccessor::Stream::Stream(Span<byte> data, PixelFormat format, int32 stride)
+MeshAccessor::Stream::Stream(Span<byte> data, PixelFormat format, int32 stride, int32 count)
     : _data(data)
     , _format(PixelFormat::Unknown)
     , _stride(stride)
+    , _count(count)
 {
     auto sampler = PixelFormatSampler::Get(format);
     if (sampler)
@@ -72,7 +74,7 @@ int32 MeshAccessor::Stream::GetStride() const
 
 int32 MeshAccessor::Stream::GetCount() const
 {
-    return _data.Length() / _stride;
+    return _count;
 }
 
 bool MeshAccessor::Stream::IsValid() const
@@ -158,6 +160,14 @@ void MeshAccessor::Stream::CopyTo(Span<Float3> dst) const
     {
         Platform::MemoryCopy(dst.Get(), _data.Get(), _data.Length());
     }
+    else if (IsLinear(PixelFormat::R16G16B16A16_Float))
+    {
+        for (int32 i = 0; i < count; i++)
+        {
+            auto v = *(Half4*)(_data.Get() + i * _stride);
+            dst.Get()[i] = Float3(Float16Compressor::Decompress(v.X), Float16Compressor::Decompress(v.Y), Float16Compressor::Decompress(v.Z));
+        }
+    }
     else
     {
         for (int32 i = 0; i < count; i++)
@@ -180,6 +190,16 @@ void MeshAccessor::Stream::CopyTo(Span<::Color> dst) const
     }
 }
 
+MeshAccessor::~MeshAccessor()
+{
+    for (ModelBase* model : _usedModels)
+    {
+        if (model->Storage)
+            model->Storage->UnlockChunks();
+        model->RemoveReference();
+    }
+}
+
 bool MeshAccessor::LoadMesh(const MeshBase* mesh, bool forceGpu, Span<MeshBufferType> buffers)
 {
     CHECK_RETURN(mesh, true);
@@ -188,14 +208,30 @@ bool MeshAccessor::LoadMesh(const MeshBase* mesh, bool forceGpu, Span<MeshBuffer
         buffers = Span<MeshBufferType>(allBuffers, ARRAY_COUNT(allBuffers));
     Array<BytesContainer, FixedAllocation<4>> meshBuffers;
     Array<GPUVertexLayout*, FixedAllocation<4>> meshLayouts;
+    if (ModelBase* model = mesh->GetModelBase())
+    {
+        // Maintain reference to mesh data (it's buffers might be referenced, not copied)
+        model->AddReference();
+        if (model->Storage)
+            model->Storage->LockChunks();
+        _usedModels.Add(model);
+    }
     if (mesh->DownloadData(buffers, meshBuffers, meshLayouts, forceGpu))
         return true;
     for (int32 i = 0; i < buffers.Length(); i++)
     {
-        _data[(int32)buffers[i]] = MoveTemp(meshBuffers[i]);
-        _layouts[(int32)buffers[i]] = meshLayouts[i];
+        const int32 buffer = (int32)buffers[i];
+        _data[buffer] = MoveTemp(meshBuffers[i]);
+        _layouts[buffer] = meshLayouts[i];
+
+        // Get format if using a single item (eg. index buffer type)
+        PixelFormat format = PixelFormat::Unknown;
+        if (meshLayouts[i] && meshLayouts[i]->GetElements().Count() == 1)
+            format = meshLayouts[i]->GetElements()[0].Format;
+        else if (buffers[i] == MeshBufferType::Index)
+            format = mesh->Use16BitIndexBuffer() ? PixelFormat::R16_UInt : PixelFormat::R32_UInt;
+        _formats[buffer] = format;
     }
-    _formats[(int32)MeshBufferType::Index] = mesh->Use16BitIndexBuffer() ? PixelFormat::R16_UInt : PixelFormat::R32_UInt;
     return false;
 }
 
@@ -206,6 +242,17 @@ bool MeshAccessor::LoadBuffer(MeshBufferType bufferType, Span<byte> bufferData, 
     const int32 idx = (int32)bufferType;
     _data[idx].Link(bufferData);
     _layouts[idx] = layout;
+    return false;
+}
+
+bool MeshAccessor::LoadBuffer(MeshBufferType bufferType, Span<byte> bufferData, PixelFormat format)
+{
+    const int32 stride = PixelFormatExtensions::SizeInBytes(format);
+    CHECK_RETURN(stride, true);
+    CHECK_RETURN(bufferData.IsValid(), true);
+    const int32 idx = (int32)bufferType;
+    _data[idx].Link(bufferData);
+    _formats[idx] = format;
     return false;
 }
 
@@ -301,6 +348,7 @@ bool MeshAccessor::UpdateMesh(MeshBase* mesh, bool calculateBounds)
         triangles = _data[IB].Length() / PixelFormatExtensions::SizeInBytes(_formats[IB]) / 3;
     }
 
+    // Refill the existing buffers when only their contents change, otherwise create new buffers
     if (mesh->Init(vertices, triangles, vbData, ibData, use16BitIndexBuffer, vbLayout))
         return true;
 
@@ -336,22 +384,23 @@ MeshAccessor::Stream MeshAccessor::Index()
 {
     Span<byte> data;
     PixelFormat format = PixelFormat::Unknown;
-    int32 stride = 0;
+    int32 stride = 0, count = 0;
     auto& ib = _data[(int32)MeshBufferType::Index];
     if (ib.IsValid())
     {
         data = ib;
         format = _formats[(int32)MeshBufferType::Index];
         stride = PixelFormatExtensions::SizeInBytes(format);
+        count = stride != 0 ? data.Length() / stride : 0;
     }
-    return Stream(data, format, stride);
+    return Stream(data, format, stride, count);
 }
 
 MeshAccessor::Stream MeshAccessor::Attribute(VertexElement::Types attribute)
 {
     Span<byte> data;
     PixelFormat format = PixelFormat::Unknown;
-    int32 stride = 0;
+    int32 stride = 0, count = 0;
     for (int32 vbIndex = 0; vbIndex < 3 && format == PixelFormat::Unknown; vbIndex++)
     {
         static_assert((int32)MeshBufferType::Vertex0 == 1, "Update code.");
@@ -367,11 +416,12 @@ MeshAccessor::Stream MeshAccessor::Attribute(VertexElement::Types attribute)
                 data = vb.Slice(e.Offset);
                 format = e.Format;
                 stride = layout->GetStride();
+                count = vb.Length() / stride;
                 break;
             }
         }
     }
-    return Stream(data, format, stride);
+    return Stream(data, format, stride, count);
 }
 
 MeshBase::~MeshBase()
@@ -437,10 +487,19 @@ bool MeshBase::Init(uint32 vertices, uint32 triangles, const Array<const void*, 
         CHECK_RETURN(indices <= MAX_uint16, true);
     }
     ASSERT(_model);
+    PROFILE_CPU();
+
+    // Check if the mesh is already initialized and buffers can be updated instead of recreated (faster)
+    if (_vertices == vertices && !UpdateBuffers(vertices, triangles, vbData, ibData, use16BitIndexBuffer, vbLayout))
+        return false;
+
     GPUBuffer* vertexBuffer0 = nullptr;
     GPUBuffer* vertexBuffer1 = nullptr;
     GPUBuffer* vertexBuffer2 = nullptr;
     GPUBuffer* indexBuffer = nullptr;
+#if MODEL_USE_PRECISE_MESH_INTERSECTS
+    VertexElement positionsElement;
+#endif
 
     // Create GPU buffers
 #if GPU_ENABLE_RESOURCE_NAMING
@@ -470,10 +529,11 @@ bool MeshBase::Init(uint32 vertices, uint32 triangles, const Array<const void*, 
 
     // Init collision proxy
 #if MODEL_USE_PRECISE_MESH_INTERSECTS
+    positionsElement = vbLayout[0]->FindElement(VertexElement::Types::Position);
     if (use16BitIndexBuffer)
-        _collisionProxy.Init<uint16>(vertices, triangles, (const Float3*)vbData[0], (const uint16*)ibData);
+        _collisionProxy.Init<uint16>(vertices, triangles, (const Float3*)vbData[0], (const uint16*)ibData, vertexBuffer0->GetStride(), positionsElement.Format);
     else
-        _collisionProxy.Init<uint32>(vertices, triangles, (const Float3*)vbData[0], (const uint32*)ibData);
+        _collisionProxy.Init<uint32>(vertices, triangles, (const Float3*)vbData[0], (const uint32*)ibData, vertexBuffer0->GetStride(), positionsElement.Format);
 #endif
 
     // Free old buffers
@@ -505,6 +565,54 @@ ERROR_LOAD_END:
     SAFE_DELETE_GPU_RESOURCE(vertexBuffer2);
     SAFE_DELETE_GPU_RESOURCE(indexBuffer);
     return true;
+}
+
+bool MeshBase::UpdateBuffers(uint32 vertices, uint32 triangles, const Array<const void*, FixedAllocation<MODEL_MAX_VB>>& vbData, const void* ibData, bool use16BitIndexBuffer, const Array<GPUVertexLayout*, FixedAllocation<MODEL_MAX_VB>>& vbLayout)
+{
+    // The data goes into the frame's command list of the main context (as GPUBuffer::SetData does), so this works only during rendering on the main thread
+    if (!_vertexBuffers[0] || !_indexBuffer || !ibData ||
+        _vertices != vertices || _triangles != triangles ||
+        _use16BitIndexBuffer != use16BitIndexBuffer ||
+        !GPUDevice::Instance->IsRendering())
+        return true;
+
+    // The new data must use the same vertex buffers with the same layouts
+    for (int32 i = 0; i < MODEL_MAX_VB; i++)
+    {
+        const void* data = i < vbData.Count() ? vbData[i] : nullptr;
+        const GPUVertexLayout* layout = i < vbLayout.Count() ? vbLayout[i] : nullptr;
+        const GPUBuffer* buffer = _vertexBuffers[i];
+        if ((data != nullptr) != (buffer != nullptr) || (buffer && buffer->GetVertexLayout() != layout))
+            return true;
+    }
+    PROFILE_CPU();
+
+    // Refill the existing buffers
+    RenderContext::GPULocker.Lock();
+    GPUContext* context = GPUDevice::Instance->GetMainContext();
+    for (int32 i = 0; i < MODEL_MAX_VB; i++)
+    {
+        if (_vertexBuffers[i])
+            context->UpdateBuffer(_vertexBuffers[i], vbData[i], _vertexBuffers[i]->GetSize());
+    }
+    context->UpdateBuffer(_indexBuffer, ibData, _indexBuffer->GetSize());
+    RenderContext::GPULocker.Unlock();
+
+    // Update collision proxy
+#if MODEL_USE_PRECISE_MESH_INTERSECTS
+    const VertexElement positionsElement = vbLayout[0]->FindElement(VertexElement::Types::Position);
+    if (use16BitIndexBuffer)
+        _collisionProxy.Init<uint16>(vertices, triangles, (const Float3*)vbData[0], (const uint16*)ibData, _vertexBuffers[0]->GetStride(), positionsElement.Format);
+    else
+        _collisionProxy.Init<uint32>(vertices, triangles, (const Float3*)vbData[0], (const uint32*)ibData, _vertexBuffers[0]->GetStride(), positionsElement.Format);
+#endif
+
+    // Clear the CPU-side cache of the old data
+    _cachedVertexBuffers[0].Release();
+    _cachedVertexBuffers[1].Release();
+    _cachedVertexBuffers[2].Release();
+    Platform::MemoryClear(_cachedVertexLayouts, sizeof(_cachedVertexLayouts));
+    return false;
 }
 
 void MeshBase::Release()
@@ -702,6 +810,9 @@ bool MeshBase::DownloadDataCPU(MeshBufferType type, BytesContainer& result, int3
             _cachedVertexBufferCount = meshData.Vertices;
             _cachedIndexBufferCount = (int32)meshData.Triangles * 3;
             _cachedIndexBuffer.Copy((const byte*)meshData.IBData, _cachedIndexBufferCount * (int32)meshData.IBStride);
+            GPUVertexLayout::Elements ibLayout;
+            ibLayout.Add({ VertexElement::Types::Attribute, 0, 0, 0, meshData.IBStride == sizeof(uint16) ? PixelFormat::R16_UInt : PixelFormat::R32_UInt });
+            _cachedVertexLayouts[3] = GPUVertexLayout::Get(ibLayout);
             for (int32 vb = 0; vb < meshData.VBData.Count(); vb++)
             {
                 _cachedVertexBuffers[vb].Copy((const byte*)meshData.VBData[vb], (int32)(meshData.VBLayout[vb]->GetStride() * meshData.Vertices));
@@ -716,6 +827,8 @@ bool MeshBase::DownloadDataCPU(MeshBufferType type, BytesContainer& result, int3
     case MeshBufferType::Index:
         result.Link(_cachedIndexBuffer);
         count = _cachedIndexBufferCount;
+        if (layout)
+            *layout = _cachedVertexLayouts[3];
         break;
     case MeshBufferType::Vertex0:
         result.Link(_cachedVertexBuffers[0]);
@@ -842,7 +955,7 @@ bool MeshBase::UpdateTrianglesUShort(int32 triangleCount, const MArray* triangle
     return ::UpdateTriangles<uint16>(this, triangleCount, trianglesObj);
 }
 
-MArray* MeshBase::DownloadIndexBuffer(bool forceGpu, MTypeObject* resultType, bool use16Bit)
+MArray* MeshBase::DownloadIndexBuffer(bool forceGpu, MType* resultType, bool use16Bit)
 {
     ScopeLock lock(GetModelBase()->Locker);
 
@@ -859,7 +972,7 @@ MArray* MeshBase::DownloadIndexBuffer(bool forceGpu, MTypeObject* resultType, bo
     auto indexStride = indexStream.GetStride();
 
     // Convert into managed array
-    MArray* result = MCore::Array::New(MCore::Type::GetClass(INTERNAL_TYPE_OBJECT_GET(resultType)), indexCount);
+    MArray* result = MCore::Array::New(MCore::Type::GetClass(resultType), indexCount);
     void* managedArrayPtr = MCore::Array::GetAddress(result);
     if (use16Bit)
     {

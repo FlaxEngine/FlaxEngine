@@ -1,14 +1,15 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System.IO;
-using System.Xml;
 using FlaxEditor.Content;
 using FlaxEditor.Content.Import;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.CustomEditors.Editors;
+using FlaxEditor.GUI;
 using FlaxEditor.Viewport.Previews;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System.IO;
+using System.Xml;
 
 namespace FlaxEditor.Windows.Assets
 {
@@ -37,7 +38,7 @@ namespace FlaxEditor.Windows.Assets
                     var window = ((PropertiesProxy)Values[0])._window;
                     if (window == null)
                     {
-                        layout.Label("Loading...", TextAlignment.Center);
+                        layout.LoadingLabel();
                         return;
                     }
 
@@ -46,7 +47,9 @@ namespace FlaxEditor.Windows.Assets
                         var texture = window.Asset;
 
                         var group = layout.Group("General");
-                        group.Label("Format: " + texture.Format);
+                        var textureFormat = texture.Format;
+                        var gpuFormat = texture.Texture?.Format ?? textureFormat;
+                        group.Label(textureFormat != gpuFormat && gpuFormat != PixelFormat.Unknown ? $"Format: {textureFormat} ({gpuFormat})" : $"Format: {textureFormat}");
                         group.Label(string.Format("Size: {0}x{1}", texture.Width, texture.Height)).AddCopyContextMenu();
                         group.Label("Mip levels: " + texture.MipLevels);
                         group.Label("Memory usage: " + Utilities.Utils.FormatBytesCount(texture.TotalMemoryUsage));
@@ -56,7 +59,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var pathGroup = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem);
+                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
 
                     pathGroup.Space(5);
                     var reimportButton = pathGroup.Button("Reimport");
@@ -115,9 +118,9 @@ namespace FlaxEditor.Windows.Assets
         private readonly SplitPanel _split;
         private readonly CubeTexturePreview _preview;
         private readonly CustomEditorPresenter _propertiesEditor;
-
+        private readonly ToolStripButton _reimportButton;
         private readonly PropertiesProxy _properties;
-        private bool _isWaitingForLoad;
+        private bool _isWaitingForLoad, _isWaitingForTexture;
 
         /// <inheritdoc />
         public CubeTextureWindow(Editor editor, AssetItem item)
@@ -145,9 +148,9 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Import64, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
         }
 
         /// <inheritdoc />
@@ -193,8 +196,8 @@ namespace FlaxEditor.Windows.Assets
             // Check if need to load
             if (_isWaitingForLoad && _asset.IsLoaded)
             {
-                // Clear flag
                 _isWaitingForLoad = false;
+                _isWaitingForTexture = true;
 
                 // Init properties and parameters proxy
                 _properties.OnLoad(this);
@@ -202,6 +205,12 @@ namespace FlaxEditor.Windows.Assets
 
                 // Setup
                 ClearEditedFlag();
+            }
+            if (_isWaitingForTexture && _asset.Texture.IsAllocated)
+            {
+                // Refresh properties to display GPU texture info
+                _isWaitingForTexture = false;
+                _propertiesEditor.BuildLayout();
             }
         }
 

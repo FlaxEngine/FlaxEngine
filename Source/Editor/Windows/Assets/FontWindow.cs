@@ -21,6 +21,14 @@ namespace FlaxEditor.Windows.Assets
         /// </summary>
         private sealed class PropertiesProxy
         {
+            [DefaultValue(FontRasterMode.Bitmap)]
+            [EditorOrder(5), EditorDisplay("Properties"), Tooltip("The rasterization mode used when generating font atlases.")]
+            public FontRasterMode RasterMode;
+
+            [DefaultValue(32.0f), VisibleIf(nameof(IsMSDF))]
+            [EditorOrder(6), Limit(4, 512), EditorDisplay("Properties"), Tooltip("The font size used when generating MSDF font atlases.")]
+            public float MSDFSize;
+
             [DefaultValue(FontHinting.Default)]
             [EditorOrder(10), EditorDisplay("Properties"), Tooltip("The font hinting used when rendering characters.")]
             public FontHinting Hinting;
@@ -37,11 +45,15 @@ namespace FlaxEditor.Windows.Assets
             [EditorOrder(40), EditorDisplay("Properties"), Tooltip("Enables slant effect, emulating italic style.")]
             public bool Italic;
 
+            private bool IsMSDF => RasterMode == FontRasterMode.MSDF;
+
             public void Get(out FontOptions options)
             {
                 options = new FontOptions
                 {
-                    Hinting = Hinting
+                    Hinting = Hinting,
+                    RasterMode = RasterMode,
+                    MSDFSize = MSDFSize,
                 };
                 if (AntiAliasing)
                     options.Flags |= FontFlags.AntiAliasing;
@@ -57,6 +69,8 @@ namespace FlaxEditor.Windows.Assets
                 AntiAliasing = (options.Flags & FontFlags.AntiAliasing) == FontFlags.AntiAliasing;
                 Bold = (options.Flags & FontFlags.Bold) == FontFlags.Bold;
                 Italic = (options.Flags & FontFlags.Italic) == FontFlags.Italic;
+                RasterMode = options.RasterMode;
+                MSDFSize = options.MSDFSize;
             }
         }
 
@@ -64,7 +78,6 @@ namespace FlaxEditor.Windows.Assets
         private Label _textPreview;
         private CustomEditorPresenter _propertiesEditor;
         private PropertiesProxy _proxy;
-        private ToolStripButton _saveButton;
 
         /// <inheritdoc />
         public FontAssetWindow(Editor editor, AssetItem item)
@@ -109,9 +122,6 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Modified += OnPropertyEdited;
             _proxy = new PropertiesProxy();
             _propertiesEditor.Select(_proxy);
-
-            // Toolstrip
-            _saveButton = (ToolStripButton)_toolstrip.AddButton(editor.Icons.Save64, Save).LinkTooltip("Save");
         }
 
         private void OnTextChanged()
@@ -128,7 +138,6 @@ namespace FlaxEditor.Windows.Assets
             if (assetOptions != options)
             {
                 Asset.Options = options;
-                Asset.Invalidate();
             }
         }
 
@@ -150,14 +159,6 @@ namespace FlaxEditor.Windows.Assets
             _proxy.Set(ref options);
 
             base.OnAssetLinked();
-        }
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
         }
 
         /// <inheritdoc />
@@ -186,7 +187,6 @@ namespace FlaxEditor.Windows.Assets
             _textPreview = null;
             _propertiesEditor = null;
             _proxy = null;
-            _saveButton = null;
         }
     }
 }

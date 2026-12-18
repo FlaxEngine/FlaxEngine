@@ -79,10 +79,11 @@ namespace FlaxEngine.Interop
             NativeLibrary.SetDllImportResolver(Assembly.GetExecutingAssembly(), NativeLibraryImportResolver);
 
             // Change default culture to match with Mono runtime default culture
-            CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
-            CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.InvariantCulture;
-            System.Threading.Thread.CurrentThread.CurrentCulture = CultureInfo.InvariantCulture;
-            System.Threading.Thread.CurrentThread.CurrentUICulture = CultureInfo.InvariantCulture;
+            var culture = CultureInfo.InvariantCulture;
+            CultureInfo.DefaultThreadCurrentCulture = culture;
+            CultureInfo.DefaultThreadCurrentUICulture = culture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+            System.Threading.Thread.CurrentThread.CurrentUICulture = culture;
 
         }
 
@@ -262,9 +263,33 @@ namespace FlaxEngine.Interop
         /// <returns>The output array.</returns>
         public static TDst[] ConvertArray<TSrc, TDst>(this TSrc[] src, Func<TSrc, TDst> convertFunc)
         {
-            TDst[] dst = new TDst[src.Length];
+            if (src == null)
+                return null;
+            var dst = new TDst[src.Length];
             for (int i = 0; i < src.Length; i++)
                 dst[i] = convertFunc(src[i]);
+            return dst;
+        }
+
+        /// <summary>
+        /// Converts dictionary with a custom converter function for each pair of keys and values.
+        /// </summary>
+        /// <typeparam name="TSrcKey">Input dictionary key type.</typeparam>
+        /// <typeparam name="TSrcValue">Input dictionary value type.</typeparam>
+        /// <typeparam name="TDstKey">Output dictionary key type.</typeparam>
+        /// <typeparam name="TDstValue">Output dictionary value type.</typeparam>
+        /// <param name="src">The input dictionary.</param>
+        /// <param name="convertFuncKey">Converter callback for keys.</param>
+        /// <param name="convertFuncValue">Converter callback for values.</param>
+        /// <returns>The output dictionary.</returns>
+        public static Dictionary<TDstKey, TDstValue> ConvertDictionary<TSrcKey, TSrcValue, TDstKey, TDstValue>(this Dictionary<TSrcKey, TSrcValue> src, Func<TSrcKey, TDstKey> convertFuncKey, Func<TSrcValue, TDstValue> convertFuncValue)
+        {
+            if (src == null)
+                return null;
+            var dst = new Dictionary<TDstKey, TDstValue>();
+            dst.EnsureCapacity(src.Count);
+            foreach (var e in src)
+                dst.Add(convertFuncKey(e.Key), convertFuncValue(e.Value));
             return dst;
         }
 
@@ -1625,7 +1650,9 @@ namespace FlaxEngine.Interop
             // We need private types of this assembly too, DefinedTypes contains a lot of types from other assemblies...
             var types = referencedTypes.Any() ? assembly.DefinedTypes.Where(x => !referencedTypes.Contains(x.FullName)).ToArray() : assembly.DefinedTypes.ToArray();
 
+#if FLAX_EDITOR
             Assert.IsTrue(Utils.GetAssemblies().Count(x => x.GetName().Name == "FlaxEngine.CSharp") == 1);
+#endif
             return types;
         }
 
@@ -1723,7 +1750,7 @@ namespace FlaxEngine.Interop
             {
                 var marshalSizeField = typeof(TypeHelpers<>).MakeGenericType(type).GetField(nameof(TypeHelpers<int>.MarshalSize), BindingFlags.Static | BindingFlags.Public);
                 size = (int)marshalSizeField.GetValue(null);
-                _typeSizeCache.AddOrUpdate(type, size, (t, v) => size);
+                _typeSizeCache.TryAdd(type, size);
             }
             return size;
         }

@@ -17,6 +17,8 @@ enum class VulkanValidationLevel
     All = 5,
 };
 
+class GPUDeviceVulkan;
+
 /// <summary>
 /// The base implementation for the Vulkan API platform support.
 /// </summary>
@@ -27,7 +29,7 @@ public:
     {
     }
 
-    static void GetDeviceExtensions(Array<const char*>& extensions, Array<const char*>& layers)
+    static void GetDeviceExtensions(Array<const char*>& extensions)
     {
     }
 

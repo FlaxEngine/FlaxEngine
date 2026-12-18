@@ -1,5 +1,8 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+// Toggles between 2 modes: whole ValeuBox sliding or value sliding via a dedicated small box on a right side.
+#define WHOLE_FIELD_SLIDING
+
 using System;
 using FlaxEngine;
 using FlaxEngine.GUI;
@@ -14,10 +17,12 @@ namespace FlaxEditor.GUI.Input
     [HideInEditor]
     public abstract class ValueBox<T> : TextBox where T : struct, IComparable<T>
     {
+#if !WHOLE_FIELD_SLIDING
         /// <summary>
         /// The sliding box size.
         /// </summary>
         protected const float SlidingBoxSize = 12.0f;
+#endif
 
         /// <summary>
         /// The current value.
@@ -55,9 +60,12 @@ namespace FlaxEditor.GUI.Input
         protected string _startEditText;
 
         private Float2 _startSlideLocation;
+        private Float2 _mouseClickedPosition;
         private double _clickStartTime = -1;
         private bool _cursorChanged;
-        private Float2 _mouseClickedPosition;
+#if WHOLE_FIELD_SLIDING
+        private bool _isMosueDownForSliding;
+#endif
 
         /// <summary>
         /// Occurs when value gets changed.
@@ -90,6 +98,11 @@ namespace FlaxEditor.GUI.Input
         public bool IsSliding => _isSliding;
 
         /// <summary>
+        /// The color of the highlight to the left of the value box.
+        /// </summary>
+        public Color HighlightColor;
+
+        /// <summary>
         /// Occurs when sliding starts.
         /// </summary>
         public event Action SlidingStart;
@@ -98,6 +111,11 @@ namespace FlaxEditor.GUI.Input
         /// Occurs when sliding ends.
         /// </summary>
         public event Action SlidingEnd;
+
+        /// <summary>
+        /// If enabled, pressing the arrow up or down key increments/ decrements the value.
+        /// </summary>
+        public bool ArrowKeysIncrement = true;
 
         /// <summary>
         /// Gets or sets the slider speed. Use value 0 to disable and hide slider UI.
@@ -164,14 +182,19 @@ namespace FlaxEditor.GUI.Input
         {
             get
             {
+#if WHOLE_FIELD_SLIDING
+                return Rectangle.Empty;
+#else
                 float x = Width - SlidingBoxSize - 1.0f;
                 float y = (Height - SlidingBoxSize) * 0.5f;
                 return new Rectangle(x, y, SlidingBoxSize, SlidingBoxSize);
+#endif
             }
         }
 
         private void EndSliding()
         {
+            _isMosueDownForSliding = false;
             _isSliding = false;
             EndEditOnClick = true;
             EndMouseCapture();
@@ -183,6 +206,7 @@ namespace FlaxEditor.GUI.Input
             SlidingEnd?.Invoke();
             Defocus();
             Parent?.Focus();
+            UpdateText();
         }
 
         /// <inheritdoc />
@@ -195,16 +219,27 @@ namespace FlaxEditor.GUI.Input
                 var style = Style.Current;
 
                 // Draw sliding UI
+#if !WHOLE_FIELD_SLIDING
                 Render2D.DrawSprite(style.Scalar, SlideRect, EnabledInHierarchy ? style.Foreground : style.ForegroundDisabled);
-
-                // Check if is sliding
+#endif
                 if (_isSliding)
                 {
-                    // Draw overlay
                     var bounds = new Rectangle(Float2.Zero, Size);
                     Render2D.FillRectangle(bounds, style.Selection);
                     Render2D.DrawRectangle(bounds, style.SelectionBorder);
                 }
+            }
+
+            if (HighlightColor != Color.Transparent)
+            {
+                var highlightRect = new Rectangle(-3.0f, 0.0f, 3.0f, Height);
+                if (IsEditing)
+                {
+                    // Align with border to be more pixel-perfect
+                    highlightRect.Y -= 0.6f;
+                    highlightRect.Height += 1.2f;
+                }
+                Render2D.FillRectangle(highlightRect, HighlightColor);
             }
         }
 
@@ -235,31 +270,65 @@ namespace FlaxEditor.GUI.Input
             }
 
             Cursor = CursorType.Default;
+            _isMosueDownForSliding = false;
 
             ResetViewOffset();
         }
 
         /// <inheritdoc />
+        public override bool OnKeyDown(KeyboardKeys key)
+        {
+            if (ArrowKeysIncrement && (key == KeyboardKeys.ArrowUp || key == KeyboardKeys.ArrowDown))
+            {
+                bool altDown = Root.GetKey(KeyboardKeys.Alt);
+                bool shiftDown = Root.GetKey(KeyboardKeys.Shift);
+                bool controlDown = Root.GetKey(KeyboardKeys.Control);
+                float deltaValue = altDown ? 0.1f : (shiftDown ? 10f : (controlDown ? 100f : 1f));
+                float slideDelta = key == KeyboardKeys.ArrowUp ? deltaValue : -deltaValue;
+
+                _startSlideValue = Value;
+                ApplySliding(slideDelta);
+                EndSliding();
+                Focus();
+                return true;
+            }
+
+            return base.OnKeyDown(key);
+        }
+
+        /// <inheritdoc />
         public override bool OnMouseDown(Float2 location, MouseButton button)
         {
-            if (button == MouseButton.Left && CanUseSliding && SlideRect.Contains(location))
+#if WHOLE_FIELD_SLIDING
+            var canUseSliding = CanUseSliding && !_isEditing;
+#else
+            var canUseSliding = CanUseSliding && SlideRect.Contains(ref location);
+#endif
+            if (button == MouseButton.Left && canUseSliding)
             {
+#if WHOLE_FIELD_SLIDING
+                // Preapre to start sliding when mouse moves (otherwise use normal text value editing)
+                _isMosueDownForSliding = true;
+                _startSlideLocation = location;
+                _startSlideValue = _value;
+#else
                 // Start sliding
                 _isSliding = true;
                 _startSlideLocation = location;
                 _startSlideValue = _value;
                 StartMouseCapture(true);
                 EndEditOnClick = false;
-
+#endif
                 // Hide cursor and cache location
                 Cursor = CursorType.Hidden;
                 _mouseClickedPosition = PointToWindow(location);
                 _cursorChanged = true;
 
+#if !WHOLE_FIELD_SLIDING
                 SlidingStart?.Invoke();
+#endif
                 return true;
             }
-
             if (button == MouseButton.Left && !IsFocused)
                 _clickStartTime = Platform.TimeSeconds;
 
@@ -269,6 +338,7 @@ namespace FlaxEditor.GUI.Input
         /// <inheritdoc />
         public override void OnMouseMove(Float2 location)
         {
+#if !PLATFORM_SDL
             if (_isSliding && !RootWindow.Window.IsMouseFlippingHorizontally)
             {
                 // Update sliding
@@ -276,9 +346,58 @@ namespace FlaxEditor.GUI.Input
                 ApplySliding(Mathf.RoundToInt(slideLocation.X - _startSlideLocation.X) * _slideSpeed);
                 return;
             }
+#endif
 
+            OnMouseMoveInner(ref location);
+
+            base.OnMouseMove(location);
+        }
+
+#if PLATFORM_SDL
+        /// <inheritdoc />
+        public override void OnMouseMoveRelative(Float2 motion)
+        {
+            var location = Root.TrackingMouseOffset;
+            if (_isSliding)
+            {
+                // Update sliding
+                ApplySliding(Root.TrackingMouseOffset.X * _slideSpeed);
+                return;
+            }
+
+            OnMouseMoveInner(ref location);
+
+            base.OnMouseMoveRelative(motion);
+        }
+#endif
+
+        private void OnMouseMoveInner(ref Float2 location)
+        {
             // Update cursor type so user knows they can slide value
-            if (CanUseSliding && SlideRect.Contains(location) && !_isSliding)
+#if WHOLE_FIELD_SLIDING
+            if (!_isSliding && !_isEditing && CanUseSliding)
+            {
+                if (_isMosueDownForSliding && Float2.Distance(ref location, ref _startSlideLocation) > 1)
+                {
+                    // Start sliding
+                    _isSliding = true;
+                    _isMosueDownForSliding = false;
+                    _startSlideValue = _value;
+                    StartMouseCapture(true);
+                    EndEditOnClick = false;
+                    Cursor = CursorType.Hidden;
+                    _cursorChanged = true;
+                    _mouseClickedPosition = PointToWindow(_startSlideLocation);
+                    SlidingStart?.Invoke();
+                    return;
+                }
+
+                // Mosue hovers
+                Cursor = CursorType.SizeWE;
+                _cursorChanged = true;
+            }
+#else
+            if (!_isSliding && CanUseSliding && SlideRect.Contains(ref location))
             {
                 Cursor = CursorType.SizeWE;
                 _cursorChanged = true;
@@ -288,8 +407,7 @@ namespace FlaxEditor.GUI.Input
                 Cursor = CursorType.Default;
                 _cursorChanged = false;
             }
-
-            base.OnMouseMove(location);
+#endif
         }
 
         /// <inheritdoc />
@@ -297,13 +415,26 @@ namespace FlaxEditor.GUI.Input
         {
             if (button == MouseButton.Left && _isSliding)
             {
+#if !PLATFORM_SDL
                 // End sliding and return mouse to original location
                 RootWindow.MousePosition = _mouseClickedPosition;
+#endif
                 EndSliding();
                 return true;
             }
 
-            if (button == MouseButton.Left && _clickStartTime > 0 && (Platform.TimeSeconds - _clickStartTime) < 0.2f)
+#if WHOLE_FIELD_SLIDING
+            if (!_isSliding && !_isEditing && button == MouseButton.Left && Float2.Distance(ref location, ref _startSlideLocation) < 4)
+            {
+                // Start editing text (no slide detected)
+                Cursor = CursorType.IBeam;
+                _cursorChanged = true;
+                base.OnMouseDown(_startSlideLocation, button);
+                return base.OnMouseUp(location, button);
+            }
+#endif
+
+            if (!_isEditing && button == MouseButton.Left && _clickStartTime > 0 && (Platform.TimeSeconds - _clickStartTime) < 0.2f)
             {
                 _clickStartTime = -1;
                 OnSelectingEnd();
@@ -317,6 +448,7 @@ namespace FlaxEditor.GUI.Input
         /// <inheritdoc />
         public override void OnMouseLeave()
         {
+            _isMosueDownForSliding = false;
             if (_cursorChanged)
             {
                 Cursor = CursorType.Default;
@@ -332,6 +464,7 @@ namespace FlaxEditor.GUI.Input
             base.OnEditBegin();
 
             _startEditText = _text;
+            _isMosueDownForSliding = false;
         }
 
         /// <inheritdoc />
@@ -367,10 +500,12 @@ namespace FlaxEditor.GUI.Input
             get
             {
                 var result = base.TextRectangle;
+#if !WHOLE_FIELD_SLIDING
                 if (CanUseSliding)
                 {
                     result.Size.X -= SlidingBoxSize;
                 }
+#endif
                 return result;
             }
         }
@@ -381,10 +516,12 @@ namespace FlaxEditor.GUI.Input
             get
             {
                 var result = base.TextRectangle;
+#if !WHOLE_FIELD_SLIDING
                 if (CanUseSliding)
                 {
                     result.Size.X -= SlidingBoxSize;
                 }
+#endif
                 return result;
             }
         }

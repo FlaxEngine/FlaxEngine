@@ -24,7 +24,7 @@ namespace FlaxEditor.GUI.Timeline.Tracks
             {
                 TypeId = 1,
                 Name = "Folder",
-                Icon = Editor.Instance.Icons.Folder32,
+                Icon = Editor.Instance.Icons.General_Content,
                 Create = options => new FolderTrack(ref options),
                 Load = LoadTrack,
                 Save = SaveTrack,

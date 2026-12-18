@@ -15,7 +15,7 @@
 #define ANIM_GRAPH_IS_VALID_PTR(value) (value.Type.Type == VariantType::Pointer && value.AsPointer != nullptr)
 #define ANIM_GRAPH_MULTI_BLEND_INDEX byte
 #define ANIM_GRAPH_MULTI_BLEND_INVALID 0xff
-#define ANIM_GRAPH_MAX_CALL_STACK 100
+#define ANIM_GRAPH_MAX_CALL_STACK 60
 #define ANIM_GRAPH_MAX_EVENTS 64
 
 class AnimGraph;
@@ -26,6 +26,7 @@ class AnimGraphExecutor;
 class AnimatedModel;
 class AnimEvent;
 class AnimContinuousEvent;
+struct AnimGraphContext;
 class SkinnedModel;
 class SkeletonData;
 
@@ -60,14 +61,16 @@ struct FLAXENGINE_API AnimGraphImpulse
     {
         return Nodes[nodeIndex];
     }
-
     FORCE_INLINE void SetNodeLocalTransformation(SkeletonData& skeleton, int32 nodeIndex, const Transform& value)
     {
         Nodes[nodeIndex] = value;
     }
 
     Transform GetNodeModelTransformation(SkeletonData& skeleton, int32 nodeIndex) const;
-    void SetNodeModelTransformation(SkeletonData& skeleton, int32 nodeIndex, const Transform& value);
+    void SetNodeModelTransformation(SkeletonData& skeleton, int32 nodeIndex, const Transform& value, float weight = 1.0f);
+
+    Transform GetNodeWorldTransformation(const AnimGraphContext& context, SkeletonData& skeleton, int32 nodeIndex) const;
+    void SetNodeWorldTransformation(const AnimGraphContext& context, SkeletonData& skeleton, int32 nodeIndex, const Transform& value);
 };
 
 /// <summary>
@@ -110,6 +113,45 @@ enum class RootMotionExtraction
     /// Enable root motion (remove from root node transform and apply to the target).
     /// </summary>
     Enable = 2,
+};
+
+/// <summary>
+/// Possible input animation sources for the Multi Blend points.
+/// </summary>
+enum class MultiBlendAnimationSources
+{
+    /// <summary>
+    /// Default source with animation assigned to each blend point.
+    /// </summary>
+    Default,
+
+    /// <summary>
+    /// Node exposes series of inputs to plug in custom animation assets used by each blend point. Can be used to provide different animations based for the same Multi Blend (eg. male and female versions).
+    /// </summary>
+    InputAnimations,
+};
+
+// Note data layout:
+// [0]: Float4 Range (minX, maxX, minY, maxY)
+// [1]: float Speed
+// [2]: bool Loop
+// [3]: float StartPosition
+// [4]: MultiBlendAnimationSources Source
+// Per Blend Sample data layout:
+// [0]: Float4 Info (x=posX, y=posY, z=0, w=Speed)
+// [1]: Guid Animation
+struct MultiBlendInputs
+{
+    Float4 Range;
+    float Speed, StartTime;
+    bool Loop, SyncLength;
+    MultiBlendAnimationSources Sources = MultiBlendAnimationSources::Default;
+    int32 AnimationsStartIndex = 4;
+    static const int32 AnimationInputsStartIndex = 10;
+
+    MultiBlendInputs(AnimGraphNode* node);
+    MultiBlendInputs(AnimGraphExecutor* executor, AnimGraphNode* node);
+    float ComputeMultiBlendLength(AnimGraphExecutor* executor, AnimGraphNode* node) const;
 };
 
 /// <summary>
@@ -183,7 +225,9 @@ struct FLAXENGINE_API AnimGraphSlot
     float BlendOutTime = 0.0f;
     int32 LoopCount = 0;
     bool Pause = false;
-    bool Reset = false;
+    bool Stop = false;
+    bool Rewind = false;
+    bool ActiveBlend = false;
 };
 
 /// <summary>
@@ -270,6 +314,18 @@ public:
         float Data[4];
     };
 
+    struct SpringBonePhysicsBucket
+    {
+        uint64 LastUpdateFrame;
+        int32 StateDataStart;
+    };
+
+    struct SpringBonePhysicsDynamic
+    {
+        Vector3 CurrentPosition;
+        Vector3 PreviousPosition;
+    };
+
     /// <summary>
     /// The single data storage bucket for the instanced animation graph node. Used to store the node state (playback position, state, transition data).
     /// </summary>
@@ -283,6 +339,7 @@ public:
             StateMachineBucket StateMachine;
             SlotBucket Slot;
             InstanceDataBucket InstanceData;
+            SpringBonePhysicsBucket SpringBonePhysics;
         };
     };
 
@@ -321,6 +378,11 @@ public:
     /// The animation state data.
     /// </summary>
     Array<Bucket> State;
+
+    /// <summary>
+    /// The animation state extended data. Managed by the specific node types and shared for a whole instance. Can be resized at runtime.
+    /// </summary>
+    Array<byte> DynamicState;
 
     /// <summary>
     /// The per-node final transformations in actor local-space.
@@ -367,6 +429,12 @@ public:
     /// Invokes any outgoing AnimEvent and AnimContinuousEvent collected during the last animation update. When called from non-main thread only Async events will be invoked.
     /// </summary>
     void InvokeAnimEvents();
+
+    /// <summary>
+    /// Gets the world-space transformation of the animated object.
+    /// </summary>
+    /// <returns>Transformation from model/local space to world space.</returns>
+    Transform GetObjectTransform() const;
 
 public:
     // Anim Graph logic tracing feature that allows to collect insights of animations sampling and skeleton poses operations.
@@ -555,11 +623,19 @@ public:
 
 public:
     /// <summary>
-    /// Gets the per-node node transformations cache (cached).
+    /// Gets the per-node node transformations (cached).
     /// </summary>
     /// <param name="executor">The Graph execution context.</param>
     /// <returns>Nodes data.</returns>
     AnimGraphImpulse* GetNodes(AnimGraphExecutor* executor);
+
+    /// <summary>
+    /// Gets the per-node node transformations (cached) and initializes the nodes.
+    /// </summary>
+    /// <param name="executor">The Graph execution context.</param>
+    /// <param name="input">The input nodes to copy. If input is invalid then reference is used to initialize the nodes.</param>
+    /// <returns>Nodes data.</returns>
+    AnimGraphImpulse* GetNodes(AnimGraphExecutor* executor, Variant& input);
 };
 
 /// <summary>
@@ -778,11 +854,6 @@ private:
     static ThreadLocal<AnimGraphContext*> Context;
 
 public:
-    /// <summary>
-    /// Initializes the managed runtime calls.
-    /// </summary>
-    static void initRuntime();
-
     /// <summary>
     /// Initializes a new instance of the <see cref="AnimGraphExecutor"/> class.
     /// </summary>

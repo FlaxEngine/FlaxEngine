@@ -25,6 +25,12 @@ typedef StringAsANSI<> UnixString;
 typedef StringAsUTF8<> UnixString;
 #endif
 
+#if PLATFORM_CONSOLE || PLATFORM_WEB
+#define MAX_PATH 256 // Shorter path limit on fixed environments
+#else
+#define MAX_PATH 4096
+#endif
+
 const DateTime UnixEpoch(1970, 1, 1);
 
 bool UnixFileSystem::CreateDirectory(const StringView& path)
@@ -62,10 +68,8 @@ bool DeleteUnixPathTree(const char* path)
     struct dirent* entry;
 
     // Stat for the path
-    stat(path, &statPath);
-
     // If path does not exists or is not dir - exit with status -1
-    if (S_ISDIR(statPath.st_mode) == 0)
+    if (stat(path, &statPath) != 0 || S_ISDIR(statPath.st_mode) == 0)
     {
         // Is not directory
         return true;
@@ -89,17 +93,16 @@ bool DeleteUnixPathTree(const char* path)
             continue;
 
         // Determinate a full path of an entry
-        char full_path[256];
-        ASSERT(pathLength + strlen(entry->d_name) < ARRAY_COUNT(full_path));
+        char full_path[MAX_PATH];
+        if (pathLength + strlen(entry->d_name) + 2 > ARRAY_COUNT(full_path))
+            continue;
         strcpy(full_path, path);
         strcat(full_path, "/");
         strcat(full_path, entry->d_name);
 
         // Stat for the entry
-        stat(full_path, &statEntry);
-
         // Recursively remove a nested directory
-        if (S_ISDIR(statEntry.st_mode) != 0)
+        if (stat(full_path, &statEntry) == 0 && S_ISDIR(statEntry.st_mode) != 0)
         {
             if (DeleteUnixPathTree(full_path))
                 return true;
@@ -172,10 +175,8 @@ bool UnixFileSystem::GetChildDirectories(Array<String>& results, const String& p
     const char* pathStr = pathANSI.Get();
 
     // Stat for the path
-    stat(pathStr, &statPath);
-
     // If path does not exists or is not dir - exit with status -1
-    if (S_ISDIR(statPath.st_mode) == 0)
+    if (stat(pathStr, &statPath) != 0 || S_ISDIR(statPath.st_mode) == 0)
     {
         // Is not directory
         return true;
@@ -199,17 +200,16 @@ bool UnixFileSystem::GetChildDirectories(Array<String>& results, const String& p
             continue;
 
         // Determinate a full path of an entry
-        char fullPath[256];
-        ASSERT(pathLength + strlen(entry->d_name) < ARRAY_COUNT(fullPath));
+        char fullPath[MAX_PATH];
+        if (pathLength + strlen(entry->d_name) + 2 > ARRAY_COUNT(fullPath))
+            continue;
         strcpy(fullPath, pathStr);
         strcat(fullPath, "/");
         strcat(fullPath, entry->d_name);
 
         // Stat for the entry
-        stat(fullPath, &statEntry);
-
         // Check for directory
-        if (S_ISDIR(statEntry.st_mode) != 0)
+        if (stat(fullPath, &statEntry) == 0 && S_ISDIR(statEntry.st_mode) != 0)
         {
             // Add directory
             results.Add(String(fullPath));
@@ -325,10 +325,8 @@ bool UnixFileSystem::getFilesFromDirectoryTop(Array<String>& results, const char
     struct dirent* entry;
 
     // Stat for the path
-    stat(path, &statPath);
-
     // If path does not exists or is not dir - exit with status -1
-    if (S_ISDIR(statPath.st_mode) == 0)
+    if (stat(path, &statPath) != 0 || S_ISDIR(statPath.st_mode) == 0)
     {
         // Is not directory
         return true;
@@ -353,57 +351,20 @@ bool UnixFileSystem::getFilesFromDirectoryTop(Array<String>& results, const char
             continue;
 
         // Determinate a full path of an entry
-        char fullPath[256];
-        const int32 pathLength = strlen(entry->d_name);
-        ASSERT(pathLength + strlen(entry->d_name) < ARRAY_COUNT(fullPath));
+        char fullPath[MAX_PATH];
+        if (pathLength + strlen(entry->d_name) + 2 > ARRAY_COUNT(fullPath))
+            continue;
         strcpy(fullPath, path);
         strcat(fullPath, "/");
         strcat(fullPath, entry->d_name);
 
         // Stat for the entry
-        stat(fullPath, &statEntry);
-
         // Check for file
-        if (S_ISREG(statEntry.st_mode) != 0)
+        if (stat(fullPath, &statEntry) == 0 && S_ISREG(statEntry.st_mode) != 0)
         {
             // Validate with filter
-            const int32 fullPathLength = StringUtils::Length(fullPath);
-            const int32 searchPatternLength = StringUtils::Length(searchPattern);
-            if (searchPatternLength == 0 ||
-                StringUtils::Compare(searchPattern, "*") == 0 ||
-                StringUtils::Compare(searchPattern, "*.*") == 0)
-            {
-                // All files
-            }
-            else if (searchPattern[0] == '*' && searchPatternLength < fullPathLength && StringUtils::Compare(fullPath + fullPathLength - searchPatternLength + 1, searchPattern + 1, searchPatternLength - 1) == 0)
-            {
-                // Path ending
-            }
-            else if (searchPattern[0] == '*' && searchPatternLength > 2 && searchPattern[searchPatternLength-1] == '*')
-            {
-                // Contains pattern
-                bool match = false;
-                for (int32 i = 0; i < pathLength - searchPatternLength - 1; i++)
-                {
-                    int32 len = Math::Min(searchPatternLength - 2, pathLength - i);
-                    if (StringUtils::Compare(&entry->d_name[i], &searchPattern[1], len) == 0)
-                    {
-                        match = true;
-                        break;
-                    }
-                }
-                if (!match)
-                    continue;
-            }
-            else
-            {
-                // TODO: implement all cases in a generic way
-                LOG(Warning, "DirectoryGetFiles: Wildcard filter is not implemented");
-                continue;
-            }
-
-            // Add file
-            results.Add(String(fullPath));
+            if (FileSystemBase::PathFilterHelper(fullPath, searchPattern))
+                results.Add(String(fullPath));
         }
     }
 
@@ -427,10 +388,8 @@ bool UnixFileSystem::getFilesFromDirectoryAll(Array<String>& results, const char
     struct dirent* entry;
 
     // Stat for the path
-    stat(path, &statPath);
-
     // If path does not exists or is not dir - exit with status -1
-    if (S_ISDIR(statPath.st_mode) == 0)
+    if (stat(path, &statPath) != 0 || S_ISDIR(statPath.st_mode) == 0)
     {
         // Is not directory
         return true;
@@ -454,17 +413,16 @@ bool UnixFileSystem::getFilesFromDirectoryAll(Array<String>& results, const char
             continue;
 
         // Determinate a full path of an entry
-        char full_path[256];
-        ASSERT(pathLength + strlen(entry->d_name) < ARRAY_COUNT(full_path));
+        char full_path[MAX_PATH];
+        if (pathLength + strlen(entry->d_name) + 2 > ARRAY_COUNT(full_path))
+            continue;
         strcpy(full_path, path);
         strcat(full_path, "/");
         strcat(full_path, entry->d_name);
 
         // Stat for the entry
-        stat(full_path, &statEntry);
-
         // Check for directory
-        if (S_ISDIR(statEntry.st_mode) != 0)
+        if (stat(full_path, &statEntry) == 0 && S_ISDIR(statEntry.st_mode) != 0)
         {
             if (getFilesFromDirectoryAll(results, full_path, searchPattern))
             {

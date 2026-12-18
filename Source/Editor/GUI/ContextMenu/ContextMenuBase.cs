@@ -1,6 +1,9 @@
-#if PLATFORM_WINDOWS
+#if PLATFORM_WINDOWS || PLATFORM_SDL || PLATFORM_MAC
 #define USE_IS_FOREGROUND
 #else
+#endif
+#if PLATFORM_SDL || PLATFORM_MAC
+#define USE_SDL_WORKAROUNDS
 #endif
 // Copyright (c) Wojciech Figat. All rights reserved.
 
@@ -52,6 +55,21 @@ namespace FlaxEditor.GUI.ContextMenu
         private Window _window;
         private Control _previouslyFocused;
 
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
+        }
+
+        private static bool IsValidWindowBounds(Float2 location, Float2 size)
+        {
+            return IsFinite(location.X) &&
+                   IsFinite(location.Y) &&
+                   IsFinite(size.X) &&
+                   IsFinite(size.Y) &&
+                   size.X > 0.0f &&
+                   size.Y > 0.0f;
+        }
+
         /// <summary>
         /// Gets a value indicating whether use automatic popup direction fix based on the screen dimensions.
         /// </summary>
@@ -73,6 +91,11 @@ namespace FlaxEditor.GUI.ContextMenu
         public bool HasChildCMOpened => _childCM != null;
 
         /// <summary>
+        /// Gets the parent context menu (if exists).
+        /// </summary>
+        public ContextMenuBase ParentCM => _parentCM;
+
+        /// <summary>
         /// Gets the topmost context menu.
         /// </summary>
         public ContextMenuBase TopmostCM
@@ -81,9 +104,7 @@ namespace FlaxEditor.GUI.ContextMenu
             {
                 var cm = this;
                 while (cm._parentCM != null && cm._isSubMenu)
-                {
                     cm = cm._parentCM;
-                }
                 return cm;
             }
         }
@@ -109,6 +130,11 @@ namespace FlaxEditor.GUI.ContextMenu
         public bool UseInput = true;
 
         /// <summary>
+        /// Optional flag that can disable UI navigation (tab/enter).
+        /// </summary>
+        public bool UseNavigation = true;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="ContextMenuBase"/> class.
         /// </summary>
         public ContextMenuBase()
@@ -122,7 +148,7 @@ namespace FlaxEditor.GUI.ContextMenu
         }
 
         /// <summary>
-        /// Shows the empty menu popup o na screen.
+        /// Shows the empty menu popup on a screen.
         /// </summary>
         /// <param name="control">The target control.</param>
         /// <param name="area">The target control area to cover.</param>
@@ -179,6 +205,11 @@ namespace FlaxEditor.GUI.ContextMenu
             var dpiSize = Size * dpiScale;
             var locationWS = parent.PointToWindow(location);
             var locationSS = parentWin.PointToScreen(locationWS);
+            if (!IsValidWindowBounds(locationSS, dpiSize))
+            {
+                Hide();
+                return;
+            }
             var monitorBounds = Platform.GetMonitorBounds(locationSS);
             var rightBottomLocationSS = locationSS + dpiSize;
             bool isUp = false, isLeft = false;
@@ -257,7 +288,9 @@ namespace FlaxEditor.GUI.ContextMenu
                 desc.AllowMaximize = false;
                 desc.AllowDragAndDrop = false;
                 desc.IsTopmost = true;
-                desc.IsRegularWindow = false;
+                desc.Type = WindowType.Popup;
+                desc.Parent = parentWin.Window;
+                desc.Title = "ContextMenu";
                 desc.HasSizingFrame = false;
                 OnWindowCreating(ref desc);
                 _window = Platform.CreateWindow(ref desc);
@@ -266,6 +299,12 @@ namespace FlaxEditor.GUI.ContextMenu
                     _window.GotFocus += OnWindowGotFocus;
                     _window.LostFocus += OnWindowLostFocus;
                 }
+
+#if USE_IS_FOREGROUND && USE_SDL_WORKAROUNDS
+                // The focus between popup and parent windows doesn't change, force hide the popup when clicked on parent
+                parentWin.Window.MouseDown += OnWindowMouseDown;
+                _window.Closed += () => parentWin.Window.MouseDown -= OnWindowMouseDown;
+#endif
 
                 // Attach to the window
                 _parentCM = parent as ContextMenuBase;
@@ -280,7 +319,9 @@ namespace FlaxEditor.GUI.ContextMenu
             PerformLayout();
             if (UseVisibilityControl)
             {
+#if !PLATFORM_SDL
                 _previouslyFocused = parentWin.FocusedControl;
+#endif
                 Focus();
                 OnShow();
             }
@@ -336,7 +377,7 @@ namespace FlaxEditor.GUI.ContextMenu
             if (_previouslyFocused != null)
             {
                 _previouslyFocused.RootWindow?.Focus();
-                _previouslyFocused.Focus();
+                _previouslyFocused?.Focus();
                 _previouslyFocused = null;
             }
 
@@ -384,7 +425,31 @@ namespace FlaxEditor.GUI.ContextMenu
         {
             if (_window != null)
             {
-                _window.ClientSize = Size * _window.DpiScale;
+                var size = Size * _window.DpiScale;
+                if (!IsValidWindowBounds(_window.ClientBounds.Location, size))
+                    return;
+                _window.ClientSize = size;
+            }
+        }
+
+        /// <summary>
+        /// Gets the popup window location in screen coordinates.
+        /// </summary>
+        protected Float2 WindowLocation => _window != null ? _window.ClientBounds.Location : Float2.Zero;
+
+        /// <summary>
+        /// Moves the popup window to the given screen-space location.
+        /// </summary>
+        /// <param name="screenLocation">The popup window location in screen coordinates.</param>
+        protected void MoveWindowTo(Float2 screenLocation)
+        {
+            if (_window != null)
+            {
+                var bounds = _window.ClientBounds;
+                if (!IsValidWindowBounds(screenLocation, bounds.Size))
+                    return;
+                bounds.Location = screenLocation;
+                _window.ClientBounds = bounds;
             }
         }
 
@@ -441,6 +506,17 @@ namespace FlaxEditor.GUI.ContextMenu
             }
         }
 
+#if USE_SDL_WORKAROUNDS
+        private void OnWindowGotFocus()
+        {
+        }
+        
+        private void OnWindowMouseDown(ref Float2 mousePosition, MouseButton button, ref bool handled)
+        {
+            // The user clicked outside the popup window
+            Hide();
+        }
+#else
         private void OnWindowGotFocus()
         {
             var child = _childCM;
@@ -454,6 +530,7 @@ namespace FlaxEditor.GUI.ContextMenu
                 });
             }
         }
+#endif
 
         private void OnWindowLostFocus()
         {
@@ -552,7 +629,12 @@ namespace FlaxEditor.GUI.ContextMenu
             // Let root context menu to check if none of the popup windows
             if (_parentCM == null && UseVisibilityControl && !IsForeground)
             {
+#if USE_SDL_WORKAROUNDS
+                if (!IsMouseOver)
+                    Hide();
+#else
                 Hide();
+#endif
             }
         }
 #endif
@@ -564,7 +646,7 @@ namespace FlaxEditor.GUI.ContextMenu
             var style = Style.Current;
             var bounds = new Rectangle(Float2.Zero, Size);
             Render2D.FillRectangle(bounds, style.Background);
-            Render2D.DrawRectangle(bounds, Color.Lerp(style.BackgroundSelected, style.Background, 0.6f));
+            Render2D.DrawRectangle(bounds, style.BackgroundSelected);
 
             base.Draw();
         }
@@ -594,6 +676,21 @@ namespace FlaxEditor.GUI.ContextMenu
             case KeyboardKeys.Escape:
                 Hide();
                 return true;
+            case KeyboardKeys.Return:
+                if (UseNavigation && Root?.FocusedControl != null)
+                {
+                    Root.SubmitFocused();
+                    return true;
+                }
+                break;
+            case KeyboardKeys.Tab:
+                if (UseNavigation && Root != null)
+                {
+                    bool shiftDown = Root.GetKey(KeyboardKeys.Shift);
+                    Root.Navigate(shiftDown ? NavDirection.Previous : NavDirection.Next);
+                    return true;
+                }
+                break;
             }
             return false;
         }

@@ -249,6 +249,14 @@ bool ShaderCompiler::OnCompileBegin()
     const auto profile = GetProfile();
     const auto featureLevel = RenderTools::GetFeatureLevel(profile);
     _globalMacros.Add({ "FEATURE_LEVEL", Numbers[(int32)featureLevel] });
+#if REVERSE_Z
+    _globalMacros.Add({ "REVERSE_Z", "1"});
+#endif
+
+    // Setup version macros
+    _macroVersionMinor = StringAnsi::Format("{}", FLAXENGINE_VERSION_MINOR);
+    _globalMacros.Add({ "FLAXENGINE_VERSION_MAJOR", Numbers[FLAXENGINE_VERSION_MAJOR] });
+    _globalMacros.Add({ "FLAXENGINE_VERSION_MINOR", _macroVersionMinor.Get() });
 
     return false;
 }
@@ -274,6 +282,17 @@ bool ShaderCompiler::WriteShaderFunctionPermutation(ShaderCompilationContext* co
     output->Write((uint32)(cacheSize + headerSize));
     output->WriteBytes(header, headerSize);
     output->WriteBytes(cache, cacheSize);
+    output->Write(bindings);
+    return false;
+}
+
+bool ShaderCompiler::WriteShaderFunctionPermutation(ShaderCompilationContext* context, ShaderFunctionMeta& meta, int32 permutationIndex, const ShaderBindings& bindings, const void* header, int32 headerSize, const void* cache1, int32 cache1Size, const void* cache2, int32 cache2Size)
+{
+    auto output = context->Output;
+    output->Write((uint32)(cache1Size + cache2Size + headerSize));
+    output->WriteBytes(header, headerSize);
+    output->WriteBytes(cache1, cache1Size);
+    output->WriteBytes(cache2, cache2Size);
     output->Write(bindings);
     return false;
 }

@@ -57,6 +57,10 @@ public:
     static void UnloadScriptingAssemblyLoadContext();
 #endif
 
+    // Utility for guarding against using C# scripting runtime after shutdown (eg. when asset delegate is not properly disposed).
+    static bool Ready;
+    static void OnManagedEventAfterShutdown(const char* eventName);
+
 public:
     /// <summary>
     /// Utilities for C# object management.
@@ -170,10 +174,6 @@ public:
         static MTypes GetType(MType* type);
         static bool IsPointer(MType* type);
         static bool IsReference(MType* type);
-#if USE_MONO
-        static MTypeObject* GetObject(MType* type);
-        static MType* Get(MTypeObject* type);
-#endif
     };
 
     /// <summary>

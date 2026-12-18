@@ -16,7 +16,6 @@ namespace Flax.Build.Bindings
         private static readonly string[] CppParamsThatNeedConversionWrappers = new string[64];
         private static readonly string[] CppParamsThatNeedConversionTypes = new string[64];
         private static readonly string[] CppParamsWrappersCache = new string[64];
-        public static readonly List<KeyValuePair<string, string>> CppInternalCalls = new List<KeyValuePair<string, string>>();
         public static readonly List<ApiTypeInfo> CppUsedNonPodTypes = new List<ApiTypeInfo>();
         private static readonly List<ApiTypeInfo> CppUsedNonPodTypesList = new List<ApiTypeInfo>();
         public static readonly HashSet<FileInfo> CppReferencesFiles = new HashSet<FileInfo>();
@@ -117,7 +116,8 @@ namespace Flax.Build.Bindings
                 else
                 {
                     // Pass as pointer to local variable converted for managed runtime
-                    if (paramType.IsPtr)
+                    var paramApiType = FindApiTypeInfo(buildData, paramType, caller);
+                    if (paramType.IsPtr && (paramApiType == null || !paramApiType.IsScriptingObject))
                         result = string.Format(nativeToManaged, '*' + paramName);
                     contents.Append($"        auto __param_{paramName} = {result};").AppendLine();
                     result = $"&__param_{paramName}";
@@ -171,6 +171,8 @@ namespace Flax.Build.Bindings
                 return $"Variant({value}.Get())";
             if (typeInfo.Type == "SoftTypeReference")
                 return $"Variant::Typename(StringAnsiView({value}))";
+            if (typeInfo.Type == "ScriptingObjectInterfaceReference")
+                return $"Variant({value}.GetObject())";
             if (typeInfo.IsArray)
             {
                 var wrapperName = GenerateCppWrapperNativeToVariantMethodName(typeInfo);
@@ -201,18 +203,98 @@ namespace Flax.Build.Bindings
                 if (apiType.IsStruct && !apiType.IsPod && !CppUsedNonPodTypes.Contains(apiType))
                     CppUsedNonPodTypes.Add(apiType);
 
+                var fullname = apiType.FullNameManaged;
                 if (apiType.IsEnum)
-                    return $"Variant::Enum(VariantType(VariantType::Enum, StringAnsiView(\"{apiType.FullNameManaged}\", {apiType.FullNameManaged.Length})), {value})";
+                    return $"Variant::Enum(VariantType(VariantType::Enum, StringAnsiView(\"{fullname}\", {fullname.Length}), !USE_EDITOR), {value})";
                 if (apiType.IsStruct && !CppInBuildVariantStructures.Contains(apiType.Name))
-                    if (typeInfo.IsPtr)
-                        return $"Variant::Structure(VariantType(VariantType::Structure, StringAnsiView(\"{apiType.FullNameManaged}\", {apiType.FullNameManaged.Length})), *{value})";
-                    else
-                        return $"Variant::Structure(VariantType(VariantType::Structure, StringAnsiView(\"{apiType.FullNameManaged}\", {apiType.FullNameManaged.Length})), {value})";
+                {
+                    if (apiType.IsInBuild)
+                        return $"Variant::Structure(VariantType(VariantType::Structure, StringAnsiView(\"{fullname}\", {fullname.Length}), !USE_EDITOR), {(typeInfo.IsPtr ? "*" + value : value)})";
+                    return $"Variant::Structure(VariantType(VariantType::Structure, {apiType.FullNameNative}::TypeInitializer.GetType()), {(typeInfo.IsPtr ? "*" + value : value)})";
+                }
             }
 
             if (typeInfo.IsPtr && typeInfo.IsConst)
                 return $"Variant(({typeInfo.Type}*){value})";
             return $"Variant({value})";
+        }
+
+        public static string GenerateCppWrapperNativeToVariantType(BuildData buildData, TypeInfo typeInfo, ApiTypeInfo caller)
+        {
+            // In-built types
+            switch (typeInfo.Type)
+            {
+            case "void": return "VariantType(VariantType::Void)";
+            case "bool": return "VariantType(VariantType::Bool)";
+            case "int":
+            case "int32": return "VariantType(VariantType::Int)";
+            case "uint":
+            case "uint32": return "VariantType(VariantType::Uint)";
+            case "int64": return "VariantType(VariantType::Int64)";
+            case "uint64": return "VariantType(VariantType::Uint64)";
+            case "Real": return "VariantType(VariantType::Real)";
+            case "float": return "VariantType(VariantType::Float)";
+            case "double": return "VariantType(VariantType::Double)";
+            case "StringAnsiView":
+            case "StringAnsi":
+            case "StringView":
+            case "String": return "VariantType(VariantType::String)";
+            case "Guid": return "VariantType(VariantType::Guid)";
+            case "Asset": return "VariantType(VariantType::Asset)";
+            case "Float2": return "VariantType(VariantType::Float2)";
+            case "Float3": return "VariantType(VariantType::Float3)";
+            case "Float4": return "VariantType(VariantType::Float4)";
+            case "Double2": return "VariantType(VariantType::Double2)";
+            case "Double3": return "VariantType(VariantType::Double3)";
+            case "Double4": return "VariantType(VariantType::Double4)";
+            case "Vector2": return "VariantType(VariantType::Vector2)";
+            case "Vector3": return "VariantType(VariantType::Vector3)";
+            case "Vector4": return "VariantType(VariantType::Vector4)";
+            case "Int2": return "VariantType(VariantType::Int2)";
+            case "Int3": return "VariantType(VariantType::Int3)";
+            case "Int4": return "VariantType(VariantType::Int4)";
+            case "Color": return "VariantType(VariantType::Color)";
+            case "BoundingBox": return "VariantType(VariantType::BoundingBox)";
+            case "BoundingSphere": return "VariantType(VariantType::BoundingSphere)";
+            case "Quaternion": return "VariantType(VariantType::Quaternion)";
+            case "Transform": return "VariantType(VariantType::Transform)";
+            case "Rectangle": return "VariantType(VariantType::Rectangle)";
+            case "Ray": return "VariantType(VariantType::Ray)";
+            case "Matrix": return "VariantType(VariantType::Matrix)";
+            case "Type": return "VariantType(VariantType::Typename)";
+            }
+
+            // Array
+            if (typeInfo.IsArray)
+                return "VariantType(VariantType::Array)";
+            if ((typeInfo.Type == "Array" || typeInfo.Type == "Span") && typeInfo.GenericArgs != null)
+            {
+                var elementType = FindApiTypeInfo(buildData, typeInfo.GenericArgs[0], caller);
+                var elementName = $"{(elementType != null ? elementType.FullNameManaged : typeInfo.GenericArgs[0].Type)}[]";
+                return $"VariantType(VariantType::Array, StringAnsiView(\"{elementName}\", {elementName.Length}), !USE_EDITOR)";
+            }
+            if (typeInfo.Type == "Dictionary" && typeInfo.GenericArgs != null)
+                return "VariantType(VariantType::Dictionary)";
+
+            // Scripting type
+            var apiType = FindApiTypeInfo(buildData, typeInfo, caller);
+            if (apiType != null)
+            {
+                var fullname = apiType.FullNameManaged;
+                if (apiType.IsEnum)
+                    return $"VariantType(VariantType::Enum, StringAnsiView(\"{fullname}\", {fullname.Length}), !USE_EDITOR)";
+                if (apiType.IsStruct)
+                {
+                    if (apiType.IsInBuild)
+                        return $"VariantType(VariantType::Structure, StringAnsiView(\"{fullname}\", {fullname.Length}), !USE_EDITOR)";
+                    return $"VariantType(VariantType::Structure, {apiType.FullNameNative}::TypeInitializer.GetType())";
+                }
+                if (apiType.IsClass)
+                    return $"VariantType(VariantType::Object, {apiType.FullNameNative}::TypeInitializer.GetType())";
+            }
+
+            // Unknown
+            return "VariantType()";
         }
 
         public static string GenerateCppWrapperVariantToNative(BuildData buildData, TypeInfo typeInfo, ApiTypeInfo caller, string value)
@@ -225,12 +307,12 @@ namespace Flax.Build.Bindings
                 return $"(StringAnsiView){value}";
             if (typeInfo.IsPtr && typeInfo.IsConst && typeInfo.Type == "Char")
                 return $"((StringView){value}).GetText()"; // (StringView)Variant, if not empty, is guaranteed to point to a null-terminated buffer.
-            if (typeInfo.Type == "ScriptingObjectReference" || typeInfo.Type == "SoftObjectReference")
-                return $"ScriptingObject::Cast<{typeInfo.GenericArgs[0].Type}>((ScriptingObject*){value})";
             if (typeInfo.IsObjectRef)
-                return $"ScriptingObject::Cast<{typeInfo.GenericArgs[0].Type}>((Asset*){value})";
+                return $"ScriptingObject::Cast<{typeInfo.GenericArgs[0].Type}>((ScriptingObject*){value})";
             if (typeInfo.Type == "SoftTypeReference")
                 return $"(StringAnsiView){value}";
+            if (typeInfo.Type == "ScriptingObjectInterfaceReference")
+                return $"ScriptingObjectInterfaceReference<{typeInfo.GenericArgs[0].Type}>((ScriptingObject*){value})";
             if (typeInfo.IsArray)
                 throw new Exception($"Not supported type to convert from the Variant to fixed-size array '{typeInfo}[{typeInfo.ArraySize}]'.");
             if (typeInfo.Type == "Array" && typeInfo.GenericArgs != null)
@@ -377,7 +459,7 @@ namespace Flax.Build.Bindings
                     DefaultValue = "typeof(" + managedType + ')',
                     Type = new TypeInfo
                     {
-                        Type = "MTypeObject",
+                        Type = "MType",
                         IsPtr = true,
                     },
                 };
@@ -387,23 +469,13 @@ namespace Flax.Build.Bindings
 
             // Find namespace for this type to build a fullname
             if (apiType != null)
-            {
-                var e = apiType.Parent;
-                while (!(e is FileInfo))
-                {
-                    e = e.Parent;
-                }
-                if (e is FileInfo fileInfo && !managedType.StartsWith(fileInfo.Namespace))
-                {
-                    managedType = fileInfo.Namespace + '.' + managedType.Replace(".", "+");
-                }
-            }
+                managedType = apiType.Namespace + '.' + managedType.Replace(".", "+");
 
             // Use runtime lookup from fullname of the C# class
             return "Scripting::FindClass(\"" + managedType + "\")";
         }
 
-        private static string GenerateCppGetNativeType(BuildData buildData, TypeInfo typeInfo, ApiTypeInfo caller, FunctionInfo functionInfo)
+        private static string GenerateCppGetNativeType(BuildData buildData, TypeInfo typeInfo, ApiTypeInfo caller, FunctionInfo functionInfo = null)
         {
             CppIncludeFiles.Add("Engine/Scripting/ManagedCLR/MClass.h");
 
@@ -453,12 +525,12 @@ namespace Flax.Build.Bindings
                     DefaultValue = "typeof(" + managedType + ')',
                     Type = new TypeInfo
                     {
-                        Type = "MTypeObject",
+                        Type = "MType",
                         IsPtr = true,
                     },
                 };
                 functionInfo.Glue.CustomParameters.Add(customParam);
-                return "INTERNAL_TYPE_OBJECT_GET(" + customParam.Name + ')';
+                return customParam.Name;
             }
 
             // Convert MClass* into MType*
@@ -509,10 +581,10 @@ namespace Flax.Build.Bindings
                 type = "MObject*";
                 return "MUtils::BoxVariant({0})";
             case "VariantType":
-                type = "MTypeObject*";
+                type = "MType*";
                 return "MUtils::BoxVariantType({0})";
             case "ScriptingTypeHandle":
-                type = "MTypeObject*";
+                type = "MType*";
                 return "MUtils::BoxScriptingTypeHandle({0})";
             case "ScriptingObject":
             case "ManagedScriptingObject":
@@ -520,7 +592,7 @@ namespace Flax.Build.Bindings
                 type = "MObject*";
                 return "ScriptingObject::ToManaged((ScriptingObject*){0})";
             case "MClass":
-                type = "MTypeObject*";
+                type = "MType*";
                 return "MUtils::GetType({0})";
             case "CultureInfo":
                 type = "void*";
@@ -540,15 +612,13 @@ namespace Flax.Build.Bindings
                 if ((typeInfo.Type == "Array" || typeInfo.Type == "Span" || typeInfo.Type == "DataContainer") && typeInfo.GenericArgs != null)
                 {
                     var arrayTypeInfo = typeInfo.GenericArgs[0];
-#if USE_NETCORE
-                    // Boolean arrays does not support custom marshalling for some unknown reason
                     if (arrayTypeInfo.Type == "bool")
                     {
+                        // Boolean arrays does not support custom marshalling for some unknown reason
                         type = "bool*";
                         return "MUtils::ToBoolArray({0})";
                     }
                     var arrayApiType = FindApiTypeInfo(buildData, arrayTypeInfo, caller);
-#endif
                     type = "MArray*";
                     if (arrayApiType != null && arrayApiType.MarshalAs != null)
                     {
@@ -597,15 +667,9 @@ namespace Flax.Build.Bindings
                 // BitArray
                 if (typeInfo.Type == "BitArray" && typeInfo.GenericArgs != null)
                 {
-                    CppIncludeFiles.Add("Engine/Scripting/Internal/ManagedBitArray.h");
-#if USE_NETCORE
                     // Boolean arrays does not support custom marshalling for some unknown reason
                     type = "bool*";
                     return "MUtils::ToBoolArray({0})";
-#else
-                    type = "MObject*";
-                    return "ManagedBitArray::ToManaged({0})";
-#endif
                 }
 
                 // Function
@@ -715,10 +779,10 @@ namespace Flax.Build.Bindings
                 type = "MObject*";
                 return "MUtils::UnboxVariant({0})";
             case "VariantType":
-                type = "MTypeObject*";
+                type = "MType*";
                 return "MUtils::UnboxVariantType({0})";
             case "ScriptingTypeHandle":
-                type = "MTypeObject*";
+                type = "MType*";
                 return "MUtils::UnboxScriptingTypeHandle({0})";
             case "CultureInfo":
                 type = "void*";
@@ -744,7 +808,7 @@ namespace Flax.Build.Bindings
                 // MClass
                 if (typeInfo.Type == "MClass" && typeInfo.GenericArgs == null)
                 {
-                    type = "MTypeObject*";
+                    type = "MType*";
                     return "MUtils::GetClass({0})";
                 }
 
@@ -769,6 +833,11 @@ namespace Flax.Build.Bindings
                         if (typeInfo.GenericArgs.Count != 1)
                             genericArgs += ", " + typeInfo.GenericArgs[1];
                         result = $"Array<{genericArgs}>({result})";
+                    }
+                    else if (arrayApiType?.Name == "bool")
+                    {
+                        type = "bool*";
+                        result = "Array<bool>({0}, {1})";
                     }
                     return result;
                 }
@@ -925,7 +994,23 @@ namespace Flax.Build.Bindings
 
             // BytesContainer
             if (typeInfo.Type == "BytesContainer" && typeInfo.GenericArgs == null)
-                return "MUtils::ToArray({0})";
+                return $"MUtils::ToArray({value})";
+
+            // Dictionary
+            if (typeInfo.Type == "Dictionary" && typeInfo.GenericArgs != null)
+            {
+                CppIncludeFiles.Add("Engine/Scripting/Internal/ManagedDictionary.h");
+                var keyClass = GenerateCppGetNativeType(buildData, typeInfo.GenericArgs[0], caller);
+                var valueClass = GenerateCppGetNativeType(buildData, typeInfo.GenericArgs[1], caller);
+                return $"ManagedDictionary::ToManaged({value}, {keyClass}, {valueClass})";
+            }
+
+            // HashSet
+            if (typeInfo.Type == "HashSet" && typeInfo.GenericArgs != null)
+            {
+                // TODO: automatic converting managed-native for HashSet
+                throw new NotImplementedException("TODO: converting managed HashSet to native");
+            }
 
             // Construct native typename for MUtils template argument
             var nativeType = new StringBuilder(64);
@@ -983,21 +1068,6 @@ namespace Flax.Build.Bindings
 
         private static void GenerateCppWrapperFunction(BuildData buildData, StringBuilder contents, ApiTypeInfo caller, string callerName, FunctionInfo functionInfo, string callFormat = "{0}({1})")
         {
-#if !USE_NETCORE
-            // Optimize static function wrappers that match C# internal call ABI exactly
-            // Use it for Engine-internally only because in games this makes it problematic to use the same function name but with different signature that is not visible to scripting
-            if (CurrentModule.Module is EngineModule && callFormat == "{0}({1})" && GenerateCppWrapperFunctionImplicitBinding(buildData, functionInfo, caller))
-            {
-                // Ensure the function name is unique within a class/structure
-                if (caller is ClassStructInfo classStructInfo && classStructInfo.Functions.All(f => f.Name != functionInfo.Name || f == functionInfo))
-                {
-                    // Use native method binding directly (no generated wrapper)
-                    CppInternalCalls.Add(new KeyValuePair<string, string>(functionInfo.UniqueName, classStructInfo.Name + "::" + functionInfo.Name));
-                    return;
-                }
-            }
-#endif
-
             // Setup function binding glue to ensure that wrapper method signature matches for C++ and C#
             functionInfo.Glue = new FunctionInfo.GlueInfo
             {
@@ -1026,7 +1096,6 @@ namespace Flax.Build.Bindings
                     IsOut = true,
                 });
             }
-#if USE_NETCORE
             else if (returnType.Type == "Array" || returnType.Type == "Span" || returnType.Type == "DataContainer" || returnType.Type == "BitArray" || returnType.Type == "BytesContainer")
             {
                 returnTypeIsContainer = true;
@@ -1038,14 +1107,12 @@ namespace Flax.Build.Bindings
                     IsOut = true,
                 });
             }
-#endif
 
             var prevIndent = "    ";
             var indent = "        ";
             contents.Append(prevIndent);
             bool useSeparateImpl = false; // True if separate function declaration from implementation
             bool useLibraryExportInPlainC = false; // True if generate separate wrapper for library imports that uses plain-C style binding (without C++ name mangling)
-#if USE_NETCORE
             string libraryEntryPoint;
             if (buildData.Toolchain?.Compiler == TargetCompiler.MSVC)
             {
@@ -1071,10 +1138,6 @@ namespace Flax.Build.Bindings
             else
                 contents.AppendFormat("DLLEXPORT static {0} {1}(", returnValueType, functionInfo.UniqueName);
             functionInfo.Glue.LibraryEntryPoint = libraryEntryPoint;
-#else
-            contents.AppendFormat("static {0} {1}(", returnValueType, functionInfo.UniqueName);
-#endif
-            CppInternalCalls.Add(new KeyValuePair<string, string>(functionInfo.UniqueName, functionInfo.UniqueName));
 
             var separator = false;
             var signatureStart = contents.Length;
@@ -1140,7 +1203,6 @@ namespace Flax.Build.Bindings
                         CppParamsThatNeedConversionWrappers[i] = GenerateCppWrapperNativeToManaged(buildData, parameterInfo.Type, caller, out CppParamsThatNeedConversionTypes[i], functionInfo);
                     }
                 }
-#if USE_NETCORE
                 if (parameterInfo.Type.IsArray || parameterInfo.Type.Type == "Array" || parameterInfo.Type.Type == "Span" || parameterInfo.Type.Type == "BytesContainer" || parameterInfo.Type.Type == "DataContainer" || parameterInfo.Type.Type == "BitArray")
                 {
                     // We need additional output parameters for array sizes
@@ -1157,7 +1219,6 @@ namespace Flax.Build.Bindings
                         IsRef = isRefOut || parameterInfo.Type.IsRef,
                     });
                 }
-#endif
             }
 
             for (var i = 0; i < functionInfo.Glue.CustomParameters.Count; i++)
@@ -1189,10 +1250,8 @@ namespace Flax.Build.Bindings
             }
             contents.AppendLine();
             contents.Append(prevIndent).AppendLine("{");
-#if USE_NETCORE
             if (buildData.Toolchain?.Compiler == TargetCompiler.MSVC && !useLibraryExportInPlainC)
                 contents.Append(indent).AppendLine($"MSVC_FUNC_EXPORT(\"{libraryEntryPoint}\")"); // Export generated function binding under the C# name
-#endif
             if (!functionInfo.IsStatic)
                 contents.Append(indent).AppendLine("if (__obj == nullptr) DebugLog::ThrowNullReference();");
 
@@ -1209,7 +1268,6 @@ namespace Flax.Build.Bindings
                     callBegin += "auto __result = ";
             }
 
-#if USE_NETCORE
             string callReturnCount = "";
             if (returnTypeIsContainer)
             {
@@ -1220,12 +1278,11 @@ namespace Flax.Build.Bindings
                 else
                     callReturnCount += "*__returnCount = {0}.Count();";
             }
-#endif
             string call;
             if (functionInfo.IsStatic)
             {
                 // Call native static method
-                string nativeType = caller.Tags != null && caller.Tags.ContainsKey("NativeInvokeUseName") ? caller.Name : caller.NativeName;
+                string nativeType = caller.HasTag("NativeInvokeUseName") ? caller.Name : caller.NativeName;
                 if (caller.Parent != null && !(caller.Parent is FileInfo))
                     nativeType = caller.Parent.FullNameNative + "::" + nativeType;
                 call = $"{nativeType}::{functionInfo.Name}";
@@ -1244,8 +1301,12 @@ namespace Flax.Build.Bindings
                     callParams += ", ";
                 separator = true;
                 var name = parameterInfo.Name;
+                var countParamName = $"__{parameterInfo.Name}Count";
                 if (CppParamsThatNeedConversion[i] && (!FindApiTypeInfo(buildData, parameterInfo.Type, caller)?.IsStruct ?? false))
+                {
                     name = '*' + name;
+                    countParamName = '*' + countParamName;
+                }
 
                 string param = string.Empty;
                 if (string.IsNullOrWhiteSpace(CppParamsWrappersCache[i]))
@@ -1258,7 +1319,7 @@ namespace Flax.Build.Bindings
                 else
                 {
                     // Convert value
-                    param += string.Format(CppParamsWrappersCache[i], name);
+                    param += string.Format(CppParamsWrappersCache[i], name, countParamName);
                 }
 
                 // Special case for output result parameters that needs additional converting from native to managed format (such as non-POD structures or output array parameter)
@@ -1267,7 +1328,12 @@ namespace Flax.Build.Bindings
                     var apiType = FindApiTypeInfo(buildData, parameterInfo.Type, caller);
                     if (apiType != null)
                     {
-                        if (parameterInfo.IsOut)
+                        if (parameterInfo.IsOut && parameterInfo.Type.IsRef && !parameterInfo.Type.IsPtr && apiType.IsScriptingObject)
+                        {
+                            contents.Append(indent).AppendFormat("{1}* {0}Temp = New<{1}>();", parameterInfo.Name, parameterInfo.Type.GetFullNameNative(buildData, caller, false)).AppendLine();
+                            callParams += "*";
+                        }
+                        else if (parameterInfo.IsOut)
                             contents.Append(indent).AppendFormat("{1} {0}Temp;", parameterInfo.Name, parameterInfo.Type.GetFullNameNative(buildData, caller, false)).AppendLine();
                         else
                             contents.Append(indent).AppendFormat("auto {0}Temp = {1};", parameterInfo.Name, param).AppendLine();
@@ -1293,10 +1359,20 @@ namespace Flax.Build.Bindings
                     callParams += parameterInfo.Name;
                     callParams += "Temp";
                 }
-                // Instruct for more optoimized value move operation
+                // Instruct for more optimized value move operation
                 else if (parameterInfo.Type.IsMoveRef)
                 {
                     callParams += $"MoveTemp({param})";
+                }
+                else if (parameterInfo.Type.IsRef && !parameterInfo.Type.IsConst)
+                {
+                    // Non-const lvalue reference parameters needs to be passed via temporary value
+                    if (!string.IsNullOrWhiteSpace(CppParamsWrappersCache[i])) // Converted values
+                        contents.Append(indent).AppendFormat("{2} {0}Temp = {1};", parameterInfo.Name, param, parameterInfo.Type.ToString(false)).AppendLine();
+                    else
+                        contents.Append(indent).AppendFormat("{2}& {0}Temp = {1};", parameterInfo.Name, param, parameterInfo.Type.ToString(false)).AppendLine();
+                    callParams += parameterInfo.Name;
+                    callParams += "Temp";
                 }
                 else
                 {
@@ -1304,7 +1380,6 @@ namespace Flax.Build.Bindings
                 }
             }
 
-#if USE_NETCORE
             if (!string.IsNullOrEmpty(callReturnCount))
             {
                 var tempVar = returnTypeIsContainer && returnType != functionInfo.ReturnType ? $"{returnType} __callTemp = " : "const auto& __callTemp = ";
@@ -1315,7 +1390,6 @@ namespace Flax.Build.Bindings
                 contents.Append(callBegin);
             }
             else
-#endif
             {
                 contents.Append(callBegin);
                 call = string.Format(callFormat, call, callParams);
@@ -1353,13 +1427,11 @@ namespace Flax.Build.Bindings
                                 if (apiType.IsClass)
                                 {
                                     contents.Append(indent).AppendFormat("MCore::GC::WriteRef({0}, (MObject*){1});", parameterInfo.Name, value).AppendLine();
-#if USE_NETCORE
                                     if (parameterInfo.Type.Type == "Array")
                                     {
                                         // Array marshallers need to know amount of items written in the buffer
                                         contents.Append(indent).AppendFormat("*__{0}Count = {1}.Count();", parameterInfo.Name, parameterInfo.Name + "Temp").AppendLine();
                                     }
-#endif
                                     continue;
                                 }
                                 if (apiType.IsStruct && !apiType.IsPod)
@@ -1386,13 +1458,11 @@ namespace Flax.Build.Bindings
                             }
                         }
                         contents.Append(indent).AppendFormat("*{0} = {1};", parameterInfo.Name, value).AppendLine();
-#if USE_NETCORE
                         if (parameterInfo.Type.Type == "Array")
                         {
                             // Array marshallers need to know amount of items written in the buffer
                             contents.Append(indent).AppendFormat("*__{0}Count = {1}.Count();", parameterInfo.Name, parameterInfo.Name + "Temp").AppendLine();
                         }
-#endif
                     }
                 }
             }
@@ -1742,7 +1812,23 @@ namespace Flax.Build.Bindings
             {
                 if (!functionInfo.IsVirtual)
                     continue;
-                contents.AppendLine($"        scriptVTable[{scriptVTableIndex++}] = mclass->GetMethod(\"{functionInfo.Name}\", {functionInfo.Parameters.Count});");
+
+                // Don't use exact signature for parameter-less methods or the ones without duplicates
+                if (functionInfo.Parameters.Count == 0 || !classInfo.Functions.Any(x => x != functionInfo && x.Parameters.Count == functionInfo.Parameters.Count && x.Name == functionInfo.Name))
+                    contents.AppendLine($"        scriptVTable[{scriptVTableIndex++}] = mclass->GetMethod(\"{functionInfo.Name}\", {functionInfo.Parameters.Count});");
+                else
+                {
+                    contents.AppendLine("        {");
+                    contents.AppendLine("            ScriptingTypeMethodSignature signature;");
+                    contents.AppendLine($"            signature.Name = StringAnsiView(\"{functionInfo.Name}\", {functionInfo.Name.Length});");
+                    contents.AppendLine($"            signature.Params.Resize({functionInfo.Parameters.Count});");
+                    for (var i = 0; i < functionInfo.Parameters.Count; i++)
+                        contents.AppendLine($"            signature.Params[{i}] = {{ {GenerateCppWrapperNativeToVariantType(buildData, functionInfo.Parameters[i].Type, classInfo)}, {(functionInfo.Parameters[i].IsOut ? "true" : "false")} }};");
+                    contents.AppendLine($"            scriptVTable[{scriptVTableIndex++}] = mclass->GetMethod(signature);");
+                    if (buildData.Configuration != TargetConfiguration.Release)
+                        contents.AppendLine($"            ASSERT(scriptVTable[{scriptVTableIndex - 1}]);");
+                    contents.AppendLine("        }");
+                }
             }
             contents.AppendLine("    }");
             contents.AppendLine("");
@@ -1870,6 +1956,25 @@ namespace Flax.Build.Bindings
             return false;
         }
 
+        private static void GenerateCppAutoSerializationCallback(BuildData buildData, StringBuilder contents, ApiTypeInfo typeInfo, string callback, string context)
+        {
+            // Generate invoking custom serialization callbacks (pre/post serialization/deserialization)
+            if (typeInfo is ClassStructInfo classStructInfo)
+            {
+                foreach (var functionInfo in classStructInfo.Functions)
+                {
+                    if (functionInfo.Name != callback)
+                        continue;
+                    if (functionInfo.Parameters.Count != 1 && functionInfo.Parameters[0].Type.Type != "CallbackContext")
+                    {
+                        Log.Warning(GetBuildErrorLocation(typeInfo, $"Invalid serialization callback parameters in function '{typeInfo.Name}::{functionInfo.Name}'"));
+                        continue;
+                    }
+                    contents.AppendLine($"    {typeInfo.NativeName}::{functionInfo.Name}({context});");
+                }
+            }
+        }
+
         private static void GenerateCppAutoSerialization(BuildData buildData, StringBuilder contents, ModuleInfo moduleInfo, ApiTypeInfo typeInfo, string typeNameNative)
         {
             var classInfo = typeInfo as ClassInfo;
@@ -1883,13 +1988,18 @@ namespace Flax.Build.Bindings
             CppAutoSerializeProperties.Clear();
             CppIncludeFiles.Add("Engine/Serialization/Serialization.h");
 
+            // ISerializable::CallbackContext
+            var callbackContextSerialize = "{ nullptr }";
+            var callbackContextDeserialize = "{ modifier }";
+
+            // Serialize
             contents.AppendLine();
             contents.Append($"void {typeNameNative}::Serialize(SerializeStream& stream, const void* otherObj)").AppendLine();
             contents.Append('{').AppendLine();
+            GenerateCppAutoSerializationCallback(buildData, contents, typeInfo, "OnSerializing", callbackContextSerialize);
             if (baseType != null)
                 contents.Append($"    {baseType.FullNameNative}::Serialize(stream, otherObj);").AppendLine();
             contents.Append($"    SERIALIZE_GET_OTHER_OBJ({typeNameNative});").AppendLine();
-
             if (classInfo != null)
             {
                 foreach (var fieldInfo in classInfo.Fields)
@@ -1901,7 +2011,6 @@ namespace Flax.Build.Bindings
                     contents.Append($"    SERIALIZE{typeHint}({fieldInfo.Name});").AppendLine();
                     CppAutoSerializeFields.Add(fieldInfo);
                 }
-
                 foreach (var propertyInfo in classInfo.Properties)
                 {
                     if (propertyInfo.Getter == null || propertyInfo.Setter == null)
@@ -1943,21 +2052,21 @@ namespace Flax.Build.Bindings
                     CppAutoSerializeFields.Add(fieldInfo);
                 }
             }
-
+            GenerateCppAutoSerializationCallback(buildData, contents, typeInfo, "OnSerialized", callbackContextSerialize);
             contents.Append('}').AppendLine();
 
+            // Deserialize
             contents.AppendLine();
             contents.Append($"void {typeNameNative}::Deserialize(DeserializeStream& stream, ISerializeModifier* modifier)").AppendLine();
             contents.Append('{').AppendLine();
+            GenerateCppAutoSerializationCallback(buildData, contents, typeInfo, "OnDeserializing", callbackContextDeserialize);
             if (baseType != null)
                 contents.Append($"    {baseType.FullNameNative}::Deserialize(stream, modifier);").AppendLine();
-
             foreach (var fieldInfo in CppAutoSerializeFields)
             {
                 var typeHint = GenerateCppAutoSerializationDefineType(buildData, contents, moduleInfo, typeInfo, fieldInfo.Type, fieldInfo);
                 contents.Append($"    DESERIALIZE{typeHint}({fieldInfo.Name});").AppendLine();
             }
-
             foreach (var propertyInfo in CppAutoSerializeProperties)
             {
                 contents.AppendLine("    {");
@@ -1969,7 +2078,44 @@ namespace Flax.Build.Bindings
                 contents.AppendLine("        }");
                 contents.AppendLine("    }");
             }
+            contents.Append('}').AppendLine();
+            GenerateCppAutoSerializationCallback(buildData, contents, typeInfo, "OnDeserialized", callbackContextDeserialize);
 
+            // ShouldSerialize
+            contents.AppendLine();
+            contents.Append($"bool {typeNameNative}::ShouldSerialize(const void* otherObj) const").AppendLine();
+            contents.Append('{').AppendLine();
+            if (!typeInfo.IsScriptingObject)
+            {
+                contents.Append($"    SERIALIZE_GET_OTHER_OBJ({typeNameNative});").AppendLine();
+                contents.AppendLine("    bool result = false;");
+                if (baseType != null)
+                    contents.Append($"    result |= {baseType.FullNameNative}::ShouldSerialize(otherObj);").AppendLine();
+                foreach (var fieldInfo in CppAutoSerializeFields)
+                {
+                    contents.Append($"    result |= Serialization::ShouldSerialize({fieldInfo.Name}, &other->{fieldInfo.Name});").AppendLine();
+                }
+                foreach (var propertyInfo in CppAutoSerializeProperties)
+                {
+                    contents.Append("    {");
+                    contents.Append(" const auto");
+                    if (propertyInfo.Getter.ReturnType.IsConstRef)
+                        contents.Append('&');
+                    contents.Append($" value = {propertyInfo.Getter.Name}();");
+                    contents.Append(" const auto");
+                    if (propertyInfo.Getter.ReturnType.IsConstRef)
+                        contents.Append('&');
+                    contents.Append($" otherValue = other->{propertyInfo.Getter.Name}();");
+                    contents.Append(" result |= Serialization::ShouldSerialize(value, &otherValue);").AppendLine();
+                    contents.Append('}').AppendLine();
+                }
+                contents.AppendLine("    return result;");
+            }
+            else
+            {
+                // Not needed to generate
+                contents.AppendLine("    return true;");
+            }
             contents.Append('}').AppendLine();
         }
 
@@ -2004,7 +2150,6 @@ namespace Flax.Build.Bindings
             var useScripting = classInfo.IsStatic || classInfo.IsScriptingObject;
             var useCSharp = EngineConfiguration.WithCSharp(buildData.TargetOptions);
             var hasInterface = classInfo.Interfaces != null && classInfo.Interfaces.Any(x => x.Access == AccessLevel.Public);
-            CppInternalCalls.Clear();
 
             if (classInfo.IsAutoSerialization)
                 GenerateCppAutoSerialization(buildData, contents, moduleInfo, classInfo, classTypeNameNative);
@@ -2043,6 +2188,7 @@ namespace Flax.Build.Bindings
                     contents.Append(')').AppendLine();
                     contents.Append("    {").AppendLine();
                     contents.Append("        static MMethod* method = nullptr;").AppendLine();
+                    contents.AppendFormat("        if (!MCore::Ready) {{ MCore::OnManagedEventAfterShutdown(\"{0}.{1}\"); return; }}", classTypeNameManaged, eventInfo.Name).AppendLine();
                     contents.AppendFormat("        if (!method) {{ method = {1}::TypeInitializer.GetClass()->GetMethod(\"Internal_{0}_Invoke\", {2}); CHECK(method); }}", eventInfo.Name, classTypeNameNative, paramsCount).AppendLine();
                     contents.Append("        MObject* exception = nullptr;").AppendLine();
                     if (paramsCount == 0)
@@ -2090,7 +2236,6 @@ namespace Flax.Build.Bindings
                     contents.Append("    }").AppendLine().AppendLine();
 
                     // C# event wrapper binding method (binds/unbinds C# wrapper to C++ delegate)
-                    CppInternalCalls.Add(new KeyValuePair<string, string>(eventInfo.Name + "_Bind", eventInfo.Name + "_ManagedBind"));
                     bool useSeparateImpl = false; // True if separate function declaration from implementation
                     contents.AppendFormat("    DLLEXPORT static void {0}_ManagedBind(", eventInfo.Name);
                     var signatureStart = contents.Length;
@@ -2258,15 +2403,6 @@ namespace Flax.Build.Bindings
                     contents.AppendLine($"        ScriptingEvents::EventsTable[Pair<ScriptingTypeHandle, StringView>({classTypeNameNative}::TypeInitializer, StringView(TEXT(\"{eventInfo.Name}\"), {eventInfo.Name.Length}))] = (void(*)(ScriptingObject*, void*, bool)){classTypeNameInternal}Internal::{eventInfo.Name}_Bind;");
                 }
             }
-            if (useScripting && useCSharp)
-            {
-#if !USE_NETCORE
-                foreach (var e in CppInternalCalls)
-                {
-                    contents.AppendLine($"        ADD_INTERNAL_CALL(\"{classTypeNameManagedInternalCall}::Internal_{e.Key}\", &{e.Value});");
-                }
-#endif
-            }
             GenerateCppTypeInitRuntime?.Invoke(buildData, classInfo, contents);
 
             contents.AppendLine("    }").AppendLine();
@@ -2293,6 +2429,8 @@ namespace Flax.Build.Bindings
             var interfacesTable = GenerateCppInterfaceInheritanceTable(buildData, contents, moduleInfo, classInfo, classTypeNameNative, classTypeNameInternal);
 
             // Type initializer
+            if (classInfo.HasTag("NoTypeInitializer"))
+                return;
             if (GenerateCppIsTemplateInstantiationType(classInfo))
                 contents.Append("template<> ");
             contents.Append($"ScriptingTypeInitializer {classTypeNameNative}::TypeInitializer((BinaryModule*)GetBinaryModule{moduleInfo.Name}(), ");
@@ -2339,7 +2477,6 @@ namespace Flax.Build.Bindings
             var structureTypeNameInternal = structureInfo.FullNameNativeInternal;
             var internalTypeName = structureTypeNameInternal + "Internal";
             var useCSharp = EngineConfiguration.WithCSharp(buildData.TargetOptions);
-            CppInternalCalls.Clear();
 
             if (structureInfo.IsAutoSerialization)
                 GenerateCppAutoSerialization(buildData, contents, moduleInfo, structureInfo, structureTypeNameNative);
@@ -2402,9 +2539,11 @@ namespace Flax.Build.Bindings
             // Functions
             foreach (var functionInfo in structureInfo.Functions)
             {
-                // TODO: add support for API functions in structures
-                throw new NotImplementedException($"TODO: add support for API functions in structures (function {functionInfo} in structure {structureInfo.Name})");
-                //GenerateCppWrapperFunction(buildData, contents, structureInfo, structureTypeNameInternal, functionInfo);
+                if (!useCSharp || functionInfo.IsHidden)
+                    continue;
+                if (!functionInfo.IsStatic)
+                    throw new NotImplementedException($"TODO: add support for API non-static functions in structures (function {functionInfo} in structure {structureInfo.Name})");
+                GenerateCppWrapperFunction(buildData, contents, structureInfo, internalTypeName, functionInfo);
             }
 
             GenerateCppTypeInternals?.Invoke(buildData, structureInfo, contents);
@@ -2412,15 +2551,6 @@ namespace Flax.Build.Bindings
             contents.AppendLine("    static void InitRuntime()");
             contents.AppendLine("    {");
 
-            if (useCSharp)
-            {
-#if !USE_NETCORE
-                foreach (var e in CppInternalCalls)
-                {
-                    contents.AppendLine($"        ADD_INTERNAL_CALL(\"{structureTypeNameManagedInternalCall}::Internal_{e.Key}\", &{e.Value});");
-                }
-#endif
-            }
             GenerateCppTypeInitRuntime?.Invoke(buildData, structureInfo, contents);
 
             contents.AppendLine("    }").AppendLine();
@@ -2577,7 +2707,8 @@ namespace Flax.Build.Bindings
             contents.Append($"ScriptingTypeInitializer {enumTypeNameInternal}_TypeInitializer((BinaryModule*)GetBinaryModule{moduleInfo.Name}(), ");
             contents.Append($"StringAnsiView(\"{enumTypeNameManaged}\", {enumTypeNameManaged.Length}), ");
             contents.Append($"sizeof({enumTypeNameNative}), ");
-            contents.Append($"{enumTypeNameInternal}Internal::Items);").AppendLine();
+            var stringSerialization = enumInfo.Attributes != null && enumInfo.Attributes.Contains("EnumString") ? "true" : "false";
+            contents.Append($"{enumTypeNameInternal}Internal::Items, {stringSerialization});").AppendLine();
 
             contents.AppendLine($"template<> {moduleInfo.Name.ToUpperInvariant()}_API ScriptingTypeHandle StaticType<{enumTypeNameNative}>() {{ return {enumTypeNameInternal}_TypeInitializer; }}");
         }
@@ -2629,10 +2760,22 @@ namespace Flax.Build.Bindings
                 {
                     contents.AppendLine("        Variant* parameters = nullptr;");
                 }
+                if (functionInfo.Parameters.Count != 0)
+                {
+                    // Build method signature to find method  using exact parameter types to match on name collisions
+                    contents.AppendLine("        ScriptingTypeMethodSignature signature;");
+                    contents.AppendLine($"        signature.Name = StringAnsiView(\"{functionInfo.Name}\", {functionInfo.Name.Length});");
+                    contents.AppendLine($"        signature.Params.Resize({functionInfo.Parameters.Count});");
+                    for (var i = 0; i < functionInfo.Parameters.Count; i++)
+                        contents.AppendLine($"        signature.Params[{i}] = {{ parameters[{i}].Type, {(functionInfo.Parameters[i].IsOut ? "true" : "false")} }};");
+                }
                 contents.AppendLine("        auto typeHandle = Object->GetTypeHandle();");
                 contents.AppendLine("        while (typeHandle)");
                 contents.AppendLine("        {");
-                contents.AppendLine($"            auto method = typeHandle.Module->FindMethod(typeHandle, StringAnsiView(\"{functionInfo.Name}\", {functionInfo.Name.Length}), {functionInfo.Parameters.Count});");
+                if (functionInfo.Parameters.Count == 0)
+                    contents.AppendLine($"            auto method = typeHandle.Module->FindMethod(typeHandle, StringAnsiView(\"{functionInfo.Name}\", {functionInfo.Name.Length}), {functionInfo.Parameters.Count});");
+                else
+                    contents.AppendLine("            auto method = typeHandle.Module->FindMethod(typeHandle, signature);");
                 contents.AppendLine("            if (method)");
                 contents.AppendLine("            {");
                 contents.AppendLine("                Variant __result;");
@@ -2905,7 +3048,9 @@ namespace Flax.Build.Bindings
                         header.Append($"{wrapperName}Array(const {valueType}* v, const int32 length)").AppendLine();
                         header.Append('{').AppendLine();
                         header.Append("    Variant result;").AppendLine();
-                        header.Append("    result.SetType(VariantType(VariantType::Array));").AppendLine();
+                        var apiType = FindApiTypeInfo(buildData, valueType, moduleInfo);
+                        var elementName = $"{(apiType != null ? apiType.FullNameManaged : valueType.Type)}[]";
+                        header.Append($"    result.SetType(VariantType(VariantType::Array, StringAnsiView(\"{elementName}\", {elementName.Length}), !USE_EDITOR));").AppendLine();
                         header.Append("    auto* array = reinterpret_cast<Array<Variant, HeapAllocation>*>(result.AsData);").AppendLine();
                         header.Append("    array->Resize(length);").AppendLine();
                         header.Append("    for (int32 i = 0; i < length; i++)").AppendLine();
@@ -2952,6 +3097,7 @@ namespace Flax.Build.Bindings
                     else
                         throw new Exception("Not supported Non-POD type " + apiType);
                     CppIncludeFiles.Add("Engine/Scripting/ManagedCLR/MClass.h");
+                    CppIncludeFiles.Add(apiType.File.Name);
 
                     // Get the full typename with nested parent prefix
                     var fullName = apiType.FullNameNative;
@@ -2996,16 +3142,19 @@ namespace Flax.Build.Bindings
                         header.Append("template<>").AppendLine();
                         header.AppendFormat("struct MConverter<{0}>", fullName).AppendLine();
                         header.Append('{').AppendLine();
-                        header.AppendFormat("    MObject* Box(const {0}& data, const MClass* klass)", fullName).AppendLine();
+
+                        header.AppendFormat("    DLLEXPORT USED MObject* Box(const {0}& data, const MClass* klass)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.Append("        auto managed = ToManaged(data);").AppendLine();
                         header.Append("        return MCore::Object::Box((void*)&managed, klass);").AppendLine();
                         header.Append("    }").AppendLine();
-                        header.AppendFormat("    void Unbox({0}& result, MObject* data)", fullName).AppendLine();
+
+                        header.AppendFormat("    DLLEXPORT USED void Unbox({0}& result, MObject* data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.AppendFormat("        result = ToNative(*reinterpret_cast<{0}*>(MCore::Object::Unbox(data)));", wrapperName).AppendLine();
                         header.Append("    }").AppendLine();
-                        header.AppendFormat("    void ToManagedArray(MArray* result, const Span<{0}>& data)", fullName).AppendLine();
+
+                        header.AppendFormat("    DLLEXPORT USED void ToManagedArray(MArray* result, const Span<{0}>& data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.AppendFormat("        MClass* klass = {0}::TypeInitializer.GetClass();", fullName).AppendLine();
                         header.AppendFormat("        {0}* resultPtr = ({0}*)MCore::Array::GetAddress(result);", wrapperName).AppendLine();
@@ -3015,7 +3164,8 @@ namespace Flax.Build.Bindings
                         header.Append("        	MCore::GC::WriteValue(&resultPtr[i], &managed, 1, klass);").AppendLine();
                         header.Append("        }").AppendLine();
                         header.Append("    }").AppendLine();
-                        header.AppendFormat("    void ToNativeArray(Span<{0}>& result, const MArray* data)", fullName).AppendLine();
+
+                        header.AppendFormat("    DLLEXPORT USED void ToNativeArray(Span<{0}>& result, const MArray* data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.AppendFormat("        {0}* dataPtr = ({0}*)MCore::Array::GetAddress(data);", wrapperName).AppendLine();
                         header.Append("        for (int32 i = 0; i < result.Length(); i++)").AppendLine();
@@ -3107,7 +3257,7 @@ namespace Flax.Build.Bindings
                         header.AppendFormat("struct MConverter<{0}>", fullName).AppendLine();
                         header.Append('{').AppendLine();
 
-                        header.AppendFormat("    static MObject* Box(const {0}& data, const MClass* klass)", fullName).AppendLine();
+                        header.AppendFormat("    DLLEXPORT USED static MObject* Box(const {0}& data, const MClass* klass)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.Append("        MObject* obj = MCore::Object::New(klass);").AppendLine();
                         for (var i = 0; i < fields.Count; i++)
@@ -3127,15 +3277,17 @@ namespace Flax.Build.Bindings
                         header.Append("        return obj;").AppendLine();
                         header.Append("    }").AppendLine();
 
-                        header.AppendFormat("    static MObject* Box(const {0}& data)", fullName).AppendLine();
+                        header.AppendFormat("    DLLEXPORT USED static MObject* Box(const {0}& data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.AppendFormat("        MClass* klass = {0}::TypeInitializer.GetClass();", fullName).AppendLine();
                         header.Append("        return Box(data, klass);").AppendLine();
                         header.Append("    }").AppendLine();
 
-                        header.AppendFormat("    static void Unbox({0}& result, MObject* obj)", fullName).AppendLine();
+                        header.AppendFormat("    DLLEXPORT USED static void Unbox({0}& result, MObject* obj)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
-                        header.Append("        MClass* klass = MCore::Object::GetClass(obj);").AppendLine();
+                        header.Append("        if (!obj) return;").AppendLine();
+                        header.AppendFormat("        MClass* klass = {0}::TypeInitializer.GetClass();", fullName).AppendLine();
+                        //header.Append("        MClass* klass = MCore::Object::GetClass(obj);").AppendLine();
                         header.Append("        void* v = nullptr;").AppendLine();
                         for (var i = 0; i < fields.Count; i++)
                         {
@@ -3155,20 +3307,20 @@ namespace Flax.Build.Bindings
                         }
                         header.Append("    }").AppendLine();
 
-                        header.AppendFormat("    static {0} Unbox(MObject* data)", fullName).AppendLine();
+                        header.AppendFormat("    DLLEXPORT USED static {0} Unbox(MObject* data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.AppendFormat("        {0} result;", fullName).AppendLine();
                         header.Append("        Unbox(result, data);").AppendLine();
                         header.Append("        return result;").AppendLine();
                         header.Append("    }").AppendLine();
 
-                        header.AppendFormat("    void ToManagedArray(MArray* result, const Span<{0}>& data)", fullName).AppendLine();
+                        header.AppendFormat("    DLLEXPORT USED void ToManagedArray(MArray* result, const Span<{0}>& data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.Append("        for (int32 i = 0; i < data.Length(); i++)").AppendLine();
                         header.Append("            MCore::GC::WriteArrayRef(result, Box(data[i]), i);").AppendLine();
                         header.Append("    }").AppendLine();
 
-                        header.AppendFormat("    void ToNativeArray(Span<{0}>& result, const MArray* data)", fullName).AppendLine();
+                        header.AppendFormat("    DLLEXPORT USED void ToNativeArray(Span<{0}>& result, const MArray* data)", fullName).AppendLine();
                         header.Append("    {").AppendLine();
                         header.Append("        MObject** dataPtr = (MObject**)MCore::Array::GetAddress(data);").AppendLine();
                         header.Append("        for (int32 i = 0; i < result.Length(); i++)").AppendLine();
@@ -3242,9 +3394,17 @@ namespace Flax.Build.Bindings
             contents.AppendLine($"#define {binaryModuleNameUpper}_VERSION_REVISION {version.Revision}");
             contents.AppendLine($"#define {binaryModuleNameUpper}_COMPANY \"{project.Company}\"");
             contents.AppendLine($"#define {binaryModuleNameUpper}_COPYRIGHT \"{project.Copyright}\"");
+            if (project.VersionControlBranch.Length != 0)
+                contents.AppendLine($"#define {binaryModuleNameUpper}_BRANCH {binaryModuleName}Branch");
+            if (project.VersionControlCommit.Length != 0)
+                contents.AppendLine($"#define {binaryModuleNameUpper}_COMMIT {binaryModuleName}Commit");
             contents.AppendLine();
             contents.AppendLine("class BinaryModule;");
             contents.AppendLine($"extern \"C\" {binaryModuleNameUpper}_API BinaryModule* GetBinaryModule{binaryModuleName}();");
+            if (project.VersionControlBranch.Length != 0)
+                contents.AppendLine($"extern \"C\" {binaryModuleNameUpper}_API const char* {binaryModuleName}Branch;");
+            if (project.VersionControlCommit.Length != 0)
+                contents.AppendLine($"extern \"C\" {binaryModuleNameUpper}_API const char* {binaryModuleName}Commit;");
             GenerateCppBinaryModuleHeader?.Invoke(buildData, binaryModule, contents);
             Utilities.WriteFileIfChanged(binaryModuleHeaderPath, contents.ToString());
 
@@ -3261,15 +3421,15 @@ namespace Flax.Build.Bindings
             contents.AppendLine($"extern \"C\" BinaryModule* GetBinaryModule{binaryModuleName}()");
             contents.AppendLine("{");
             if (useCSharp)
-            {
                 contents.AppendLine($"    static NativeBinaryModule module(\"{binaryModuleName}\");");
-            }
             else
-            {
                 contents.AppendLine($"    static NativeOnlyBinaryModule module(\"{binaryModuleName}\");");
-            }
             contents.AppendLine("    return &module;");
             contents.AppendLine("}");
+            if (project.VersionControlBranch.Length != 0)
+                contents.AppendLine($"extern \"C\" const char* {binaryModuleName}Branch = \"{project.VersionControlBranch}\";");
+            if (project.VersionControlCommit.Length != 0)
+                contents.AppendLine($"extern \"C\" const char* {binaryModuleName}Commit = \"{project.VersionControlCommit}\";");
             GenerateCppBinaryModuleSource?.Invoke(buildData, binaryModule, contents);
             Utilities.WriteFileIfChanged(binaryModuleSourcePath, contents.ToString());
             PutStringBuilder(contents);

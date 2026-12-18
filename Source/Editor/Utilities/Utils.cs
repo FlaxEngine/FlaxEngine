@@ -387,7 +387,7 @@ namespace FlaxEditor.Utilities
                 transforms[i] = nodes[i].Transform;
                 if (nodes[i] is ActorNode actorNode)
                 {
-                    bounds = BoundingBox.Merge(bounds, actorNode.Actor.BoxWithChildren);
+                    bounds = BoundingBox.Merge(bounds, actorNode.Actor.BoundingBoxWithChildren);
                 }
             }
             return transforms;
@@ -408,10 +408,19 @@ namespace FlaxEditor.Utilities
         /// </summary>
         /// <param name="parentLayout">The parent layout element.</param>
         /// <param name="assetItem">The asset item to get the import path of.</param>
-        public static void CreateImportPathUI(CustomEditors.LayoutElementsContainer parentLayout, Content.BinaryAssetItem assetItem)
+        /// <param name="reimportButton">Optional toolstrip button to link reimport path as tooltip.</param>
+        public static void CreateImportPathUI(CustomEditors.LayoutElementsContainer parentLayout, Content.BinaryAssetItem assetItem, GUI.ToolStripButton reimportButton = null)
         {
             assetItem.GetImportPath(out var path);
             CreateImportPathUI(parentLayout, path);
+            if (reimportButton != null)
+            {
+                reimportButton.TooltipText = "Reimport asset";
+                if (!string.IsNullOrEmpty(path))
+                {
+                    reimportButton.TooltipText += $"\n({path})";
+                }
+            }
         }
 
         /// <summary>
@@ -667,310 +676,6 @@ namespace FlaxEditor.Utilities
             stream.Write(value.Size.Y);
         }
 
-        internal static void ReadCommonValue(this BinaryReader stream, ref object value)
-        {
-            byte type = stream.ReadByte();
-
-            switch (type)
-            {
-            case 0: // CommonType::Bool:
-                value = stream.ReadByte() != 0;
-                break;
-            case 1: // CommonType::Integer:
-            {
-                value = stream.ReadInt32();
-            }
-                break;
-            case 2: // CommonType::Float:
-            {
-                value = stream.ReadSingle();
-            }
-                break;
-            case 3: // CommonType::Vector2:
-            {
-                value = stream.ReadFloat2();
-            }
-                break;
-            case 4: // CommonType::Vector3:
-            {
-                value = stream.ReadFloat3();
-            }
-                break;
-            case 5: // CommonType::Vector4:
-            {
-                value = stream.ReadFloat4();
-            }
-                break;
-            case 6: // CommonType::Color:
-            {
-                value = stream.ReadColor();
-            }
-                break;
-            case 7: // CommonType::Guid:
-            {
-                value = stream.ReadGuid();
-            }
-                break;
-            case 8: // CommonType::String:
-            {
-                int length = stream.ReadInt32();
-                if (length <= 0)
-                {
-                    value = string.Empty;
-                }
-                else
-                {
-                    var data = new char[length];
-                    for (int i = 0; i < length; i++)
-                    {
-                        var c = stream.ReadUInt16();
-                        data[i] = (char)(c ^ 953);
-                    }
-                    value = new string(data);
-                }
-                break;
-            }
-            case 9: // CommonType::Box:
-            {
-                value = new BoundingBox(new Vector3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()),
-                                        new Vector3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()));
-            }
-                break;
-            case 10: // CommonType::Rotation:
-            {
-                value = stream.ReadQuaternion();
-            }
-                break;
-            case 11: // CommonType::Transform:
-            {
-                value = new Transform(new Vector3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()),
-                                      new Quaternion(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()),
-                                      new Float3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()));
-            }
-                break;
-            case 12: // CommonType::Sphere:
-            {
-                value = new BoundingSphere(new Vector3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()),
-                                           stream.ReadSingle());
-            }
-                break;
-            case 13: // CommonType::Rect:
-            {
-                value = new Rectangle(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle());
-            }
-                break;
-            case 15: // CommonType::Matrix
-            {
-                value = new Matrix(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(),
-                                   stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(),
-                                   stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(),
-                                   stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle());
-                break;
-            }
-            case 16: // CommonType::Blob
-            {
-                int length = stream.ReadInt32();
-                value = stream.ReadBytes(length);
-                break;
-            }
-            case 18: // CommonType::Ray
-            {
-                value = new Ray(new Vector3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()),
-                                new Vector3(stream.ReadSingle(), stream.ReadSingle(), stream.ReadSingle()));
-                break;
-            }
-            case 19: // CommonType::Int2
-            {
-                value = stream.ReadInt2();
-                break;
-            }
-            case 20: // CommonType::Int3
-            {
-                value = stream.ReadInt3();
-                break;
-            }
-            case 21: // CommonType::Int4
-            {
-                value = stream.ReadInt4();
-                break;
-            }
-            default: throw new SystemException();
-            }
-        }
-
-        internal static void WriteCommonValue(this BinaryWriter stream, object value)
-        {
-            if (value is bool asBool)
-            {
-                stream.Write((byte)0);
-                stream.Write((byte)(asBool ? 1 : 0));
-            }
-            else if (value is int asInt)
-            {
-                stream.Write((byte)1);
-                stream.Write(asInt);
-            }
-            else if (value is long asLong)
-            {
-                stream.Write((byte)1);
-                stream.Write((int)asLong);
-            }
-            else if (value is float asFloat)
-            {
-                stream.Write((byte)2);
-                stream.Write(asFloat);
-            }
-            else if (value is double asDouble)
-            {
-                stream.Write((byte)2);
-                stream.Write((float)asDouble);
-            }
-            else if (value is Vector2 asVector2)
-            {
-                stream.Write((byte)3);
-                stream.Write((float)asVector2.X);
-                stream.Write((float)asVector2.Y);
-            }
-            else if (value is Vector3 asVector3)
-            {
-                stream.Write((byte)4);
-                stream.Write((float)asVector3.X);
-                stream.Write((float)asVector3.Y);
-                stream.Write((float)asVector3.Z);
-            }
-            else if (value is Vector4 asVector4)
-            {
-                stream.Write((byte)5);
-                stream.Write((float)asVector4.X);
-                stream.Write((float)asVector4.Y);
-                stream.Write((float)asVector4.Z);
-                stream.Write((float)asVector4.W);
-            }
-            else if (value is Color asColor)
-            {
-                stream.Write((byte)6);
-                stream.Write(asColor.R);
-                stream.Write(asColor.G);
-                stream.Write(asColor.B);
-                stream.Write(asColor.A);
-            }
-            else if (value is Guid asGuid)
-            {
-                stream.Write((byte)7);
-                stream.WriteGuid(ref asGuid);
-            }
-            else if (value is string asString)
-            {
-                stream.Write((byte)8);
-                stream.Write(asString.Length);
-                for (int i = 0; i < asString.Length; i++)
-                    stream.Write((ushort)(asString[i] ^ -14));
-            }
-            else if (value is BoundingBox asBox)
-            {
-                stream.Write((byte)9);
-                stream.Write((float)asBox.Minimum.X);
-                stream.Write((float)asBox.Minimum.Y);
-                stream.Write((float)asBox.Minimum.Z);
-                stream.Write((float)asBox.Maximum.X);
-                stream.Write((float)asBox.Maximum.Y);
-                stream.Write((float)asBox.Maximum.Z);
-            }
-            else if (value is Quaternion asRotation)
-            {
-                stream.Write((byte)10);
-                stream.Write(asRotation.X);
-                stream.Write(asRotation.Y);
-                stream.Write(asRotation.Z);
-                stream.Write(asRotation.X);
-            }
-            else if (value is Transform asTransform)
-            {
-                stream.Write((byte)11);
-                stream.Write((float)asTransform.Translation.X);
-                stream.Write((float)asTransform.Translation.Y);
-                stream.Write((float)asTransform.Translation.Z);
-                stream.Write(asTransform.Orientation.X);
-                stream.Write(asTransform.Orientation.Y);
-                stream.Write(asTransform.Orientation.Z);
-                stream.Write(asTransform.Orientation.X);
-                stream.Write(asTransform.Scale.X);
-                stream.Write(asTransform.Scale.Y);
-                stream.Write(asTransform.Scale.Z);
-            }
-            else if (value is BoundingSphere asSphere)
-            {
-                stream.Write((byte)12);
-                stream.Write((float)asSphere.Center.X);
-                stream.Write((float)asSphere.Center.Y);
-                stream.Write((float)asSphere.Center.Z);
-                stream.Write((float)asSphere.Radius);
-            }
-            else if (value is Rectangle asRect)
-            {
-                stream.Write((byte)13);
-                stream.Write(asRect.Location.X);
-                stream.Write(asRect.Location.Y);
-                stream.Write(asRect.Size.X);
-                stream.Write(asRect.Size.Y);
-            }
-            else if (value is Matrix asMatrix)
-            {
-                stream.Write((byte)15);
-                stream.Write(asMatrix.M11);
-                stream.Write(asMatrix.M12);
-                stream.Write(asMatrix.M13);
-                stream.Write(asMatrix.M14);
-                stream.Write(asMatrix.M21);
-                stream.Write(asMatrix.M22);
-                stream.Write(asMatrix.M23);
-                stream.Write(asMatrix.M24);
-                stream.Write(asMatrix.M31);
-                stream.Write(asMatrix.M32);
-                stream.Write(asMatrix.M33);
-                stream.Write(asMatrix.M34);
-                stream.Write(asMatrix.M41);
-                stream.Write(asMatrix.M42);
-                stream.Write(asMatrix.M43);
-                stream.Write(asMatrix.M44);
-            }
-            else if (value is byte[] asBlob)
-            {
-                stream.Write((byte)16);
-                stream.Write(asBlob.Length);
-                stream.Write(asBlob);
-            }
-            else if (value is Ray asRay)
-            {
-                stream.Write((byte)18);
-                stream.Write((float)asRay.Position.X);
-                stream.Write((float)asRay.Position.Y);
-                stream.Write((float)asRay.Position.Z);
-                stream.Write((float)asRay.Direction.X);
-                stream.Write((float)asRay.Direction.Y);
-                stream.Write((float)asRay.Direction.Z);
-            }
-            else if (value is Int2 asInt2)
-            {
-                stream.Write((byte)19);
-                stream.Write(asInt2);
-            }
-            else if (value is Int3 asInt3)
-            {
-                stream.Write((byte)20);
-                stream.Write(asInt3);
-            }
-            else if (value is Int4 asInt4)
-            {
-                stream.Write((byte)21);
-                stream.Write(asInt4);
-            }
-            else
-            {
-                throw new NotSupportedException(string.Format("Invalid Common Value type {0}", value != null ? value.GetType().ToString() : "null"));
-            }
-        }
-
         /// <summary>
         /// Shows the source code window.
         /// </summary>
@@ -1135,6 +840,24 @@ namespace FlaxEditor.Utilities
                     property.SetValue(obj, value);
                 }
             }
+        }
+
+        /// <summary>
+        /// Gets the type name for UI. Removes unnecessary characters and filters text. Makes it more user-friendly.
+        /// </summary>
+        /// <param name="type">The type.</param>
+        /// <returns>The result.</returns>
+        public static string GetTypeNameUI(Scripting.ScriptType type)
+        {
+            var name = type.ToString();
+
+            // Don't format interfaces to maintain code-name (eg. prefix 'I')
+            if (type.IsInterface)
+                return name;
+            if (type.IsGenericType && name.StartsWith("ScriptingObjectInterfaceReference", StringComparison.Ordinal))
+                return type.GetGenericArguments()[0].GetTypeDisplayName();
+
+            return GetPropertyNameUI(name);
         }
 
         /// <summary>
@@ -1542,7 +1265,7 @@ namespace FlaxEditor.Utilities
             inputActions.Add(options => options.OpenScriptsProject, () => Editor.Instance.CodeEditing.OpenSolution());
             inputActions.Add(options => options.GenerateScriptsProject, () => Editor.Instance.ProgressReporting.GenerateScriptsProjectFiles.RunAsync());
             inputActions.Add(options => options.RecompileScripts, ScriptsBuilder.Compile);
-            inputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.OutputLogWin.FocusCommand());
+            inputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.ConsoleWin.FocusCommand());
         }
 
         internal static string ToPathProject(string path)
@@ -1582,6 +1305,103 @@ namespace FlaxEditor.Utilities
             while (c != null && !(c is ISceneEditingContext))
                 c = c.Parent;
             return c as ISceneEditingContext;
+        }
+
+        internal static Image AddIcon(this Button button, SpriteHandle sprite, float size, bool centerAll = false)
+        {
+            return AddIcon(button, new SpriteBrush(sprite), size, centerAll);
+        }
+
+        internal static Image AddIcon(this Button button, IBrush brush, float size, bool centerAll = false)
+        {
+            var margin = 1;
+            var x = (button.Width - button.Font.GetFont().MeasureText(button.Text).X) * 0.5f - size - margin;
+            if (centerAll)
+            {
+                // Offset both text and icon towards center point
+                x += size * 0.5f;
+                var m = button.Margin;
+                m.Left += size + margin;
+                button.Margin = m;
+            }
+            return new Image
+            {
+                Brush = brush,
+                Parent = button,
+                AnchorPreset = AnchorPresets.MiddleCenter,
+                Bounds = new Rectangle(x, (button.Height - size) * 0.5f, size, size),
+            };
+        }
+
+        internal static void SetupSearchHighlights(this QueryFilterHelper.Range[] ranges, ref List<Rectangle> highlights, string text, Font font = null)
+        {
+            if (highlights == null)
+                highlights = new List<Rectangle>(ranges.Length);
+            else
+                highlights.Clear();
+            if (font == null)
+                font = Style.Current.FontSmall;
+            for (int i = 0; i < ranges.Length; i++)
+            {
+                var range = ranges[i];
+                var start = font.GetCharPosition(text, range.StartIndex);
+                var end = font.GetCharPosition(text, range.EndIndex);
+                var rect = new Rectangle(start.X - 1, -1, end.X - start.X + 3, 2);
+                highlights.Add(rect);
+            }
+        }
+
+        internal static void DrawSearchHighlights(this List<Rectangle> highlights, Control control, Rectangle textRect)
+        {
+            var style = Style.Current;
+            var color = style.SearchHighlight;
+            var colorBorder = style.SearchHighlightBorder;
+            for (int i = 0; i < highlights.Count; i++)
+            {
+                var rect = highlights[i];
+                rect.Location += textRect.Location;
+                rect.Size.Y += textRect.Height;
+                Render2D.FillRectangle(rect, color);
+                Render2D.DrawRectangle(rect, colorBorder, 0.5f);
+            }
+        }
+
+        internal static bool UseCustomWindowDecorations(bool isMainWindow = false)
+        {
+#if PLATFORM_SDL
+            return Editor.Instance.Options.Options.Interface.WindowDecorations switch
+            {
+                Options.InterfaceOptions.WindowDecorationsType.Auto => !SDLPlatform.SupportsNativeDecorations,
+                Options.InterfaceOptions.WindowDecorationsType.AutoChildOnly => !isMainWindow ? !SDLPlatform.SupportsNativeDecorations : true,
+                Options.InterfaceOptions.WindowDecorationsType.Native => false,
+                Options.InterfaceOptions.WindowDecorationsType.ClientSide => true,
+                _ => throw new ArgumentOutOfRangeException()
+            };
+#elif PLATFORM_WINDOWS
+            return !Editor.Instance.Options.Options.Interface.UseNativeWindowSystem;
+#elif PLATFORM_MAC
+            return Editor.Instance.Options.Options.Interface.WindowDecorations switch
+            {
+                Options.InterfaceOptions.WindowDecorationsType.ClientSide => true,
+                _ => false
+            };
+#else
+            return false;
+#endif
+        }
+
+        internal static bool HideSingleTabWindowTabBars()
+        {
+#if PLATFORM_SDL
+            // We should not hide the tab bars if tab handle is the only way to dock the window
+            bool clientSideDecorations = UseCustomWindowDecorations(false);
+            bool draggableDecorations = clientSideDecorations || SDLPlatform.SupportsNativeDecorationDragging;
+            return draggableDecorations && Editor.Instance.Options.Options.Interface.HideSingleTabWindowTabBars;
+#elif PLATFORM_WINDOWS
+            return Editor.Instance.Options.Options.Interface.HideSingleTabWindowTabBars;
+#else
+            return false;
+#endif
         }
     }
 }

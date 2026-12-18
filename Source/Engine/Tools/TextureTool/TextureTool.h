@@ -37,7 +37,7 @@ API_CLASS(Namespace="FlaxEngine.Tools", Static) class FLAXENGINE_API TextureTool
         API_FIELD(Attributes="EditorOrder(20)")
         bool NeverStream = false;
 
-        // True if disable dynamic texture streaming.
+        // True if texture should be compressed.
         API_FIELD(Attributes="EditorOrder(30)")
         bool Compress = true;
 
@@ -45,7 +45,7 @@ API_CLASS(Namespace="FlaxEngine.Tools", Static) class FLAXENGINE_API TextureTool
         API_FIELD(Attributes="EditorOrder(40)")
         bool IndependentChannels = false;
 
-        // True if use sRGB format for texture data. Recommended for color maps and diffuse color textures.
+        // If checked, indicates that input file should be loaded as an sRGB image. Common for color maps and diffuse/albedo textures.
         API_FIELD(Attributes="EditorOrder(50), EditorDisplay(null, \"sRGB\")")
         bool sRGB = false;
 
@@ -113,7 +113,7 @@ API_CLASS(Namespace="FlaxEngine.Tools", Static) class FLAXENGINE_API TextureTool
         API_FIELD(Attributes="EditorOrder(210), VisibleIf(\"PreserveAlphaCoverage\")")
         float PreserveAlphaCoverageReference = 0.5f;
 
-        // The texture group for streaming (negative if unused). See Streaming Settings.
+        // The index of the texture group for streaming (-1 if unused) - see Streaming Settings. Each Texture Group defines a set of streaming and rendering options for all texture using specific group.
         API_FIELD(Attributes="EditorOrder(300), CustomEditorAlias(\"FlaxEditor.CustomEditors.Dedicated.TextureGroupEditor\")")
         int32 TextureGroup = -1;
 
@@ -136,10 +136,12 @@ API_CLASS(Namespace="FlaxEngine.Tools", Static) class FLAXENGINE_API TextureTool
         void Deserialize(DeserializeStream& stream, ISerializeModifier* modifier) override;
     };
 
+    typedef ImageFormat ImageType;
+
 public:
 #if USE_EDITOR
     /// <summary>
-    /// Checks whenever the given texture file contains alpha channel data with values different than solid fill of 1 (non fully opaque).
+    /// Checks whenever the given texture file contains alpha channel data with values different from solid fill of 1 (non fully opaque).
     /// </summary>
     /// <param name="path">The file path.</param>
     /// <returns>True if has alpha channel, otherwise false.</returns>
@@ -147,7 +149,7 @@ public:
 #endif
 
     /// <summary>
-    /// Imports the texture.
+    /// Imports the texture from file.
     /// </summary>
     /// <param name="path">The file path.</param>
     /// <param name="textureData">The output data.</param>
@@ -155,7 +157,7 @@ public:
     static bool ImportTexture(const StringView& path, TextureData& textureData);
 
     /// <summary>
-    /// Imports the texture.
+    /// Imports the texture from file with custom options.
     /// </summary>
     /// <param name="path">The file path.</param>
     /// <param name="textureData">The output data.</param>
@@ -163,6 +165,15 @@ public:
     /// <param name="errorMsg">The error message container.</param>
     /// <returns>True if fails, otherwise false.</returns>
     static bool ImportTexture(const StringView& path, TextureData& textureData, Options options, String& errorMsg);
+
+    /// <summary>
+    /// Imports the texture from memory.
+    /// </summary>
+    /// <param name="data">The file data.</param>
+    /// <param name="type">The file type.</param>
+    /// <param name="textureData">The output data.</param>
+    /// <returns>True if fails, otherwise false.</returns>
+    static bool ImportTexture(const Span<byte>& data, ImageType type, TextureData& textureData);
 
     /// <summary>
     /// Exports the texture.
@@ -173,7 +184,7 @@ public:
     static bool ExportTexture(const StringView& path, const TextureData& textureData);
 
     /// <summary>
-    /// Converts the specified source texture data into an another format.
+    /// Converts the specified source texture data into another format.
     /// </summary>
     /// <param name="dst">The destination data.</param>
     /// <param name="src">The source data.</param>
@@ -182,7 +193,39 @@ public:
     static bool Convert(TextureData& dst, const TextureData& src, const PixelFormat dstFormat);
 
     /// <summary>
-    /// Resizes the specified source texture data into an another dimensions.
+    /// Converts the specified source texture data into another format.
+    /// </summary>
+    /// <param name="width">The texture width (in pixels).</param>
+    /// <param name="height">The texture height (in pixels).</param>
+    /// <param name="dstFormat">The destination texture pixel format.</param>
+    /// <param name="dstData">The destination texture data.</param>
+    /// <param name="dstRowPitch">The destination texture row pitch (in bytes).</param>
+    /// <param name="srcFormat">The source texture pixel format.</param>
+    /// <param name="srcData">The source texture data.</param>
+    /// <param name="srcRowPitch">The source texture row pitch (in bytes).</param>
+    /// <returns>True if fails, otherwise false.</returns>
+    static bool Convert(int32 width, int32 height, PixelFormat dstFormat, Span<byte> dstData, uint32 dstRowPitch, PixelFormat srcFormat, const Span<byte> srcData, uint32 srcRowPitch);
+
+    /// <summary>
+    /// Generates the mip map data.
+    /// </summary>
+    /// <remarks>
+    /// Compressed formats are not supported. Point filter supports all types and preserves texture edge values.
+    /// </remarks>
+    /// <param name="width">The width (in pixels) of the source texture to generate mip from (mip is half of it but non-zero).</param>
+    /// <param name="height">The height (in pixels) of the source texture to generate mip from (mip is half of it but non-zero).</param>
+    /// <param name="format">Format of the textrue pixels.</param>
+    /// <param name="data">The source texture data.</param>
+    /// <param name="dataRowPitch">The source texture data row pitch (in bytes).</param>
+    /// <param name="mipData">The destination texture mip data (has to be allocated).</param>
+    /// <param name="mipRowPitch">The destination texture mip data row pitch (in bytes).</param>
+    /// <param name="linear">True if use linear filer, otherwise point filtering.</param>
+    /// <param name="arraySize">Texture array size (6 for cubemap, 1 for 2D textures).</param>
+    /// <returns>True if failed, otherwise false.</returns>
+    static bool GenerateMip(int32 width, int32 height, PixelFormat format, Span<byte> data, uint32 dataRowPitch, Span<byte> mipData, uint32 mipRowPitch, bool linear = false, int32 arraySize = 1);
+
+    /// <summary>
+    /// Resizes the specified source texture data into another dimensions.
     /// </summary>
     /// <param name="dst">The destination data.</param>
     /// <param name="src">The source data.</param>
@@ -191,45 +234,61 @@ public:
     /// <returns>True if fails, otherwise false.</returns>
     static bool Resize(TextureData& dst, const TextureData& src, int32 dstWidth, int32 dstHeight);
 
+    /// <summary>
+    /// Updates the texture data. Supports transcoding source data (eg. Basis).
+    /// </summary>
+    /// <param name="context">The GPU context.</param>
+    /// <param name="texture">The destination GPU texture. It has to be allocated.</param>
+    /// <param name="arrayIndex">The destination surface index in the texture array.</param>
+    /// <param name="mipIndex">The absolute index of the mip map to update.</param>
+    /// <param name="data">The buffer with texture the data.</param>
+    /// <param name="rowPitch">The row pitch (in bytes) of the input data.</param>
+    /// <param name="slicePitch">The slice pitch (in bytes) of the input data.</param>
+    /// <param name="dataFormat">The format of the data. If different then GPU texture format then runtime conversion might happen.</param>
+    static bool UpdateTexture(GPUContext* context, GPUTexture* texture, int32 arrayIndex, int32 mipIndex, Span<byte> data, uint32 rowPitch, uint32 slicePitch, PixelFormat dataFormat);
+
+    /// <summary>
+    /// Calculates the runtime format for the texture pixels based on the texture type and input texture data (format and size). Checks the current GPUDevice formats support.
+    /// </summary>
+    /// <param name="textureType">Type fo the texture that hints it's usage.</param>
+    /// <param name="dataFormat">The existing texture data format (ideally to preserve to avoid conversions).</param>
+    /// <param name="width">Width of the texture (in pixels).</param>
+    /// <param name="height">Height of the texture (in pixels).</param>
+    /// <param name="sRGB">Indicates that texture data is stored in sRGB color space.</param>
+    /// <returns>Resolved pixel format for the GPU Texture.</returns>
+    static PixelFormat GetTextureFormat(TextureFormatType textureType, PixelFormat dataFormat, int32 width, int32 height, bool sRGB);
+
 public:
-    static PixelFormat ToPixelFormat(TextureFormatType format, int32 width, int32 height, bool canCompress);
+    static PixelFormat ToPixelFormat(TextureFormatType format, int32 width, int32 height, bool canCompress = true);
+#if USE_EDITOR
+    static bool WriteTextureData(BytesContainer& result, const TextureData& textureData, int32 mipIndex);
+#endif
 
 private:
-    enum class ImageType
-    {
-        DDS,
-        TGA,
-        PNG,
-        BMP,
-        GIF,
-        TIFF,
-        JPEG,
-        HDR,
-        RAW,
-        EXR,
-        Internal,
-    };
-
     static bool GetImageType(const StringView& path, ImageType& type);
     static bool Transform(TextureData& texture, const Function<void(Color&)>& transformation);
 
 #if COMPILE_WITH_DIRECTXTEX
     static bool ExportTextureDirectXTex(ImageType type, const StringView& path, const TextureData& textureData);
-    static bool ImportTextureDirectXTex(ImageType type, const StringView& path, TextureData& textureData, bool& hasAlpha);
-    static bool ImportTextureDirectXTex(ImageType type, const StringView& path, TextureData& textureData, const Options& options, String& errorMsg, bool& hasAlpha);
+    static bool ImportTextureDirectXTex(ImageType type, Span<byte> bytes, TextureData& textureData, bool& hasAlpha);
+    static bool ImportTextureDirectXTex(ImageType type, Span<byte> bytes, TextureData& textureData, const Options& options, String& errorMsg, bool& hasAlpha);
     static bool ConvertDirectXTex(TextureData& dst, const TextureData& src, const PixelFormat dstFormat);
     static bool ResizeDirectXTex(TextureData& dst, const TextureData& src, int32 dstWidth, int32 dstHeight);
 #endif
 #if COMPILE_WITH_STB
     static bool ExportTextureStb(ImageType type, const StringView& path, const TextureData& textureData);
-    static bool ImportTextureStb(ImageType type, const StringView& path, TextureData& textureData, bool& hasAlpha);
-    static bool ImportTextureStb(ImageType type, const StringView& path, TextureData& textureData, const Options& options, String& errorMsg, bool& hasAlpha);
+    static bool ImportTextureStb(ImageType type, Span<byte> bytes, TextureData& textureData, bool& hasAlpha);
+    static bool ImportTextureStb(ImageType type, Span<byte> bytes, TextureData& textureData, const Options& options, String& errorMsg, bool& hasAlpha);
     static bool ConvertStb(TextureData& dst, const TextureData& src, const PixelFormat dstFormat);
     static bool ResizeStb(PixelFormat format, TextureMipData& dstMip, const TextureMipData& srcMip, int32 dstMipWidth, int32 dstMipHeight);
     static bool ResizeStb(TextureData& dst, const TextureData& src, int32 dstWidth, int32 dstHeight);
 #endif
 #if COMPILE_WITH_ASTC
-    static bool ConvertAstc(TextureData& dst, const TextureData& src, const PixelFormat dstFormat);
+    static bool ConvertAstc(TextureData& dst, const TextureData& src, PixelFormat dstFormat);
+#endif
+#if COMPILE_WITH_BASISU
+    static bool ConvertBasisUniversal(TextureData& dst, const TextureData& src);
+    static bool UpdateTextureBasisUniversal(GPUContext* context, GPUTexture* texture, int32 arrayIndex, int32 mipIndex, Span<byte> data, uint32 rowPitch, uint32 slicePitch, PixelFormat dataFormat);
 #endif
 };
 

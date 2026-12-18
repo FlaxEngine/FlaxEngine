@@ -1,13 +1,13 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using FlaxEditor.Actions;
+using FlaxEditor.Content;
 using FlaxEditor.CustomEditors.Editors;
 using FlaxEditor.CustomEditors.Elements;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.GUI.Tree;
 using FlaxEditor.Scripting;
-using FlaxEditor.Windows.Assets;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Json;
@@ -55,9 +55,8 @@ namespace FlaxEditor.CustomEditors.Dedicated
             {
                 // TODO: consider editing more than one instance of the same prefab asset at once
 
-                var prefab = FlaxEngine.Content.LoadAsync<Prefab>(actor.PrefabID);
-                // TODO: don't stall here?
-                if (prefab && !prefab.WaitForLoaded())
+                var prefab = FlaxEngine.Content.Load<Prefab>(actor.PrefabID);
+                if (prefab)
                 {
                     var prefabObjectId = actor.PrefabObjectID;
                     var prefabInstance = prefab.GetDefaultInstance(ref prefabObjectId);
@@ -108,15 +107,19 @@ namespace FlaxEditor.CustomEditors.Dedicated
 
             base.Initialize(layout);
 
-            // Add custom settings button to General group
+            // Customize 'General' actor properties tab
             for (int i = 0; i < layout.Children.Count; i++)
             {
                 if (layout.Children[i] is GroupElement group && group.Panel.HeaderText == "General")
                 {
+                    // Inject tooltip
                     if (actor != null)
                         group.Panel.TooltipText = Surface.SurfaceUtils.GetVisualScriptTypeDescription(TypeUtils.GetObjectType(actor));
+
+                    // Add settings button
                     var settingsButton = group.AddSettingsButton();
                     settingsButton.Clicked += OnSettingsButtonClicked;
+
                     break;
                 }
             }
@@ -154,7 +157,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             cm.AddButton("Edit actor type", OnClickEditActorType).Enabled = item != null;
             var showButton = cm.AddButton("Show in content window", OnClickShowActorType);
             showButton.Enabled = item != null;
-            showButton.Icon = Editor.Instance.Icons.Search12;
+            showButton.Icon = Editor.Instance.Icons.Generic_Search;
             cm.Show(image, image.Size);
         }
 
@@ -169,8 +172,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             var actor = (Actor)Values[0];
             var scriptType = TypeUtils.GetType(actor.TypeName);
             var item = scriptType.ContentItem;
-            if (item != null)
-                Editor.Instance.ContentEditing.Open(item);
+            Editor.Instance.ContentEditing.Open(item);
         }
 
         private void OnClickShowActorType()
@@ -178,8 +180,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             var actor = (Actor)Values[0];
             var scriptType = TypeUtils.GetType(actor.TypeName);
             var item = scriptType.ContentItem;
-            if (item != null)
-                Editor.Instance.Windows.ContentWin.Select(item);
+            Editor.Instance.Windows.ContentWin.Select(item);
         }
 
         /// <inheritdoc />
@@ -203,7 +204,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 //Presenter.BuildLayoutOnUpdate();
 
                 // Better way is to just update the reference value using the new default instance of the prefab, created after changes apply
-                if (Values != null && prefab && !prefab.WaitForLoaded())
+                if (Values != null && (Actor)Values[0] && prefab && !prefab.WaitForLoaded())
                 {
                     var actor = (Actor)Values[0];
                     var prefabObjectId = actor.PrefabObjectID;
@@ -248,7 +249,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             // Actor or Script
             else if (editor.Values[0] is SceneObject sceneObject)
             {
-                node.TextColor = sceneObject.HasPrefabLink ? FlaxEngine.GUI.Style.Current.ProgressNormal : FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                node.TextColor = sceneObject.HasPrefabLink ? Color.FromRGB(Utilities.Constants.ColorPrefab) : FlaxEngine.GUI.Style.Current.BackgroundSelected;
                 if (editor.Values.Info != ScriptMemberInfo.Null)
                 {
                     if (editor.Values.GetAttributes().FirstOrDefault(x => x is EditorDisplayAttribute) is EditorDisplayAttribute editorDisplayAttribute && !string.IsNullOrEmpty(editorDisplayAttribute.Name))

@@ -8,20 +8,20 @@
 /// <summary>
 /// A special type of volume that defines the area of the scene in which navigation is restricted (eg. higher traversal cost or dynamic obstacle block).
 /// </summary>
-API_CLASS(Attributes="ActorContextMenu(\"New/Navigation/Nav Modifier Volume\"), ActorToolbox(\"Other\")") class FLAXENGINE_API NavModifierVolume : public BoxVolume
+API_CLASS(Attributes="ActorContextMenu(\"New/Navigation/Nav Modifier\"), ActorToolbox(\"Other\")") class FLAXENGINE_API NavModifierVolume : public BoxVolume
 {
     DECLARE_SCENE_OBJECT(NavModifierVolume);
 public:
     /// <summary>
     /// The agent types used by this navmesh modifier volume (from navigation settings). Can be used to adjust navmesh for a certain set of agents.
     /// </summary>
-    API_FIELD(Attributes="EditorDisplay(\"Navigation\"), EditorOrder(10)")
+    API_FIELD(Attributes="EditorDisplay(\"Nav Modifier\"), EditorOrder(10)")
     NavAgentMask AgentsMask;
 
     /// <summary>
     /// The name of the nav area to apply within the modifiers volume. Nav area properties are picked from the Navigation Settings asset.
     /// </summary>
-    API_FIELD(Attributes="EditorDisplay(\"Navigation\"), EditorOrder(20)")
+    API_FIELD(Attributes="EditorDisplay(\"Nav Modifier\"), EditorOrder(20)")
     String AreaName;
 
 public:

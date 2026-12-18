@@ -162,7 +162,7 @@ namespace FlaxEngine.Windows.Search
             /// <inheritdoc />
             protected override bool OnMouseDoubleClickHeader(ref Float2 location, MouseButton button)
             {
-                if (Navigate != null)
+                if (button == MouseButton.Left && Navigate != null)
                 {
                     Navigate.Invoke(this);
                     return true;
@@ -214,7 +214,7 @@ namespace FlaxEngine.Windows.Search
         : base(editor, true, ScrollBars.Vertical)
         {
             Title = "Content Search";
-            Icon = Editor.Icons.Search64;
+            Icon = Editor.Icons.Generic_Search;
 
             // Setup UI
             var topPanel = new ContainerControl

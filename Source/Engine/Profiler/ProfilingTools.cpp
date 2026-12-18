@@ -29,6 +29,7 @@ public:
 };
 
 ProfilingToolsService ProfilingToolsServiceInstance;
+double LastInputLatency = 0;
 
 void ProfilingToolsService::Update()
 {
@@ -45,13 +46,15 @@ void ProfilingToolsService::Update()
         stats.MemoryGPU.Used = GPUDevice::Instance->GetMemoryUsage();
         stats.FPS = Engine::GetFramesPerSecond();
 
-        stats.UpdateTimeMs = static_cast<float>(Time::Update.LastLength * 1000.0);
-        stats.PhysicsTimeMs = static_cast<float>(Time::Physics.LastLength * 1000.0);
-        stats.DrawCPUTimeMs = static_cast<float>(Time::Draw.LastLength * 1000.0);
+        stats.UpdateTimeMs = Math::Max(static_cast<float>(Time::Update.LastLength * 1000.0), 0.0f);
+        stats.PhysicsTimeMs = Math::Max(static_cast<float>(Time::Physics.LastLength * 1000.0), 0.0f);
+        stats.DrawCPUTimeMs = Math::Max(static_cast<float>(Time::Draw.LastLength * 1000.0), 0.0f);
 
         float presentTime;
         ProfilerGPU::GetLastFrameData(stats.DrawGPUTimeMs, presentTime, stats.DrawStats);
         stats.DrawCPUTimeMs = Math::Max(stats.DrawCPUTimeMs - presentTime, 0.0f); // Remove swapchain present wait time to exclude from drawing on CPU
+
+        stats.InputLatencyMs = (float)(LastInputLatency * 1000.0);
     }
 
     // Extract CPU profiler events

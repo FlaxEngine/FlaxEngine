@@ -13,7 +13,7 @@ namespace FlaxEngine.Gizmo;
 /// </summary>
 public sealed class ViewportRubberBandSelector
 {
-    private bool _isMosueCaptured;
+    private bool _isMouseCaptured;
     private bool _isRubberBandSpanning;
     private bool _tryStartRubberBand;
     private Float2 _cachedStartingMousePosition;
@@ -36,11 +36,12 @@ public sealed class ViewportRubberBandSelector
     /// Triggers the start of a rubber band selection.
     /// </summary>
     /// <returns>True if selection started, otherwise false.</returns>
-    public bool TryStartingRubberBandSelection()
+    public bool TryStartingRubberBandSelection(Float2 mousePosition)
     {
         if (!_isRubberBandSpanning && _owner.Gizmos.Active != null && !_owner.Gizmos.Active.IsControllingMouse && !_owner.IsRightMouseButtonDown)
         {
             _tryStartRubberBand = true;
+            _cachedStartingMousePosition = mousePosition;
             return true;
         }
         return false;
@@ -52,9 +53,9 @@ public sealed class ViewportRubberBandSelector
     /// <returns>Returns true if rubber band is currently spanning</returns>
     public bool ReleaseRubberBandSelection()
     {
-        if (_isMosueCaptured)
+        if (_isMouseCaptured)
         {
-            _isMosueCaptured = false;
+            _isMouseCaptured = false;
             _owner.Viewport.EndMouseCapture();
         }
         if (_tryStartRubberBand)
@@ -82,12 +83,15 @@ public sealed class ViewportRubberBandSelector
             return;
         }
 
-        if (_tryStartRubberBand && (Mathf.Abs(_owner.MouseDelta.X) > 0.1f || Mathf.Abs(_owner.MouseDelta.Y) > 0.1f) && canStart)
+        if (_tryStartRubberBand && canStart)
         {
-            _isRubberBandSpanning = true;
-            _cachedStartingMousePosition = mousePosition;
-            _rubberBandRect = new Rectangle(_cachedStartingMousePosition, Float2.Zero);
-            _tryStartRubberBand = false;
+            var delta = mousePosition - _cachedStartingMousePosition;
+            if (Mathf.Abs(delta.X) > 0.1f || Mathf.Abs(delta.Y) > 0.1f)
+            {
+                _isRubberBandSpanning = true;
+                _rubberBandRect = new Rectangle(_cachedStartingMousePosition, Float2.Zero);
+                _tryStartRubberBand = false;
+            }
         }
         else if (_isRubberBandSpanning && _owner.Gizmos.Active != null && !_owner.Gizmos.Active.IsControllingMouse && !_owner.IsRightMouseButtonDown)
         {
@@ -95,9 +99,9 @@ public sealed class ViewportRubberBandSelector
             _rubberBandRect.Height = mousePosition.Y - _cachedStartingMousePosition.Y;
             if (_lastRubberBandRect != _rubberBandRect)
             {
-                if (!_isMosueCaptured)
+                if (!_isMouseCaptured)
                 {
-                    _isMosueCaptured = true;
+                    _isMouseCaptured = true;
                     _owner.Viewport.StartMouseCapture();
                 }
                 UpdateRubberBand();
@@ -136,6 +140,16 @@ public sealed class ViewportRubberBandSelector
         }
     }
 
+    internal static void FixRect(ref Rectangle selection)
+    {
+        if (selection.Size.X < 0 || selection.Size.Y < 0)
+        {
+            // Make sure we have a well-formed rectangle i.e. size is positive and X/Y is upper left corner
+            selection.Location = Float2.Min(selection.Location, selection.Location + selection.Size);
+            selection.Size = Float2.Abs(selection.Size);
+        }
+    }
+
     private void UpdateRubberBand()
     {
         Profiler.BeginEvent("UpdateRubberBand");
@@ -143,16 +157,7 @@ public sealed class ViewportRubberBandSelector
         // Select rubberbanded rect actor nodes
         var adjustedRect = _rubberBandRect;
         _lastRubberBandRect = _rubberBandRect;
-        if (adjustedRect.Width < 0 || adjustedRect.Height < 0)
-        {
-            // Make sure we have a well-formed rectangle i.e. size is positive and X/Y is upper left corner
-            var size = adjustedRect.Size;
-            adjustedRect.X = Mathf.Min(adjustedRect.X, adjustedRect.X + adjustedRect.Width);
-            adjustedRect.Y = Mathf.Min(adjustedRect.Y, adjustedRect.Y + adjustedRect.Height);
-            size.X = Mathf.Abs(size.X);
-            size.Y = Mathf.Abs(size.Y);
-            adjustedRect.Size = size;
-        }
+        FixRect(ref adjustedRect);
 
         // Get hits from graph nodes
         if (_nodesCache == null)
@@ -178,7 +183,7 @@ public sealed class ViewportRubberBandSelector
             var a = node.Actor;
 
             // Skip actor if outside of view frustum
-            var actorBox = a.EditorBox;
+            var actorBox = a.EditorBoundingBox;
             if (projection.FrustumCull(ref actorBox) == ContainmentType.Disjoint)
                 continue;
 
@@ -259,9 +264,9 @@ public sealed class ViewportRubberBandSelector
     /// <returns>True if rubber band was active before stopping.</returns>
     public bool StopRubberBand()
     {
-        if (_isMosueCaptured)
+        if (_isMouseCaptured)
         {
-            _isMosueCaptured = false;
+            _isMouseCaptured = false;
             _owner.Viewport.EndMouseCapture();
         }
         var result = _tryStartRubberBand;

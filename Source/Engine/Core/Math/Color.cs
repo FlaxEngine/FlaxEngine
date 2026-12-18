@@ -11,7 +11,7 @@ namespace FlaxEngine
 #if FLAX_EDITOR
     [System.ComponentModel.TypeConverter(typeof(TypeConverters.ColorConverter))]
 #endif
-    partial struct Color
+    partial struct Color : Json.ICustomValueEquals
     {
         /// <summary>
         /// The size of the <see cref="Color" /> type, in bytes.
@@ -83,6 +83,11 @@ namespace FlaxEngine
         }
 
         /// <summary>
+        ///  Gets the brightness of the color
+        /// </summary>
+        public float Brightness => R * 0.299f + G * 0.587f + B * 0.114f;
+
+        /// <summary>
         /// Returns the minimum color component value: Min(r,g,b).
         /// </summary>
         public float MinColorComponent => Mathf.Min(Mathf.Min(R, G), B);
@@ -106,6 +111,16 @@ namespace FlaxEngine
         /// Gets a sum of the component values.
         /// </summary>
         public float ValuesSum => R + G + B + A;
+
+        /// <summary>
+        /// Returns true if color is fully transparent (all components are equal zero).
+        /// </summary>
+        public bool IsTransparent => Mathf.IsZero(R + G + B + A);
+
+        /// <summary>
+        /// Returns true if color has opacity channel in use (different from 1).
+        /// </summary>
+        public bool HasOpacity => !Mathf.IsOne(A);
 
         /// <summary>
         /// Constructs a new Color with given r,g,b,a component.
@@ -194,6 +209,13 @@ namespace FlaxEngine
             G = values[1];
             B = values[2];
             A = values[3];
+        }
+
+        /// <inheritdoc />
+        public bool ValueEquals(object other)
+        {
+            var o = (Color)other;
+            return Equals(ref o);
         }
 
         /// <inheritdoc />

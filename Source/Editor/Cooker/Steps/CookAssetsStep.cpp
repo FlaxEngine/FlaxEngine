@@ -50,6 +50,10 @@
 #endif
 #include "FlaxEngine.Gen.h"
 
+#ifndef REVERSE_Z
+#define REVERSE_Z 0
+#endif
+
 Dictionary<String, CookAssetsStep::ProcessAssetFunc> CookAssetsStep::AssetProcessors;
 
 void IBuildCache::InvalidateCacheShaders()
@@ -231,6 +235,16 @@ void CookAssetsStep::CacheData::Load(CookingData& data)
     if (buildSettings->ShadersGenerateDebugData != Settings.Global.ShadersGenerateDebugData)
     {
         LOG(Info, "{0} option has been modified.", TEXT("ShadersGenerateDebugData"));
+        invalidateShaders = true;
+    }
+    if (REVERSE_Z != Settings.Global.ShadersReverseZ)
+    {
+        LOG(Info, "{0} option has been modified.", TEXT("ShadersReverseZ"));
+        invalidateShaders = true;
+    }
+    if ((data.Configuration != BuildConfiguration::Release) != Settings.Global.ShadersDevelopment)
+    {
+        LOG(Info, "{0} option has been modified.", TEXT("ShadersDevelopment"));
         invalidateShaders = true;
     }
 #if PLATFORM_TOOLS_WINDOWS
@@ -423,7 +437,9 @@ bool ProcessShaderBase(CookAssetsStep::AssetCookData& data, ShaderAssetBase* ass
     options.NoOptimize = data.Cache.Settings.Global.ShadersNoOptimize;
     options.GenerateDebugData = data.Cache.Settings.Global.ShadersGenerateDebugData;
     options.TreatWarningsAsErrors = false;
+    options.DevelopmentShaders = data.Cache.Settings.Global.ShadersDevelopment;
     options.Output = &cacheStream;
+    options.Platform = data.Data.Tools->GetPlatform();
     Array<String> includes;
 
 #define COMPILE_PROFILE(profile, cacheChunk) \
@@ -569,6 +585,14 @@ bool ProcessShaderBase(CookAssetsStep::AssetCookData& data, ShaderAssetBase* ass
     {
         const char* platformDefineName = "PLATFORM_IOS";
         COMPILE_PROFILE(Vulkan_SM5, SHADER_FILE_CHUNK_INTERNAL_VULKAN_SM5_CACHE);
+        break;
+    }
+#endif
+#if PLATFORM_TOOLS_WEB
+    case BuildPlatform::Web:
+    {
+        const char* platformDefineName = "PLATFORM_WEB";
+        COMPILE_PROFILE(WebGPU, SHADER_FILE_CHUNK_INTERNAL_GENERIC_CACHE);
         break;
     }
 #endif
@@ -733,37 +757,8 @@ bool ProcessTextureBase(CookAssetsStep::AssetCookData& data)
     {
         auto chunk = New<FlaxChunk>();
         data.InitData.Header.Chunks[mipIndex] = chunk;
-
-        // Calculate the texture data storage layout
-        uint32 rowPitch, slicePitch;
-        const int32 mipWidth = Math::Max(1, textureData->Width >> mipIndex);
-        const int32 mipHeight = Math::Max(1, textureData->Height >> mipIndex);
-        RenderTools::ComputePitch(textureData->Format, mipWidth, mipHeight, rowPitch, slicePitch);
-        chunk->Data.Allocate(slicePitch * textureData->GetArraySize());
-
-        // Copy array slices into mip data (sequential)
-        for (int32 arrayIndex = 0; arrayIndex < textureData->Items.Count(); arrayIndex++)
-        {
-            auto& mipData = textureData->Items[arrayIndex].Mips[mipIndex];
-            byte* src = mipData.Data.Get();
-            byte* dst = chunk->Data.Get() + (slicePitch * arrayIndex);
-
-            // Faster path if source and destination data layout matches
-            if (rowPitch == mipData.RowPitch && slicePitch == mipData.DepthPitch)
-            {
-                Platform::MemoryCopy(dst, src, slicePitch);
-            }
-            else
-            {
-                const auto copyRowSize = Math::Min(mipData.RowPitch, rowPitch);
-                for (uint32 line = 0; line < mipData.Lines; line++)
-                {
-                    Platform::MemoryCopy(dst, src, copyRowSize);
-                    src += mipData.RowPitch;
-                    dst += rowPitch;
-                }
-            }
-        }
+        if (TextureTool::WriteTextureData(chunk->Data, *textureData, mipIndex))
+            return true;
     }
 
     // Clone any custom asset chunks (eg. sprite atlas data, mips are in 0-13 chunks)
@@ -1096,6 +1091,8 @@ bool CookAssetsStep::Perform(CookingData& data)
     {
         cache.Settings.Global.ShadersNoOptimize = buildSettings->ShadersNoOptimize;
         cache.Settings.Global.ShadersGenerateDebugData = buildSettings->ShadersGenerateDebugData;
+        cache.Settings.Global.ShadersReverseZ = REVERSE_Z;
+        cache.Settings.Global.ShadersDevelopment = data.Configuration != BuildConfiguration::Release;
         cache.Settings.Global.StreamingSettingsAssetId = gameSettings->Streaming;
         cache.Settings.Global.ShadersVersion = GPU_SHADER_CACHE_VERSION;
         cache.Settings.Global.MaterialGraphVersion = MATERIAL_GRAPH_VERSION;
@@ -1367,7 +1364,10 @@ bool CookAssetsStep::Perform(CookingData& data)
             {
                 typeName = e.TypeName;
             }
-            LOG(Info, "{0}: {1:>4} assets of total size {2}", typeName, e.Count, Utilities::BytesToText(e.ContentSize));
+            if (e.Count == 1)
+                LOG(Info, "{0}:    1 asset  of total size {1}", typeName, Utilities::BytesToText(e.ContentSize));
+            else
+                LOG(Info, "{0}: {1:>4} assets of total size {2}", typeName, e.Count, Utilities::BytesToText(e.ContentSize));
         }
         LOG(Info, "");
     }

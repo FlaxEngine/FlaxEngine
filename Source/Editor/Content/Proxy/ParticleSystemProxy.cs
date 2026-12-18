@@ -23,6 +23,9 @@ namespace FlaxEditor.Content
         }
 
         /// <inheritdoc />
+        public override bool EditorDropLivePreview => true;
+
+        /// <inheritdoc />
         public override bool OnEditorDrag(object context)
         {
             return true;
@@ -104,7 +107,7 @@ namespace FlaxEditor.Content
                 return false;
 
             // Ensure assets are ready to be used
-            if (!_preview.HasLoadedAssets)
+            if (!_preview.HasContentLoaded)
                 return false;
             var asset = (ParticleSystem)request.Asset;
             if (!asset.IsLoaded)

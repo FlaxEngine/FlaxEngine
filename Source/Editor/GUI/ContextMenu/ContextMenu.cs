@@ -64,7 +64,7 @@ namespace FlaxEditor.GUI.ContextMenu
         /// <summary>
         /// The items margin.
         /// </summary>
-        protected Margin _itemsMargin = new Margin(16, 0, 2, 0);
+        protected Margin _itemsMargin = new Margin(20, 0, 2, 0);
 
         /// <summary>
         /// The items panel.
@@ -442,6 +442,20 @@ namespace FlaxEditor.GUI.ContextMenu
         }
 
         /// <inheritdoc />
+        protected override void OnShow()
+        {
+            StartTextInput();
+            base.OnShow();
+        }
+
+        /// <inheritdoc />
+        protected override void OnHide()
+        {
+            EndTextInput();
+            base.OnHide();
+        }
+
+        /// <inheritdoc />
         public override bool OnCharInput(char c)
         {
             if (base.OnCharInput(c))
@@ -502,6 +516,7 @@ namespace FlaxEditor.GUI.ContextMenu
             if (base.OnKeyDown(key))
                 return true;
 
+            // Keyboard navigation around the menu
             switch (key)
             {
             case KeyboardKeys.ArrowDown:
@@ -525,6 +540,20 @@ namespace FlaxEditor.GUI.ContextMenu
                         return true;
                     }
                 }
+                break;
+            case KeyboardKeys.ArrowRight:
+                for (int i = 0; i < _panel.Children.Count; i++)
+                {
+                    if (_panel.Children[i] is ContextMenuChildMenu item && item.Visible && item.IsFocused && !item.ContextMenu.IsOpened)
+                    {
+                        item.ShowChild(this);
+                        item.ContextMenu._panel.Children.FirstOrDefault(x => x is ContextMenuButton && x.Visible)?.Focus();
+                        break;
+                    }
+                }
+                break;
+            case KeyboardKeys.ArrowLeft:
+                ParentCM?.RootWindow.Focus();
                 break;
             }
 

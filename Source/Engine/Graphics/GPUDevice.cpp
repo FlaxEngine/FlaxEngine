@@ -19,6 +19,7 @@
 #include "Engine/Content/Assets/Material.h"
 #include "Engine/Content/Content.h"
 #include "Engine/Content/SoftAssetReference.h"
+#include "Engine/Core/Collections/Sorting.h"
 #include "Engine/Render2D/Render2D.h"
 #include "Engine/Engine/CommandLine.h"
 #include "Engine/Engine/Engine.h"
@@ -57,6 +58,9 @@ void GPUResourcePropertyBase::OnReleased()
     {
         _resource = nullptr;
         e->Releasing.Unbind<GPUResourcePropertyBase, &GPUResourcePropertyBase::OnReleased>(this);
+
+        // Tell the owner (eg. a GPU task cancels itself, else it stays queued and fails with MissingResources)
+        Released();
     }
 }
 
@@ -106,21 +110,23 @@ void GPUPipelineState::GetDebugName(DebugName& name) const
 
 bool GPUPipelineState::Init(const Description& desc)
 {
+#if GPU_ENABLE_DEVELOPMENT
+    CHECK_RETURN(desc.VS, true);
+#endif
+
     // Cache description in development builds
 #if !BUILD_RELEASE
     DebugDesc = desc;
 #endif
 
     // Cache shader stages usage flags for pipeline state
-    _meta.InstructionsCount = 0;
-    _meta.UsedCBsMask = 0;
-    _meta.UsedSRsMask = 0;
-    _meta.UsedUAsMask = 0;
+    Platform::MemoryClear(&_meta, sizeof(_meta));
 #define CHECK_STAGE(stage) \
 	if (desc.stage) { \
 		_meta.UsedCBsMask |= desc.stage->GetBindings().UsedCBsMask; \
 		_meta.UsedSRsMask |= desc.stage->GetBindings().UsedSRsMask; \
 		_meta.UsedUAsMask |= desc.stage->GetBindings().UsedUAsMask; \
+		_meta.UsedSamplersMask |= desc.stage->GetBindings().UsedSamplersMask; \
 	}
     CHECK_STAGE(VS);
     CHECK_STAGE(HS);
@@ -129,7 +135,7 @@ bool GPUPipelineState::Init(const Description& desc)
     CHECK_STAGE(PS);
 #undef CHECK_STAGE
 
-#if USE_EDITOR
+#if GPU_ENABLE_DEVELOPMENT
     // Estimate somehow performance cost of this pipeline state for the content profiling
     const int32 textureLookupCost = 20;
     const int32 tessCost = 300;
@@ -160,7 +166,8 @@ GPUPipelineState::Description GPUPipelineState::Description::Default =
     true, // DepthEnable
     true, // DepthWriteEnable
     true, // DepthClipEnable
-    ComparisonFunc::Less, // DepthFunc
+    false, // DepthBoundsEnable
+    ComparisonFunc::Default, // DepthFunc
     false, // StencilEnable
     0xff, // StencilReadMask
     0xff, // StencilWriteMask
@@ -184,7 +191,8 @@ GPUPipelineState::Description GPUPipelineState::Description::DefaultNoDepth =
     false, // DepthEnable
     false, // DepthWriteEnable
     false, // DepthClipEnable
-    ComparisonFunc::Less, // DepthFunc
+    false, // DepthBoundsEnable
+    ComparisonFunc::Default, // DepthFunc
     false, // StencilEnable
     0xff, // StencilReadMask
     0xff, // StencilWriteMask
@@ -208,7 +216,8 @@ GPUPipelineState::Description GPUPipelineState::Description::DefaultFullscreenTr
     false, // DepthEnable
     false, // DepthWriteEnable
     false, // DepthClipEnable
-    ComparisonFunc::Less, // DepthFunc
+    false, // DepthBoundsEnable
+    ComparisonFunc::Default, // DepthFunc
     false, // StencilEnable
     0xff, // StencilReadMask
     0xff, // StencilWriteMask
@@ -255,8 +264,6 @@ uint64 GPUResource::GetMemoryUsage() const
     return _memoryUsage;
 }
 
-static_assert((GPU_ENABLE_RESOURCE_NAMING) == (!BUILD_RELEASE), "Update build condition on around GPUResource Name property getter/setter.");
-
 #if GPU_ENABLE_RESOURCE_NAMING
 
 StringView GPUResource::GetName() const
@@ -279,6 +286,22 @@ void GPUResource::SetName(const StringView& name)
         Platform::MemoryCopy(_namePtr, name.Get(), _nameSize * sizeof(Char));
         _namePtr[_nameSize] = 0;
     }
+    OnRenamed();
+}
+
+void GPUResource::OnRenamed()
+{
+}
+
+#elif !BUILD_RELEASE
+
+StringView GPUResource::GetName() const
+{
+    return StringView::Empty;
+}
+
+void GPUResource::SetName(const StringView& name)
+{
 }
 
 #endif
@@ -341,12 +364,11 @@ GPUDevice* GPUDevice::Instance = nullptr;
 
 void GPUDevice::OnRequestingExit()
 {
-    if (Engine::FatalError != FatalErrorType::GPUCrash && 
-        Engine::FatalError != FatalErrorType::GPUHang && 
+    if (Engine::FatalError != FatalErrorType::GPUCrash &&
+        Engine::FatalError != FatalErrorType::GPUHang &&
         Engine::FatalError != FatalErrorType::GPUOutOfMemory)
         return;
-    // TODO: get and log actual GPU memory used by the engine (API-specific)
-    DumpResourcesToLog();
+    OnCrash();
 }
 
 GPUDevice::GPUDevice(RendererType type, ShaderProfile profile)
@@ -354,6 +376,9 @@ GPUDevice::GPUDevice(RendererType type, ShaderProfile profile)
     , _state(DeviceState::Missing)
     , _isRendering(false)
     , _wasVSyncUsed(false)
+#if GPU_ENABLE_DEBUG_LAYER
+    , _debugLayer(CommandLine::Options.GPUDebug.IsTrue())
+#endif
     , _drawGpuEventIndex(0)
     , _rendererType(type)
     , _shaderProfile(profile)
@@ -390,8 +415,6 @@ bool GPUDevice::Init()
 
     _res->TasksManager.SetExecutor(CreateTasksExecutor());
     LOG(Info, "Total graphics memory: {0}", Utilities::BytesToText(TotalGraphicsMemory));
-    if (!Limits.HasCompute)
-        LOG(Warning, "Compute Shaders are not supported");
     for (const auto& videoOutput : VideoOutputs)
         LOG(Info, "Video output '{0}' {1}x{2} {3} Hz", videoOutput.Name, videoOutput.Width, videoOutput.Height, videoOutput.RefreshRate);
     Engine::RequestingExit.Bind<GPUDevice, &GPUDevice::OnRequestingExit>(this);
@@ -404,7 +427,7 @@ bool GPUDevice::LoadContent()
     _res->QuadShader = Content::LoadAsyncInternal<Shader>(TEXT("Shaders/Quad"));
     if (_res->QuadShader == nullptr || _res->QuadShader->WaitForLoaded())
         return true;
-    QuadShader = _res->QuadShader->GetShader();
+    QuadShader = _res->QuadShader->GPU;
     GPUPipelineState::Description::DefaultFullscreenTriangle.VS = QuadShader->GetVS("VS");
     _res->PS_CopyLinear = CreatePipelineState();
     GPUPipelineState::Description desc = GPUPipelineState::Description::DefaultFullscreenTriangle;
@@ -493,45 +516,108 @@ void GPUDevice::DumpResourcesToLog() const
 
     const bool printTypes[(int32)GPUResourceType::MAX] =
     {
+        // @formatter:off
         true, // RenderTarget
         true, // Texture
         true, // CubeTexture
         true, // VolumeTexture
         true, // Buffer
-        true, // Shader
+        false, // Shader
         false, // PipelineState
         false, // Descriptor
         false, // Query
         false, // Sampler
+        // @formatter:on
     };
     for (int32 typeIndex = 0; typeIndex < (int32)GPUResourceType::MAX; typeIndex++)
     {
         const auto type = static_cast<GPUResourceType>(typeIndex);
         const auto printType = printTypes[typeIndex];
 
-        output.AppendFormat(TEXT("Group: {0}s"), ScriptingEnum::ToString(type));
-        output.AppendLine();
-
-        int32 count = 0;
+        // Get resource sof a given type
         uint64 memUsage = 0;
+        struct Resource
+        {
+            const GPUResource* Object;
+            uint64 MemoryUsage;
+
+            bool operator<(const Resource& other) const
+            {
+                if (MemoryUsage != other.MemoryUsage)
+                    return MemoryUsage > other.MemoryUsage;
+#if GPU_ENABLE_RESOURCE_NAMING
+                return Object->GetName().Compare(other.Object->GetName()) > 0;
+#else
+                return (uintptr)Object < (uintptr)other.Object;
+#endif
+            }
+        };
+        Array<Resource> resources;
         for (int32 i = 0; i < _resources.Count(); i++)
         {
             const GPUResource* resource = _resources[i];
             if (resource->GetResourceType() == type && resource->GetMemoryUsage() != 0)
             {
-                count++;
-                memUsage += resource->GetMemoryUsage();
-                auto str = resource->ToString();
-                if (str.HasChars() && printType)
-                {
-                    output.Append(TEXT('\t'));
-                    output.Append(str);
-                    output.AppendLine();
-                }
+                resources.Add({ resource, resource->GetMemoryUsage() });
             }
         }
+        if (resources.IsEmpty())
+            continue;
+        output.AppendFormat(TEXT("> {0}:"), ScriptingEnum::ToString(type));
+        output.AppendLine();
 
-        output.AppendFormat(TEXT("Total count: {0}, memory usage: {1}"), count, Utilities::BytesToText(memUsage));
+        // Sort them by size
+        Sorting::QuickSort(resources);
+
+        // Print resources
+        for (auto e : resources)
+        {
+            memUsage += e.MemoryUsage;
+            if (!printType)
+                continue;
+            output.Append(TEXT("  "));
+            output.Append(Utilities::BytesToText(e.MemoryUsage));
+            output.Append(TEXT(", "));
+            if (e.Object->Is<GPUTexture>())
+            {
+                auto texture = (GPUTexture*)e.Object;
+                auto& desc = texture->GetDescription();
+                output.AppendFormat(TEXT("Size: {}x{}x{}[{}], "), desc.Width, desc.Height, desc.Depth, desc.ArraySize);
+                if (texture->ResidentMipLevels() == desc.MipLevels)
+                    output.AppendFormat(TEXT("Mips: {}, "), desc.MipLevels);
+                else
+                    output.AppendFormat(TEXT("Mips: {}/{}, "), texture->ResidentMipLevels(), desc.MipLevels);
+#if GPU_ENABLE_RESOURCE_NAMING
+                auto name = texture->GetName();
+#else
+                StringView name;
+#endif
+                output.AppendFormat(TEXT("Format: {}, Flags: {}, {}"), ScriptingEnum::ToString(desc.Format), ScriptingEnum::ToStringFlags(desc.Flags), name);
+            }
+            else if (e.Object->Is<GPUBuffer>())
+            {
+                auto buffer = (GPUBuffer*)e.Object;
+                auto& desc = buffer->GetDescription();
+                output.AppendFormat(TEXT("Stride: {} bytes, "), desc.Stride);
+                if (desc.Format != PixelFormat::Unknown)
+                    output.AppendFormat(TEXT("Format: {}, "), ScriptingEnum::ToString(desc.Format));
+                if (desc.Usage != GPUResourceUsage::Default)
+                    output.AppendFormat(TEXT("Usage: {}, "), ScriptingEnum::ToString(desc.Usage));
+#if GPU_ENABLE_RESOURCE_NAMING
+                auto name = buffer->GetName();
+#else
+                StringView name;
+#endif
+                output.AppendFormat(TEXT("Flags: {}, {}"), ScriptingEnum::ToStringFlags(desc.Flags), name);
+            }
+            else
+            {
+                output.Append(e.Object->ToString());
+            }
+            output.AppendLine();
+        }
+
+        output.AppendFormat(TEXT("Total count: {0}, memory usage: {1}"), resources.Count(), Utilities::BytesToText(memUsage));
         output.AppendLine();
         output.AppendLine();
     }
@@ -540,7 +626,23 @@ void GPUDevice::DumpResourcesToLog() const
     LOG_STR(Info, output.ToStringView());
 }
 
+void GPUDevice::DumpResources()
+{
+    if (GPUDevice::Instance)
+        GPUDevice::Instance->DumpResourcesToLog();
+}
+
 extern void ClearVertexLayoutCache();
+
+bool UseVSync()
+{
+    bool vsync = Graphics::UseVSync;
+    if (CommandLine::Options.NoVSync.HasValue())
+        vsync = !CommandLine::Options.NoVSync.GetValue();
+    else if (CommandLine::Options.VSync.HasValue())
+        vsync = CommandLine::Options.VSync.GetValue();
+    return vsync;
+}
 
 void GPUDevice::preDispose()
 {
@@ -579,32 +681,38 @@ void GPUDevice::DrawBegin()
 
     // Clear stats
     RenderTask::TasksDoneLastFrame = 0;
+
+#if COMPILE_WITH_PROFILER
+    // External profiler
+    if (ProfilerGPU::FrameBegin)
+        ProfilerGPU::FrameBegin();
+#endif
 }
 
 void GPUDevice::DrawEnd()
 {
     PROFILE_CPU_NAMED("Present");
 
-    // Check if use VSync
-    bool useVSync = Graphics::UseVSync;
-    if (CommandLine::Options.NoVSync.HasValue())
-        useVSync = !CommandLine::Options.NoVSync.GetValue();
-    else if (CommandLine::Options.VSync.HasValue())
-        useVSync = CommandLine::Options.VSync.GetValue();
-
-    // Find index of the last rendered window task (use vsync only on the last window)
-    int32 lastWindowIndex = -1;
+    // Check if use VSync (prioritize the last window, in case of multi-window in Editor)
+    bool useVSync = UseVSync();
+    int32 vsyncTask = -1;
     for (int32 i = RenderTask::Tasks.Count() - 1; i >= 0; i--)
     {
         const auto task = RenderTask::Tasks[i];
         if (task && task->LastUsedFrame == Engine::FrameCount && task->SwapChain && task->SwapChain->IsReady())
         {
-            lastWindowIndex = i;
+            vsyncTask = i;
             break;
         }
     }
+    if (_rendererType == RendererType::Vulkan && RenderTask::Tasks.Contains(_lastVSyncTask))
+    {
+        // On Vulkan, maintain the last window that was VSynced to avoid recreating swapchain too often (eg. when using context menus or tooltips)
+        vsyncTask = RenderTask::Tasks.Find(_lastVSyncTask);
+    }
 
     // Call present on all used tasks
+    _lastVSyncTask = nullptr;
     int32 presentCount = 0;
     bool anyVSync = false;
 #if COMPILE_WITH_PROFILER
@@ -616,7 +724,7 @@ void GPUDevice::DrawEnd()
         if (task && task->LastUsedFrame == Engine::FrameCount && task->SwapChain && task->SwapChain->IsReady())
         {
             bool vsync = useVSync;
-            if (lastWindowIndex != i)
+            if (vsyncTask != i)
             {
                 // Perform VSync only on the last window
                 vsync = false;
@@ -631,6 +739,8 @@ void GPUDevice::DrawEnd()
 
             anyVSync |= vsync;
             task->OnPresent(vsync);
+            if (vsync)
+                _lastVSyncTask = task;
             presentCount++;
         }
     }
@@ -646,6 +756,8 @@ void GPUDevice::DrawEnd()
     }
 #if COMPILE_WITH_PROFILER
     const double presentEnd = Platform::GetTimeSeconds();
+    extern double LastInputLatency, LastInputReadTime;
+    LastInputLatency = (float)(presentEnd - LastInputReadTime);
     ProfilerGPU::OnPresentTime((float)((presentEnd - presentStart) * 1000.0));
 #endif
     GetMainContext()->OnPresent();
@@ -653,13 +765,19 @@ void GPUDevice::DrawEnd()
     _wasVSyncUsed = anyVSync;
     _isRendering = false;
 
+#if COMPILE_WITH_PROFILER
+    // External profiler
+    if (ProfilerGPU::FrameEnd)
+        ProfilerGPU::FrameEnd();
+#endif
+
     RenderTargetPool::Flush();
 }
 
 void GPUDevice::RenderBegin()
 {
 #if COMPILE_WITH_PROFILER
-    _drawGpuEventIndex = ProfilerGPU::BeginEvent(TEXT("Draw"));
+    _drawGpuEventIndex = ProfilerGPU::BeginEvent(TEXT("Draw"), true);
 #endif
 }
 
@@ -668,6 +786,13 @@ void GPUDevice::RenderEnd()
 #if COMPILE_WITH_PROFILER
     ProfilerGPU::EndEvent(_drawGpuEventIndex);
 #endif
+}
+
+void GPUDevice::OnCrash()
+{
+    DumpResourcesToLog();
+
+    LOG(Info, "IsRendering: {}, VSync: {}, Resources: {}", IsRendering(), WasVSyncUsed(), _resources.Count());
 }
 
 GPUTasksContext* GPUDevice::CreateTasksContext()
@@ -731,6 +856,11 @@ void GPUDevice::Dispose()
     VideoOutputModes.Resize(0);
 }
 
+GPUDevice::QueueInfo GPUDevice::GetNativeQueue() const
+{
+    return QueueInfo();
+}
+
 uint64 GPUDevice::GetMemoryUsage() const
 {
     uint64 result = 0;
@@ -739,6 +869,16 @@ uint64 GPUDevice::GetMemoryUsage() const
         result += _resources[i]->GetMemoryUsage();
     _resourcesLock.Unlock();
     return result;
+}
+
+GPUMemoryStats GPUDevice::GetMemoryStats()
+{
+    GPUMemoryStats stats;
+    stats.UsedDedicatedMemory = GetMemoryUsage();
+    stats.TotalDedicatedMemory = TotalGraphicsMemory;
+    stats.UsedSystemMemory = 0;
+    stats.TotalSystemMemory = 0;
+    return stats;
 }
 
 Array<GPUResource*> GPUDevice::GetResources() const

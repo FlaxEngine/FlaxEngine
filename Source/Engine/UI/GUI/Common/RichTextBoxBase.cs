@@ -30,6 +30,11 @@ namespace FlaxEngine.GUI
         public ParseTextBlocksDelegate ParseTextBlocks;
 
         /// <summary>
+        /// Gets the list of parsed text blocks.
+        /// </summary>
+        public List<TextBlock> TextBlocks => _textBlocks;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="RichTextBoxBase"/> class.
         /// </summary>
         protected RichTextBoxBase()
@@ -95,15 +100,19 @@ namespace FlaxEngine.GUI
             }
 
             // Handle case when index is outside all text ranges
-            if (index >= 0 && blockCount > 0 && index <= textBlocksSpan[0].Range.StartIndex)
+            if (index >= 0 && blockCount > 0)
             {
-                result = textBlocksSpan[0];
-                return true;
-            }
-            if (index >= 0 && blockCount > 0 && index >= textBlocksSpan[blockCount - 1].Range.StartIndex)
-            {
-                result = textBlocksSpan[blockCount - 1];
-                return true;
+                if (index <= textBlocksSpan[0].Range.StartIndex)
+                {
+                    result = textBlocksSpan[0];
+                    return true;
+                }
+
+                if (index >= textBlocksSpan[blockCount - 1].Range.StartIndex)
+                {
+                    result = textBlocksSpan[blockCount - 1];
+                    return true;
+                }
             }
 
             // If no text block is found
@@ -257,17 +266,20 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
         {
-            // Select the word under the mouse
-            int textLength = TextLength;
-            if (textLength != 0 && IsSelectable)
+            if (button == MouseButton.Left)
             {
-                var hitPos = CharIndexAtPoint(ref location);
-                int spaceLoc = _text.LastIndexOfAny(Separators, hitPos - 2);
-                var left = spaceLoc == -1 ? 0 : spaceLoc + 1;
-                spaceLoc = _text.IndexOfAny(Separators, Math.Min(hitPos + 1, _text.Length));
-                var right = spaceLoc == -1 ? textLength : spaceLoc;
-                Deselect();
-                SetSelection(left, right);
+                // Select the word under the mouse
+                int textLength = TextLength;
+                if (textLength != 0 && IsSelectable)
+                {
+                    var hitPos = CharIndexAtPoint(ref location);
+                    int spaceLoc = _text.LastIndexOfAny(Separators, hitPos - 2);
+                    var left = spaceLoc == -1 ? 0 : spaceLoc + 1;
+                    spaceLoc = _text.IndexOfAny(Separators, Math.Min(hitPos + 1, _text.Length));
+                    var right = spaceLoc == -1 ? textLength : spaceLoc;
+                    Deselect();
+                    SetSelection(left, right);
+                }
             }
 
             return base.OnMouseDoubleClick(location, button);
@@ -378,7 +390,10 @@ namespace FlaxEngine.GUI
                 {
                     var leftEdge = selection.StartIndex <= textBlock.Range.StartIndex ? textBlock.Bounds.UpperLeft : GetCharPosition(selection.StartIndex, out _);
                     var rightEdge = selection.EndIndex >= textBlock.Range.EndIndex ? textBlock.Bounds.UpperRight : GetCharPosition(selection.EndIndex, out _);
-                    float height = font.Height;
+                    float height = font.Height / DpiScale;
+#if PLATFORM_MAC && !PLATFORM_SDL
+                    height /= (float)Platform.Dpi / 96.0f; // TODO: refactor DPI support on macOS to skip such hacks
+#endif
                     float alpha = Mathf.Min(1.0f, Mathf.Cos(_animateTime * BackgroundSelectedFlashSpeed) * 0.5f + 1.3f);
                     alpha *= alpha;
                     Color selectionColor = Color.White * alpha;
@@ -428,7 +443,7 @@ namespace FlaxEngine.GUI
                 if (textBlock.Style.UnderlineBrush != null)
                 {
                     var underLineHeight = 2.0f;
-                    var height = font.Height;
+                    var height = font.Height / DpiScale;
                     var underlineRect = new Rectangle(textBlock.Bounds.Location.X, textBlock.Bounds.Location.Y + height - underLineHeight * 0.5f, textBlock.Bounds.Width, underLineHeight);
                     textBlock.Style.UnderlineBrush.Draw(underlineRect, textBlock.Style.Color);
                 }
@@ -437,8 +452,8 @@ namespace FlaxEngine.GUI
             // Caret
             if (IsFocused && CaretPosition > -1)
             {
-                float alpha = Mathf.Saturate(Mathf.Cos(_animateTime * CaretFlashSpeed) * 0.5f + 0.7f);
-                alpha = alpha * alpha * alpha * alpha * alpha * alpha;
+                float alpha = Mathf.Saturate(Mathf.Cos(_animateTime * CaretFlashSpeed) * 0.5f + 0.8f);
+                alpha = alpha * alpha;
                 Render2D.FillRectangle(CaretBounds, CaretColor * alpha);
             }
 

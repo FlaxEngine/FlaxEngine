@@ -32,6 +32,11 @@ namespace FlaxEditor.Content
         {
             Proxy = proxy;
             Argument = arg;
+            ThumbnailBrush = new FlaxEngine.GUI.SpriteBrush
+            {
+                Sprite = Editor.Instance.Icons.Document,
+                Tint = new Color(1, 1, 1, 0.6f),
+            };
         }
 
         /// <inheritdoc />
@@ -42,9 +47,6 @@ namespace FlaxEditor.Content
 
         /// <inheritdoc />
         public override string TypeDescription => "New";
-
-        /// <inheritdoc />
-        public override SpriteHandle DefaultThumbnail => Editor.Instance.Icons.Document128;
 
         /// <inheritdoc />
         protected override bool DrawShadow => true;

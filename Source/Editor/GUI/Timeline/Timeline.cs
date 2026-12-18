@@ -229,6 +229,7 @@ namespace FlaxEditor.GUI.Timeline
         private List<Track> _mediaMoveStartTracks;
         private byte[][] _mediaMoveStartData;
         private float _zoom = 1.0f;
+        private float _tracksVScrollTarget;
         private bool _isMovingPositionHandle;
         private bool _canPlayPause = true, _canStop = true;
         private List<IUndoAction> _batchedUndoActions;
@@ -703,14 +704,15 @@ namespace FlaxEditor.GUI.Timeline
                     Offsets = Margin.Zero,
                     Parent = playbackButtonsArea,
                 };
+                var skipFrameSize = playbackButtonsSize - 4;
                 if ((playbackButtons & PlaybackButtons.Navigation) == PlaybackButtons.Navigation)
                 {
                     _playbackNavigation = new Image[6];
 
-                    _playbackNavigation[0] = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
+                    _playbackNavigation[0] = new Image(playbackButtonsPanel.Width, 2, skipFrameSize, skipFrameSize)
                     {
                         TooltipText = "Rewind to timeline start (Home)",
-                        Brush = new SpriteBrush(icons.Skip64),
+                        Brush = new SpriteBrush(icons.Generic_SkipFrame),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Enabled = false,
                         Visible = false,
@@ -723,7 +725,7 @@ namespace FlaxEditor.GUI.Timeline
                     _playbackNavigation[1] = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
                     {
                         TooltipText = "Seek back to the previous keyframe (Page Down)",
-                        Brush = new SpriteBrush(icons.Shift64),
+                        Brush = new SpriteBrush(icons.Playback_PreviousKey),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Enabled = false,
                         Visible = false,
@@ -740,7 +742,7 @@ namespace FlaxEditor.GUI.Timeline
                     _playbackNavigation[2] = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
                     {
                         TooltipText = "Move one frame back (Left Arrow)",
-                        Brush = new SpriteBrush(icons.Left32),
+                        Brush = new SpriteBrush(icons.Playback_StepBackward),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Enabled = false,
                         Visible = false,
@@ -754,7 +756,7 @@ namespace FlaxEditor.GUI.Timeline
                     _playbackStop = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
                     {
                         TooltipText = "Stop playback",
-                        Brush = new SpriteBrush(icons.Stop64),
+                        Brush = new SpriteBrush(icons.Playback_Stop),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Visible = false,
                         Enabled = false,
@@ -768,7 +770,7 @@ namespace FlaxEditor.GUI.Timeline
                     _playbackPlay = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
                     {
                         TooltipText = "Play/pause playback (Space)",
-                        Brush = new SpriteBrush(icons.Play64),
+                        Brush = new SpriteBrush(icons.Playback_Play),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Visible = false,
                         Tag = false, // Set to true if image is set to Pause, false if Play
@@ -782,7 +784,7 @@ namespace FlaxEditor.GUI.Timeline
                     _playbackNavigation[3] = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
                     {
                         TooltipText = "Move one frame forward (Right Arrow)",
-                        Brush = new SpriteBrush(icons.Right32),
+                        Brush = new SpriteBrush(icons.Playback_StepForward),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Enabled = false,
                         Visible = false,
@@ -794,7 +796,7 @@ namespace FlaxEditor.GUI.Timeline
                     _playbackNavigation[4] = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
                     {
                         TooltipText = "Seek to the next keyframe (Page Up)",
-                        Brush = new SpriteBrush(icons.Shift64),
+                        Brush = new SpriteBrush(icons.Playback_NextKey),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Enabled = false,
                         Visible = false,
@@ -807,10 +809,10 @@ namespace FlaxEditor.GUI.Timeline
                     };
                     playbackButtonsPanel.Width += playbackButtonsSize;
 
-                    _playbackNavigation[5] = new Image(playbackButtonsPanel.Width, 0, playbackButtonsSize, playbackButtonsSize)
+                    _playbackNavigation[5] = new Image(playbackButtonsPanel.Width, 2, skipFrameSize, skipFrameSize)
                     {
                         TooltipText = "Rewind to timeline end (End)",
-                        Brush = new SpriteBrush(icons.Skip64),
+                        Brush = new SpriteBrush(icons.Generic_SkipFrame),
                         MouseOverColor = playbackButtonsMouseOverColor,
                         Enabled = false,
                         Visible = false,
@@ -1179,7 +1181,7 @@ namespace FlaxEditor.GUI.Timeline
                 {
                     _playbackPlay.Visible = true;
                     _playbackPlay.Enabled = _canPlayPause;
-                    _playbackPlay.Brush = new SpriteBrush(icons.Play64);
+                    _playbackPlay.Brush = new SpriteBrush(icons.Playback_Play);
                     _playbackPlay.Tag = false;
                 }
                 if (_positionHandle != null)
@@ -1205,7 +1207,7 @@ namespace FlaxEditor.GUI.Timeline
                 {
                     _playbackPlay.Visible = true;
                     _playbackPlay.Enabled = _canPlayPause;
-                    _playbackPlay.Brush = new SpriteBrush(icons.Pause64);
+                    _playbackPlay.Brush = new SpriteBrush(icons.Playback_Pause);
                     _playbackPlay.Tag = true;
                 }
                 if (_positionHandle != null)
@@ -1231,7 +1233,7 @@ namespace FlaxEditor.GUI.Timeline
                 {
                     _playbackPlay.Visible = true;
                     _playbackPlay.Enabled = _canPlayPause;
-                    _playbackPlay.Brush = new SpriteBrush(icons.Play64);
+                    _playbackPlay.Brush = new SpriteBrush(icons.Playback_Play);
                     _playbackPlay.Tag = false;
                 }
                 if (_positionHandle != null)
@@ -1301,10 +1303,13 @@ namespace FlaxEditor.GUI.Timeline
             if (track.ParentTrack != null)
                 OnTracksOrderChanged();
             track.OnSpawned();
-            _tracksPanelArea.ScrollViewTo(track);
             MarkAsEdited();
             if (withUndo)
                 Undo?.AddAction(new AddRemoveTrackAction(this, track, true));
+
+            // Scroll to track
+            _tracksPanelArea.ScrollViewTo(track);
+            _tracksVScrollTarget = _tracksPanelArea.VScrollBar.TargetValue;
         }
 
         /// <summary>
@@ -2033,12 +2038,24 @@ namespace FlaxEditor.GUI.Timeline
             base.Update(deltaTime);
 
             // Synchronize scroll vertical bars for tracks and media panels to keep the view in sync
-            var scroll1 = _tracksPanelArea.VScrollBar;
-            var scroll2 = _backgroundArea.VScrollBar;
-            if (scroll1.IsThumbClicked || _tracksPanelArea.IsMouseOver)
-                scroll2.TargetValue = scroll1.Value;
+            var tracksVScroll = _tracksPanelArea.VScrollBar;
+            var backgroundVScroll = _backgroundArea.VScrollBar;
+            bool forceBackgroundToTracksScroll = _tracksVScrollTarget > 0;
+            if (forceBackgroundToTracksScroll)
+            {
+                backgroundVScroll.TargetValue = tracksVScroll.Value;
+
+                if (Mathf.Abs(tracksVScroll.Value - _tracksVScrollTarget) < 0.5f)
+                    _tracksVScrollTarget = 0f;
+            }
+            else if (tracksVScroll.IsThumbClicked || _tracksPanelArea.IsMouseOver)
+            {
+                backgroundVScroll.TargetValue = tracksVScroll.Value;
+            }
             else
-                scroll1.TargetValue = scroll2.Value;
+            {
+                tracksVScroll.TargetValue = backgroundVScroll.Value;
+            }
 
             // Batch undo actions
             if (_batchedUndoActions != null && _batchedUndoActions.Count != 0)
@@ -2148,10 +2165,9 @@ namespace FlaxEditor.GUI.Timeline
         /// </summary>
         public void ShowWholeTimeline()
         {
-            var viewWidth = Width;
-            var timelineWidth = Duration * UnitsPerSecond * Zoom + 8 * StartOffset;
-            _backgroundArea.ViewOffset = Float2.Zero;
-            Zoom = viewWidth / timelineWidth;
+            const float padding = 40f;
+            Zoom = (_backgroundArea.Width - padding * 2f) / (Duration * UnitsPerSecond);
+            _backgroundArea.ViewOffset = new Float2(-_leftEdge.X + padding, _backgroundArea.ViewOffset.Y);
         }
 
         /// <summary>

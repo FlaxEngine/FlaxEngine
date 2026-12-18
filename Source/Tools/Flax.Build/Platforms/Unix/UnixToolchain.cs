@@ -244,14 +244,14 @@ namespace Flax.Build.Platforms
             case TargetPlatform.Mac:
                 switch (architecture)
                 {
-                case TargetArchitecture.x64: return "x86_64-apple-macos" + Configuration.MacOSXMinVer;
-                case TargetArchitecture.ARM64: return "aarch64-apple-macos" + Configuration.MacOSXMinVer;
+                case TargetArchitecture.x64: return "x86_64-apple-macos" + MacConfiguration.MacOSXMinVer;
+                case TargetArchitecture.ARM64: return "aarch64-apple-macos" + MacConfiguration.MacOSXMinVer;
                 default: throw new InvalidArchitectureException(architecture);
                 }
             case TargetPlatform.iOS:
                 switch (architecture)
                 {
-                case TargetArchitecture.ARM64: return "aarch64-apple-ios" + Configuration.iOSMinVer;
+                case TargetArchitecture.ARM64: return "aarch64-apple-ios" + iOSConfiguration.MinVer;
                 default: throw new InvalidArchitectureException(architecture);
                 }
             default: throw new InvalidPlatformException(platform);
@@ -320,6 +320,17 @@ namespace Flax.Build.Platforms
         {
         }
 
+        /// <summary>
+        /// Gets linker argument to reference a specific shared library file.
+        /// </summary>
+        /// <param name="graph">The graph.</param>
+        /// <param name="options">The options.</param>
+        /// <param name="library">The shared library file path.</param>
+        protected virtual string GetSharedLibraryLinkArg(TaskGraph graph, BuildOptions options, string library)
+        {
+            return string.Format("\"-l{0}\"", GetLibName(library));
+        }
+
         /// <inheritdoc />
         public override CompileOutput CompileCppFiles(TaskGraph graph, BuildOptions options, List<string> sourceFiles, string outputPath)
         {
@@ -333,23 +344,6 @@ namespace Flax.Build.Platforms
             {
                 commonArgs.Add("-c");
                 commonArgs.Add("-pipe");
-                commonArgs.Add("-x");
-                commonArgs.Add("c++");
-
-                // C++ version
-                switch (compileEnvironment.CppVersion)
-                {
-                case CppVersion.Cpp14:
-                    commonArgs.Add("-std=c++14");
-                    break;
-                case CppVersion.Cpp17:
-                case CppVersion.Latest:
-                    commonArgs.Add("-std=c++17");
-                    break;
-                case CppVersion.Cpp20:
-                    commonArgs.Add("-std=c++20");
-                    break;
-                }
 
                 commonArgs.Add("-Wdelete-non-virtual-dtor");
                 commonArgs.Add("-fno-math-errno");
@@ -407,7 +401,7 @@ namespace Flax.Build.Platforms
                 commonArgs.Add(string.Format("-I\"{0}\"", includePath.Replace('\\', '/')));
             }
 
-            // Compile all C++ files
+            // Compile all C/C++ files
             var args = new List<string>();
             foreach (var sourceFile in sourceFiles)
             {
@@ -417,6 +411,30 @@ namespace Flax.Build.Platforms
                 // Use shared arguments
                 args.Clear();
                 args.AddRange(commonArgs);
+
+                // Language for the file
+                args.Add("-x");
+                if (sourceFile.EndsWith(".c", StringComparison.OrdinalIgnoreCase))
+                    args.Add("c");
+                else
+                {
+                    args.Add("c++");
+
+                    // C++ version
+                    switch (compileEnvironment.CppVersion)
+                    {
+                    case CppVersion.Cpp14:
+                        args.Add("-std=c++14");
+                        break;
+                    case CppVersion.Cpp17:
+                    case CppVersion.Latest:
+                        args.Add("-std=c++17");
+                        break;
+                    case CppVersion.Cpp20:
+                        args.Add("-std=c++20");
+                        break;
+                    }
+                }
 
                 // Object File Name
                 var objFile = Path.Combine(outputPath, sourceFilename + ".o");
@@ -507,7 +525,7 @@ namespace Flax.Build.Platforms
             var args = new List<string>();
             args.AddRange(options.LinkEnv.CustomArgs);
             {
-                args.Add(string.Format("-o \"{0}\"", outputFilePath));
+                args.Add(string.Format("-o \"{0}\"", outputFilePath.Replace('\\', '/')));
 
                 if (!options.LinkEnv.DebugInformation)
                 {
@@ -527,7 +545,8 @@ namespace Flax.Build.Platforms
 
             // Input libraries
             var libraryPaths = new HashSet<string>();
-            foreach (var library in linkEnvironment.InputLibraries)
+            var dynamicLibExt = Platform.SharedLibraryFileExtension;
+            foreach (var library in linkEnvironment.InputLibraries.Concat(options.Libraries))
             {
                 var dir = Path.GetDirectoryName(library);
                 var ext = Path.GetExtension(library);
@@ -539,37 +558,12 @@ namespace Flax.Build.Platforms
                 {
                     // Skip executable
                 }
-                else if (ext == ".so")
+                else if (ext == dynamicLibExt)
                 {
                     // Link against dynamic library
                     task.PrerequisiteFiles.Add(library);
                     libraryPaths.Add(dir);
-                    args.Add(string.Format("\"-l{0}\"", GetLibName(library)));
-                }
-                else
-                {
-                    task.PrerequisiteFiles.Add(library);
-                    args.Add(string.Format("\"{0}\"", GetLibName(library)));
-                }
-            }
-            foreach (var library in options.Libraries)
-            {
-                var dir = Path.GetDirectoryName(library);
-                var ext = Path.GetExtension(library);
-                if (string.IsNullOrEmpty(dir))
-                {
-                    args.Add(string.Format("\"-l{0}\"", library));
-                }
-                else if (string.IsNullOrEmpty(ext))
-                {
-                    // Skip executable
-                }
-                else if (ext == ".so")
-                {
-                    // Link against dynamic library
-                    task.PrerequisiteFiles.Add(library);
-                    libraryPaths.Add(dir);
-                    args.Add(string.Format("\"-l{0}\"", GetLibName(library)));
+                    args.Add(GetSharedLibraryLinkArg(graph, options, library));
                 }
                 else
                 {
@@ -580,8 +574,7 @@ namespace Flax.Build.Platforms
 
             // Input files (link static libraries last)
             task.PrerequisiteFiles.AddRange(linkEnvironment.InputFiles);
-            foreach (var file in linkEnvironment.InputFiles.Where(x => !x.EndsWith(".a"))
-                                                .Concat(linkEnvironment.InputFiles.Where(x => x.EndsWith(".a"))))
+            foreach (var file in linkEnvironment.InputFiles.Where(x => !x.EndsWith(".a")).Concat(linkEnvironment.InputFiles.Where(x => x.EndsWith(".a"))))
             {
                 args.Add(string.Format("\"{0}\"", file.Replace('\\', '/')));
             }
@@ -619,7 +612,7 @@ namespace Flax.Build.Platforms
         /// <inheritdoc />
         public override void LinkFiles(TaskGraph graph, BuildOptions options, string outputFilePath)
         {
-            outputFilePath = outputFilePath.Replace('\\', '/');
+            outputFilePath = Utilities.NormalizePath(outputFilePath);
 
             Task linkTask;
             switch (options.LinkEnv.Output)

@@ -2,6 +2,7 @@
 
 #include "RenderTask.h"
 #include "RenderBuffers.h"
+#include "RenderContext.h"
 #include "GPUDevice.h"
 #include "GPUSwapChain.h"
 #include "PostProcessEffect.h"
@@ -16,6 +17,8 @@
 #include "Engine/Engine/Engine.h"
 #include "Engine/Profiler/Profiler.h"
 #include "Engine/Renderer/RenderList.h"
+#include "Engine/Renderer/Culling/IOcclusionCulling.h"
+#include "Engine/Threading/JobSystem.h"
 #include "Engine/Threading/Threading.h"
 #if USE_EDITOR
 #include "Engine/Renderer/Lightmaps.h"
@@ -29,6 +32,11 @@ int32 RenderTask::TasksDoneLastFrame;
 Array<PostProcessEffect*> SceneRenderTask::GlobalCustomPostFx;
 MainRenderTask* MainRenderTask::Instance;
 CriticalSection RenderContext::GPULocker;
+
+Viewport CalculateViewport(int32 width, int32 height, const Float4& viewportRect)
+{
+    return Viewport((float)width * viewportRect.X, (float)height * viewportRect.Y, (float)width * viewportRect.Z, (float)height * viewportRect.W);
+}
 
 PostProcessEffect::PostProcessEffect(const SpawnParams& params)
     : Script(params)
@@ -91,7 +99,7 @@ void RenderTask::OnIdle()
 void RenderTask::OnBegin(GPUContext* context)
 {
     Begin(this, context);
-    if (SwapChain)
+    if (SwapChain && !IsComposite)
         SwapChain->Begin(this);
 
     _prevTask = GPUDevice::Instance->CurrentTask;
@@ -104,7 +112,7 @@ void RenderTask::OnRender(GPUContext* context)
 {
     Render(this, context);
 
-    if (SwapChain)
+    if (SwapChain && !IsComposite)
     {
         PROFILE_GPU_CPU_NAMED("GUI");
         const Viewport viewport(0, 0, static_cast<float>(SwapChain->GetWidth()), static_cast<float>(SwapChain->GetHeight()));
@@ -119,14 +127,14 @@ void RenderTask::OnEnd(GPUContext* context)
     GPUDevice::Instance->CurrentTask = _prevTask;
 
     _prevTask = nullptr;
-    if (SwapChain)
+    if (SwapChain && !IsComposite)
         SwapChain->End(this);
     End(this, context);
 }
 
 void RenderTask::OnPresent(bool vsync)
 {
-    if (SwapChain)
+    if (SwapChain && !IsComposite)
         SwapChain->Present(vsync);
     Present(this);
 }
@@ -196,6 +204,33 @@ void SceneRenderTask::AddGlobalCustomPostFx(PostProcessEffect* fx)
 void SceneRenderTask::RemoveGlobalCustomPostFx(PostProcessEffect* fx)
 {
     GlobalCustomPostFx.Remove(fx);
+}
+
+void SceneRenderTask::DrawActor(Actor* actor, RenderContext& renderContext, bool hierarchy)
+{
+    if (actor)
+    {
+        RenderContextBatch renderContextBatch(renderContext);
+        actor->Draw(renderContextBatch);
+        if (hierarchy)
+        {
+            for (Actor* child : actor->Children)
+                DrawActor(child, renderContextBatch, hierarchy);
+        }
+    }
+}
+
+void SceneRenderTask::DrawActor(Actor* actor, RenderContextBatch& renderContextBatch, bool hierarchy)
+{
+    if (actor)
+    {
+        actor->Draw(renderContextBatch);
+        if (hierarchy)
+        {
+            for (Actor* child : actor->Children)
+                DrawActor(child, renderContextBatch, hierarchy);
+        }
+    }
 }
 
 void SceneRenderTask::CollectPostFxVolumes(RenderContext& renderContext)
@@ -314,8 +349,12 @@ void SceneRenderTask::OnCollectDrawCalls(RenderContextBatch& renderContextBatch,
     }
 
     // External drawing event
-    for (RenderContext& renderContext : renderContextBatch.Contexts)
-        CollectDrawCalls(renderContext);
+    if (category == SceneRendering::DrawCategory::SceneDraw)
+    {
+        CollectDrawCallsBatch(renderContextBatch);
+        for (RenderContext& renderContext : renderContextBatch.Contexts)
+            CollectDrawCalls(renderContext);
+    }
 }
 
 void SceneRenderTask::OnPreRender(GPUContext* context, RenderContext& renderContext)
@@ -338,7 +377,11 @@ void SceneRenderTask::OnPostRender(GPUContext* context, RenderContext& renderCon
     PostRender(context, renderContext);
 
     if (Buffers)
+    {
+        if (Buffers->OcclusionCulling)
+            Buffers->OcclusionCulling->EndFrame(renderContext);
         Buffers->ReleaseUnusedMemory();
+    }
 }
 
 Viewport SceneRenderTask::GetViewport() const
@@ -352,17 +395,26 @@ Viewport SceneRenderTask::GetViewport() const
         viewport = Buffers->GetViewport();
     else
         viewport = Viewport(0, 0, 1280, 720);
-    viewport.Width *= RenderingPercentage;
-    viewport.Height *= RenderingPercentage;
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+    float renderScale = RenderingPercentage * RenderScale;
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
+    viewport.Width *= renderScale * View.ViewportRect.Z;
+    viewport.Height *= renderScale * View.ViewportRect.W;
     return viewport;
 }
 
 Viewport SceneRenderTask::GetOutputViewport() const
 {
     if (Output && Output->IsAllocated())
-        return Viewport(0, 0, static_cast<float>(Output->Width()), static_cast<float>(Output->Height()));
+        return CalculateViewport(Output->Width(), Output->Height(), View.ViewportRect);
     if (SwapChain)
-        return Viewport(0, 0, static_cast<float>(SwapChain->GetWidth()), static_cast<float>(SwapChain->GetHeight()));
+    {
+#if PLATFORM_WEB
+        // Hack fix for Web where swapchain texture might have different size than actual current size of the backbuffer, just precache it (GetBackBufferView might resize internally)
+        SwapChain->GetBackBufferView();
+#endif
+        return CalculateViewport(SwapChain->GetWidth(), SwapChain->GetHeight(), View.ViewportRect);
+    }
     return GetViewport();
 }
 
@@ -382,18 +434,23 @@ void SceneRenderTask::OnBegin(GPUContext* context)
     // Copy view info if camera is specified
     if (Camera)
     {
+        View.ViewportRect = Float4(0, 0, 1, 1); // Get viewport without any scaling
         auto viewport = GetViewport();
         View.CopyFrom(Camera, &viewport);
     }
 
     // Setup render buffers for the output rendering resolution
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+    float renderScale = RenderingPercentage * RenderScale;
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
+    Float2 viewportScale = Float2(View.ViewportRect.Z, View.ViewportRect.W) * renderScale;
     if (Output)
     {
-        Buffers->Init((int32)((float)Output->Width() * RenderingPercentage), (int32)((float)Output->Height() * RenderingPercentage));
+        Buffers->Init((int32)((float)Output->Width() * viewportScale.X), (int32)((float)Output->Height() * viewportScale.Y));
     }
     else if (SwapChain)
     {
-        Buffers->Init((int32)((float)SwapChain->GetWidth() * RenderingPercentage), (int32)((float)SwapChain->GetHeight() * RenderingPercentage));
+        Buffers->Init((int32)((float)SwapChain->GetWidth() * viewportScale.X), (int32)((float)SwapChain->GetHeight() * viewportScale.Y));
     }
 }
 
@@ -427,7 +484,11 @@ bool SceneRenderTask::Resize(int32 width, int32 height)
     PROFILE_MEM(Graphics);
     if (Output && Output->Resize(width, height))
         return true;
-    if (Buffers && Buffers->Init((int32)((float)width * RenderingPercentage), (int32)((float)height * RenderingPercentage)))
+PRAGMA_DISABLE_DEPRECATION_WARNINGS
+    float renderScale = RenderingPercentage * RenderScale;
+PRAGMA_ENABLE_DEPRECATION_WARNINGS
+    Float2 viewportScale = Float2(View.ViewportRect.Z, View.ViewportRect.W) * renderScale;
+    if (Buffers && Buffers->Init((int32)((float)width * viewportScale.X), (int32)((float)height * viewportScale.Y)))
         return true;
     return false;
 }
@@ -470,12 +531,6 @@ void MainRenderTask::OnBegin(GPUContext* context)
     // Use the main camera for the game (can be later overriden in Begin event by external code)
     Camera = Camera::GetMainCamera();
 
-#if !USE_EDITOR
-    // Sync render buffers size with the backbuffer
-    const auto size = Screen::GetSize();
-    Buffers->Init((int32)(size.X * RenderingPercentage), (int32)(size.Y * RenderingPercentage));
-#endif
-
     SceneRenderTask::OnBegin(context);
 }
 
@@ -490,6 +545,7 @@ RenderContextBatch::RenderContextBatch(SceneRenderTask* task)
 {
     Buffers = task->Buffers;
     Task = task;
+    EnableAsync = JobSystem::GetThreadsCount() > 1;
 }
 
 RenderContextBatch::RenderContextBatch(const RenderContext& context)
@@ -497,4 +553,12 @@ RenderContextBatch::RenderContextBatch(const RenderContext& context)
     Buffers = context.Buffers;
     Task = context.Task;
     Contexts.Add(context);
+    EnableAsync = JobSystem::GetThreadsCount() > 1;
+}
+
+void RenderContextBatch::FlushWaitLabels()
+{
+    for (const int64 label : WaitLabels)
+        JobSystem::Wait(label);
+    WaitLabels.Clear();
 }

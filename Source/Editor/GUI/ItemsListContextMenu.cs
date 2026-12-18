@@ -52,19 +52,19 @@ namespace FlaxEditor.GUI
             public float SortScore;
 
             /// <summary>
-            /// Wether the query highlights should be draw.
+            /// Whether the query highlights should be drawn.
             /// </summary>
             public bool DrawHighlights = true;
 
             /// <summary>
             /// Occurs when items gets clicked by the user.
             /// </summary>
-            public event Action<Item> Clicked;
+            public event Action<Item> ItemClicked;
 
             /// <summary>
             /// Occurs when items gets focused.
             /// </summary>
-            public event Action<Item> Focused;
+            public event Action<Item> ItemFocused;
 
             /// <summary>
             /// The tint color of the text.
@@ -116,18 +116,9 @@ namespace FlaxEditor.GUI
                 if (QueryFilterHelper.Match(filterText, Name, out var ranges))
                 {
                     // Update highlights
-                    if (_highlights == null)
-                        _highlights = new List<Rectangle>(ranges.Length);
-                    else
-                        _highlights.Clear();
-                    var style = Style.Current;
-                    var font = style.FontSmall;
+                    ranges.SetupSearchHighlights(ref _highlights, Name);
                     for (int i = 0; i < ranges.Length; i++)
                     {
-                        var start = font.GetCharPosition(Name, ranges[i].StartIndex);
-                        var end = font.GetCharPosition(Name, ranges[i].EndIndex);
-                        _highlights.Add(new Rectangle(start.X + 2, 0, end.X - start.X, Height));
-
                         if (ranges[i].StartIndex <= 0)
                         {
                             _isStartsWithMatch = true;
@@ -154,7 +145,7 @@ namespace FlaxEditor.GUI
 
                 // Indent for drop panel items is handled by drop panel margin
                 if (Parent is not DropPanel)
-                    rect.Location += new Float2(Editor.Instance.Icons.ArrowRight12.Size.X + 2, 0);
+                    rect.Location += new Float2(14, 0);
             }
 
             /// <inheritdoc />
@@ -171,16 +162,7 @@ namespace FlaxEditor.GUI
 
                 // Draw all highlights
                 if (DrawHighlights && _highlights != null)
-                {
-                    var color = style.ProgressNormal * 0.6f;
-                    for (int i = 0; i < _highlights.Count; i++)
-                    {
-                        var rect = _highlights[i];
-                        rect.Location += textRect.Location;
-                        rect.Height = textRect.Height;
-                        Render2D.FillRectangle(rect, color);
-                    }
-                }
+                    _highlights.DrawSearchHighlights(this, textRect);
 
                 // Draw name
                 Render2D.DrawText(style.FontSmall, Name, textRect, TintColor * (Enabled ? style.Foreground : style.ForegroundDisabled), TextAlignment.Near, TextAlignment.Center);
@@ -203,7 +185,7 @@ namespace FlaxEditor.GUI
                 if (button == MouseButton.Left && _isMouseDown)
                 {
                     _isMouseDown = false;
-                    Clicked?.Invoke(this);
+                    ItemClicked?.Invoke(this);
                 }
 
                 return base.OnMouseUp(location, button);
@@ -222,7 +204,7 @@ namespace FlaxEditor.GUI
             {
                 base.OnGotFocus();
 
-                Focused?.Invoke(this);
+                ItemFocused?.Invoke(this);
             }
 
             /// <inheritdoc />
@@ -260,6 +242,11 @@ namespace FlaxEditor.GUI
         /// The panel control where you should add your items.
         /// </summary>
         public readonly VerticalPanel ItemsPanel;
+
+        /// <summary>
+        /// Gets a list of panels with item categories.
+        /// </summary>
+        public IEnumerable<DropPanel> CategoryPanels => (IEnumerable<DropPanel>)_categoryPanels ?? Array.Empty<DropPanel>();
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ItemsListContextMenu"/> class.
@@ -434,7 +421,7 @@ namespace FlaxEditor.GUI
         /// <param name="item">The item.</param>
         public void AddItem(Item item)
         {
-            item.Clicked += OnClickItem;
+            item.ItemClicked += OnClickItem;
             ContainerControl parent = ItemsPanel;
             if (!string.IsNullOrEmpty(item.Category))
             {
@@ -450,11 +437,12 @@ namespace FlaxEditor.GUI
                 }
                 if (parent == ItemsPanel)
                 {
+                    var icons = Editor.Instance.Icons;
                     var categoryPanel = new DropPanel
                     {
                         HeaderText = item.Category,
-                        ArrowImageOpened = new SpriteBrush(Editor.Instance.Icons.ArrowDown12),
-                        ArrowImageClosed = new SpriteBrush(Editor.Instance.Icons.ArrowRight12),
+                        ArrowImageOpened = new SpriteBrush(icons.General_ChevronDown),
+                        ArrowImageClosed = new SpriteBrush(icons.General_ChevronRight),
                         EnableDropDownIcon = true,
                         ItemsMargin = new Margin(28, 0, 2, 2),
                         HeaderColor = Style.Current.Background,
@@ -503,6 +491,12 @@ namespace FlaxEditor.GUI
                     }
                     category.Visible = true;
                     category.Close(false);
+                }
+
+                if (_categoryPanels.Count == 1 && items.Count == 1)
+                {
+                    // Expand the only category if there are no items outside of it
+                    _categoryPanels[0].Open(false);
                 }
             }
 
@@ -589,6 +583,8 @@ namespace FlaxEditor.GUI
                 // Get the next item
                 bool controlDown = Root.GetKey(KeyboardKeys.Control);
                 var items = GetVisibleItems(!controlDown);
+                if (items.Count == 0)
+                    return true;
                 var focusedIndex = items.IndexOf(focusedItem);
 
                 int delta = key == KeyboardKeys.ArrowDown ? -1 : 1;

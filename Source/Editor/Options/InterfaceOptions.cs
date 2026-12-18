@@ -12,8 +12,56 @@ namespace FlaxEditor.Options
     /// Editor interface options data container.
     /// </summary>
     [CustomEditor(typeof(Editor<InterfaceOptions>))]
+    [HideInEditor]
     public class InterfaceOptions
     {
+        /// <summary>
+        /// Statistics that can be displayed in the editor title bar.
+        /// </summary>
+        [Flags]
+        public enum EditorPerformanceStats
+        {
+            /// <summary>
+            /// No statistics.
+            /// </summary>
+            None = 0,
+
+            /// <summary>
+            /// Frames per second.
+            /// </summary>
+            FPS = 1,
+
+            /// <summary>
+            /// Process physical memory.
+            /// </summary>
+            RAM = 2,
+
+            /// <summary>
+            /// Estimated graphics memory.
+            /// </summary>
+            VRAM = 4,
+
+            /// <summary>
+            /// CPU frame time.
+            /// </summary>
+            CPU = 8,
+
+            /// <summary>
+            /// GPU draw time.
+            /// </summary>
+            GPU = 16,
+
+            /// <summary>
+            /// Default options.
+            /// </summary>
+            Default = FPS | RAM | VRAM,
+
+            /// <summary>
+            /// All available statistics.
+            /// </summary>
+            All = FPS | RAM | VRAM | CPU | GPU,
+        }
+
         /// <summary>
         /// The log timestamp modes.
         /// </summary>
@@ -85,10 +133,12 @@ namespace FlaxEditor.Options
             /// Never show the close button.
             /// </summary>
             Never,
+
             /// <summary>
             /// Show the close button on tabs that are currently selected.
             /// </summary>
             SelectedTab,
+
             /// <summary>
             /// Show the close button on all tabs that can be closed.
             /// </summary>
@@ -159,7 +209,7 @@ namespace FlaxEditor.Options
         }
 
         /// <summary>
-        /// Options focus Game Window behaviour when play mode is entered.
+        /// Options for focus Game Window behaviour when play mode is entered.
         /// </summary>
         public enum PlayModeFocus
         {
@@ -177,6 +227,61 @@ namespace FlaxEditor.Options
             /// Focus the Game Window. On play mode end restore focus to the previous window.
             /// </summary>
             GameWindowThenRestore,
+
+            /// <summary>
+            /// Focus the Game Window. On play mode end restore focus to the editor window.
+            /// </summary>
+            GameWindowThenRestoreEditor
+        }
+
+        /// <summary>
+        /// Options for type of window decorations to use.
+        /// </summary>
+        public enum WindowDecorationsType
+        {
+            /// <summary>
+            /// Determined automatically based on the system and any known compatibility issues with native decorations.
+            /// </summary>
+#if PLATFORM_MAC && !PLATFORM_SDL
+            [HideInEditor]
+#endif
+            Auto,
+
+            /// <summary>
+            /// Automatically choose most compatible window decorations for child windows, prefer custom decorations on main window.
+            /// </summary>
+            [EditorDisplay(Name = "Auto (Child Only)")]
+#if PLATFORM_MAC && !PLATFORM_SDL
+            [HideInEditor]
+#endif
+            AutoChildOnly,
+
+            /// <summary>
+            /// Use native system window decorations on all windows.
+            /// </summary>
+            Native,
+
+            /// <summary>
+            /// Use custom client-side window decorations on all windows.
+            /// </summary>
+            [EditorDisplay(Name = "Client-side")]
+            ClientSide,
+        }
+
+        /// <summary>
+        /// Generic options for a disabled or hidden state. Used for example in create content button.
+        /// </summary>
+        public enum DisabledHidden
+        {
+            /// <summary>
+            /// Disabled state.
+            /// </summary>
+            Disabled,
+
+            /// <summary>
+            /// Hidden state.
+            /// </summary>
+            Hidden,
         }
 
         /// <summary>
@@ -208,18 +313,18 @@ namespace FlaxEditor.Options
         public FlaxEngine.GUI.Orientation ContentWindowOrientation { get; set; } = FlaxEngine.GUI.Orientation.Horizontal;
 
         /// <summary>
-        /// If checked, color pickers will always modify the color unless 'Cancel' if pressed, otherwise color won't change unless 'Ok' is pressed.
-        /// </summary>
-        [DefaultValue(true)]
-        [EditorDisplay("Interface"), EditorOrder(290)]
-        public bool AutoAcceptColorPickerChange { get; set; } = true;
-
-        /// <summary>
         /// Gets or sets the formatting option for numeric values in the editor.
         /// </summary>
         [DefaultValue(ValueFormattingType.None)]
         [EditorDisplay("Interface"), EditorOrder(300)]
         public ValueFormattingType ValueFormatting { get; set; }
+
+        /// <summary>
+        /// Gets or sets the property labels alignment.
+        /// </summary>
+        [DefaultValue(TextAlignment.Near)]
+        [EditorDisplay("Interface"), EditorOrder(305)]
+        public TextAlignment PropertyLabelTextAlignment { get; set; } = TextAlignment.Near;
 
         /// <summary>
         /// Gets or sets the option to put a space between numbers and units for unit formatting.
@@ -268,7 +373,30 @@ namespace FlaxEditor.Options
         [EditorDisplay("Interface"), EditorOrder(322)]
         public bool ScrollToScriptOnAdd { get; set; } = true;
 
-#if PLATFORM_WINDOWS
+        /// <summary>
+        /// Gets or sets the statistics shown in the editor title bar.
+        /// </summary>
+        [DefaultValue(EditorPerformanceStats.Default)]
+        [EditorDisplay("Interface", "Displayed Performance Stats"), EditorOrder(400)]
+        public EditorPerformanceStats TitleBarPerformanceStats { get; set; } = EditorPerformanceStats.Default;
+
+#if PLATFORM_SDL || PLATFORM_MAC
+        /// <summary>
+        /// Gets or sets a value indicating whether use native window title bar decorations in child windows. Editor restart required.
+        /// </summary>
+#if PLATFORM_WINDOWS || PLATFORM_MAC
+        [DefaultValue(WindowDecorationsType.ClientSide)]
+#else
+        [DefaultValue(WindowDecorationsType.AutoChildOnly)]
+#endif
+        [EditorDisplay("Tabs & Windows"), EditorOrder(70), Tooltip("Determines whether use native window title bar decorations. Editor restart required.")]
+        public WindowDecorationsType WindowDecorations { get; set; } =
+#if PLATFORM_WINDOWS || PLATFORM_MAC
+            WindowDecorationsType.ClientSide;
+#else
+            WindowDecorationsType.AutoChildOnly;
+#endif
+#elif PLATFORM_WINDOWS
         /// <summary>
         /// Gets or sets a value indicating whether use native window title bar. Editor restart required.
         /// </summary>
@@ -277,7 +405,7 @@ namespace FlaxEditor.Options
         public bool UseNativeWindowSystem { get; set; } = false;
 #endif
 
-#if PLATFORM_WINDOWS
+#if PLATFORM_SDL || PLATFORM_WINDOWS
         /// <summary>
         /// Gets or sets a value indicating whether a window containing a single tabs hides the tab bar. Editor restart recommended.
         /// </summary>
@@ -287,7 +415,7 @@ namespace FlaxEditor.Options
 #endif
 
         /// <summary>
-        /// Gets or sets a value indicating wether the minum tab width should be used. Editor restart required.
+        /// Gets or sets a value indicating whether the minimum tab width should be used. Editor restart required.
         /// </summary>
         [DefaultValue(false)]
         [EditorDisplay("Tabs & Windows"), EditorOrder(99)]
@@ -329,72 +457,72 @@ namespace FlaxEditor.Options
         public TabCloseButtonVisibility ShowTabCloseButton { get; set; } = TabCloseButtonVisibility.SelectedTab;
 
         /// <summary>
-        /// Gets or sets the timestamps prefix mode for output log messages.
+        /// Gets or sets the timestamps prefix mode for Debug Log messages.
         /// </summary>
         [DefaultValue(TimestampsFormats.None)]
-        [EditorDisplay("Debug Log"), EditorOrder(350), Tooltip("The timestamps prefix mode for debug log messages.")]
+        [EditorDisplay("Debug Log"), EditorOrder(350), Tooltip("The timestamps prefix mode for Debug Log messages.")]
         public TimestampsFormats DebugLogTimestampsFormat { get; set; } = TimestampsFormats.None;
 
         /// <summary>
-        /// Gets or sets the clear on play for debug log messages.
+        /// Gets or sets the clear on play for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log", "Clear on Play"), EditorOrder(360), Tooltip("Clears all log entries on enter playmode.")]
         public bool DebugLogClearOnPlay { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the collapse mode for debug log messages.
+        /// Gets or sets the collapse mode for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Debug Log"), EditorOrder(361), Tooltip("Collapses similar or repeating log entries.")]
         public bool DebugLogCollapse { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(false)]
         [EditorDisplay("Debug Log", "Pause on Error"), EditorOrder(362), Tooltip("Performs auto pause on error.")]
         public bool DebugLogPauseOnError { get; set; } = false;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Debug Log", "Show error messages"), EditorOrder(370), Tooltip("Shows/hides error messages.")]
+        [EditorDisplay("Debug Log", "Show Error Messages"), EditorOrder(370), Tooltip("Shows/hides error messages.")]
         public bool DebugLogShowErrorMessages { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Debug Log", "Show warning messages"), EditorOrder(371), Tooltip("Shows/hides warning messages.")]
+        [EditorDisplay("Debug Log", "Show Warning Messages"), EditorOrder(371), Tooltip("Shows/hides warning messages.")]
         public bool DebugLogShowWarningMessages { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the automatic pause on error for debug log messages.
+        /// Gets or sets the automatic pause on error for Debug Log messages.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Debug Log", "Show info messages"), EditorOrder(372), Tooltip("Shows/hides info messages.")]
+        [EditorDisplay("Debug Log", "Show Info messages"), EditorOrder(372), Tooltip("Shows/hides info messages.")]
         public bool DebugLogShowInfoMessages { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the timestamps prefix mode for output log messages.
+        /// Gets or sets the timestamps prefix mode for Console messages.
         /// </summary>
         [DefaultValue(TimestampsFormats.TimeSinceStartup)]
-        [EditorDisplay("Output Log", "Timestamps Format"), EditorOrder(400), Tooltip("The timestamps prefix mode for output log messages.")]
+        [EditorDisplay("Console", "Timestamps Format"), EditorOrder(400), Tooltip("The timestamps prefix mode for Console messages.")]
         public TimestampsFormats OutputLogTimestampsFormat { get; set; } = TimestampsFormats.TimeSinceStartup;
 
         /// <summary>
-        /// Gets or sets the log type prefix mode for output log messages.
+        /// Gets or sets the log type prefix mode for Console messages.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Show Log Type"), EditorOrder(410), Tooltip("Determines whether show log type prefix in output log messages.")]
+        [EditorDisplay("Console", "Show Log Type"), EditorOrder(410), Tooltip("Determines whether show log type prefix in Console messages.")]
         public bool OutputLogShowLogType { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the output log text font.
+        /// Gets or sets the Console text font.
         /// </summary>
-        [EditorDisplay("Output Log", "Text Font"), EditorOrder(420), Tooltip("The output log text font.")]
+        [EditorDisplay("Console", "Text Font"), EditorOrder(420), Tooltip("Console text font.")]
         public FontReference OutputLogTextFont
         {
             get => _outputLogFont;
@@ -410,17 +538,17 @@ namespace FlaxEditor.Options
         }
 
         /// <summary>
-        /// Gets or sets the output log text shadow color.
+        /// Gets or sets the Console text shadow color.
         /// </summary>
         [DefaultValue(typeof(Color), "0,0,0,0.5")]
-        [EditorDisplay("Output Log", "Text Shadow Color"), EditorOrder(440), Tooltip("The output log text shadow color.")]
+        [EditorDisplay("Console", "Text Shadow Color"), EditorOrder(440), Tooltip("Console text shadow color.")]
         public Color OutputLogTextShadowColor { get; set; } = new Color(0, 0, 0, 0.5f);
 
         /// <summary>
-        /// Gets or sets the output log text shadow offset. Set to 0 to disable this feature.
+        /// Gets or sets the Console text shadow offset. Set to 0 to disable this feature.
         /// </summary>
         [DefaultValue(typeof(Float2), "1,1")]
-        [EditorDisplay("Output Log", "Text Shadow Offset"), EditorOrder(445), Tooltip("The output log text shadow offset. Set to 0 to disable this feature.")]
+        [EditorDisplay("Console", "Text Shadow Offset"), EditorOrder(445), Tooltip("Console text shadow offset. Set to 0 to disable this feature.")]
         public Float2 OutputLogTextShadowOffset { get; set; } = new Float2(1);
 
         // [Deprecated in v1.10]
@@ -436,32 +564,32 @@ namespace FlaxEditor.Options
         }
 
         /// <summary>
-        /// Gets or sets a value indicating whether auto-focus output log window on code compilation error.
+        /// Gets or sets a value indicating whether auto-focus Console window on code compilation error.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Focus Output Log On Compilation Error"), EditorOrder(450), Tooltip("Determines whether auto-focus output log window on code compilation error.")]
+        [EditorDisplay("Console", "Focus Console On Compilation Error"), EditorOrder(450), Tooltip("Determines whether auto-focus Console window on code compilation error.")]
         public bool FocusOutputLogOnCompilationError { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets a value indicating whether auto-focus output log window on game build error.
+        /// Gets or sets a value indicating whether auto-focus Console window on game build error.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Focus Output Log On Game Build Error"), EditorOrder(460), Tooltip("Determines whether auto-focus output log window on game build error.")]
+        [EditorDisplay("Console", "Focus Console On Game Build Error"), EditorOrder(460), Tooltip("Determines whether auto-focus Console window on game build error.")]
         public bool FocusOutputLogOnGameBuildError { get; set; } = true;
 
         /// <summary>
-        /// Gets or sets the value for automatic scroll to bottom in output log.
+        /// Gets or sets the value for automatic scroll to bottom in Console.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Output Log", "Scroll to bottom"), EditorOrder(470), Tooltip("Scroll the output log view to bottom automatically after new lines are added.")]
+        [EditorDisplay("Console", "Scroll To Bottom"), EditorOrder(470), Tooltip("Scroll the Console view to bottom automatically after new lines are added.")]
         public bool OutputLogScrollToBottom { get; set; } = true;
 
         /// <summary>
         /// Gets or sets a value indicating what panel should be focused when play mode start.
         /// </summary>
-        [DefaultValue(PlayModeFocus.GameWindow)]
+        [DefaultValue(PlayModeFocus.GameWindowThenRestoreEditor)]
         [EditorDisplay("Play In-Editor", "Focus On Play"), EditorOrder(500), Tooltip("Set what panel to focus on play mode start.")]
-        public PlayModeFocus FocusOnPlayMode { get; set; } = PlayModeFocus.GameWindow;
+        public PlayModeFocus FocusOnPlayMode { get; set; } = PlayModeFocus.GameWindowThenRestoreEditor;
 
         /// <summary>
         /// Gets or sets a value indicating what action should be taken upon pressing the play button.
@@ -483,7 +611,7 @@ namespace FlaxEditor.Options
         [DefaultValue(1), Range(1, 4)]
         [EditorDisplay("Cook & Run"), EditorOrder(600)]
         public int NumberOfGameClientsToLaunch = 1;
-        
+
         /// <summary>
         /// Gets or sets the build configuration to use when using Cook and Run option in the editor.
         /// </summary>
@@ -493,12 +621,12 @@ namespace FlaxEditor.Options
         /// <summary>
         /// Gets or sets the curvature of the line connecting to connected visject nodes.
         /// </summary>
-        [DefaultValue(1.0f), Range(0.0f, 2.0f)]
+        [DefaultValue(0.25f), Range(0.0f, 2.0f)]
         [EditorDisplay("Visject"), EditorOrder(550)]
-        public float ConnectionCurvature { get; set; } = 1.0f;
+        public float ConnectionCurvature { get; set; } = 0.25f;
 
         /// <summary>
-        /// Gets or sets a value that indicates wether the context menu description panel is shown or not.
+        /// Gets or sets a value that indicates whether the context menu description panel is shown or not.
         /// </summary>
         [DefaultValue(true)]
         [EditorDisplay("Visject"), EditorOrder(550), Tooltip("Shows/hides the description panel in visual scripting context menu.")]
@@ -522,8 +650,15 @@ namespace FlaxEditor.Options
         /// Gets or sets a value that indicates if a warning should be displayed when deleting a Visject parameter that is used in a graph.
         /// </summary>
         [DefaultValue(true)]
-        [EditorDisplay("Visject", "Warn when deleting used parameter"), EditorOrder(552)]
+        [EditorDisplay("Visject", "Warn When Deleting Used Parameter"), EditorOrder(552)]
         public bool WarnOnDeletingUsedVisjectParameter { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets a value indicating what should happen to unavailable options in the content create menu.
+        /// </summary>
+        [DefaultValue(DisabledHidden.Hidden)]
+        [EditorDisplay("Content"), EditorOrder(600)]
+        public DisabledHidden UnavailableContentCreateOptions { get; set; } = DisabledHidden.Hidden;
 
         private static FontAsset DefaultFont => FlaxEngine.Content.LoadAsyncInternal<FontAsset>(EditorAssets.PrimaryFont);
         private static FontAsset ConsoleFont => FlaxEngine.Content.LoadAsyncInternal<FontAsset>(EditorAssets.InconsolataRegularFont);

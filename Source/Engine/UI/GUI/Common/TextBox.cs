@@ -5,7 +5,7 @@ namespace FlaxEngine.GUI
     /// <summary>
     /// Text box control which can gather text input from the user.
     /// </summary>
-    [ActorToolbox("GUI")]
+    [ActorToolbox("UI")]
     public class TextBox : TextBoxBase
     {
         private TextLayoutOptions _layout;
@@ -66,7 +66,7 @@ namespace FlaxEngine.GUI
         }
         
         /// <summary>
-        /// The vertical alignment of the text.
+        /// The horizontal alignment of the text.
         /// </summary>
         [EditorDisplay("Text Style"), EditorOrder(2024), Tooltip("The horizontal alignment of the text.")]
         public TextAlignment HorizontalAlignment
@@ -253,8 +253,11 @@ namespace FlaxEngine.GUI
             {
                 var leftEdge = font.GetCharPosition(text, SelectionLeft, ref _layout);
                 var rightEdge = font.GetCharPosition(text, SelectionRight, ref _layout);
-                var fontHeight = font.Height;
-                var textHeight = fontHeight / DpiScale;
+                float fontHeight = font.Height;
+#if PLATFORM_MAC && !PLATFORM_SDL
+                fontHeight /= (float)Platform.Dpi / 96.0f; // TODO: refactor DPI support on macOS to skip such hacks
+#endif
+                float textHeight = fontHeight / DpiScale;
 
                 // Draw selection background
                 float alpha = Mathf.Min(1.0f, Mathf.Cos(_animateTime * BackgroundSelectedFlashSpeed) * 0.5f + 1.3f);
@@ -265,7 +268,7 @@ namespace FlaxEngine.GUI
                 if (selectedLinesCount == 1)
                 {
                     // Selected is part of single line
-                    Rectangle r1 = new Rectangle(leftEdge.X, leftEdge.Y, rightEdge.X - leftEdge.X, fontHeight);
+                    Rectangle r1 = new Rectangle(leftEdge.X, leftEdge.Y, rightEdge.X - leftEdge.X, textHeight);
                     Render2D.FillRectangle(r1, selectionColor);
                 }
                 else
@@ -273,17 +276,17 @@ namespace FlaxEngine.GUI
                     float leftMargin = _layout.Bounds.Location.X;
 
                     // Selected is more than one line
-                    Rectangle r1 = new Rectangle(leftEdge.X, leftEdge.Y, 1000000000, fontHeight);
+                    Rectangle r1 = new Rectangle(leftEdge.X, leftEdge.Y, 1000000000, textHeight);
                     Render2D.FillRectangle(r1, selectionColor);
                     //
                     for (int i = 3; i <= selectedLinesCount; i++)
                     {
                         leftEdge.Y += textHeight;
-                        Rectangle r = new Rectangle(leftMargin, leftEdge.Y, 1000000000, fontHeight);
+                        Rectangle r = new Rectangle(leftMargin, leftEdge.Y, 1000000000, textHeight);
                         Render2D.FillRectangle(r, selectionColor);
                     }
                     //
-                    Rectangle r2 = new Rectangle(leftMargin, rightEdge.Y, rightEdge.X - leftMargin, fontHeight);
+                    Rectangle r2 = new Rectangle(leftMargin, rightEdge.Y, rightEdge.X - leftMargin, textHeight);
                     Render2D.FillRectangle(r2, selectionColor);
                 }
             }
@@ -310,8 +313,8 @@ namespace FlaxEngine.GUI
             // Caret
             if (IsFocused && CaretPosition > -1)
             {
-                float alpha = Mathf.Saturate(Mathf.Cos(_animateTime * CaretFlashSpeed) * 0.5f + 0.7f);
-                alpha = alpha * alpha * alpha * alpha * alpha * alpha;
+                float alpha = Mathf.Saturate(Mathf.Cos(_animateTime * CaretFlashSpeed) * 0.5f + 0.8f);
+                alpha = alpha * alpha;
                 Render2D.FillRectangle(CaretBounds, CaretColor * alpha);
             }
 
@@ -325,7 +328,7 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
         {
-            if (IsSelectable)
+            if (button == MouseButton.Left && IsSelectable)
             {
                 SelectAll();
             }
@@ -338,6 +341,16 @@ namespace FlaxEngine.GUI
             base.OnSizeChanged();
 
             _layout.Bounds = TextRectangle;
+        }
+
+        /// <inheritdoc />
+        public override void OnMouseEnter(Float2 location)
+        {
+            // TextBoxBase changes cursor only when editing, default TextBox does it on hover
+            if (!_isEditing && _changeCursor && TextClipRectangle.Contains(ref location))
+                Cursor = CursorType.IBeam;
+
+            base.OnMouseEnter(location);
         }
     }
 }

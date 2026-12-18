@@ -43,16 +43,21 @@ namespace FlaxEditor.Surface
 
         private static void DrawBox(Box box)
         {
-            var rect = new Rectangle(Float2.Zero, box.Size);
+            var barRect = Archetypes.BehaviorTree.Node.GetBoxBarRect(box);
             const float minBoxSize = 5.0f;
-            if (rect.Size.LengthSquared < minBoxSize * minBoxSize)
+            if (barRect.Size.LengthSquared < minBoxSize * minBoxSize)
                 return;
 
             var style = FlaxEngine.GUI.Style.Current;
             var color = style.LightBackground;
             if (box.IsMouseOver)
                 color *= 1.2f;
-            Render2D.FillRectangle(rect, color);
+            var barIcon = Editor.Instance.Icons.Visject_Bar;
+            if (box.IsMouseOver)
+                Render2D.DrawSprite(barIcon, barRect.MakeExpanded(3), style.SelectionBorder);
+            Render2D.DrawSprite(barIcon, barRect);
+            if (!box.HasAnyConnection)
+                Render2D.DrawSprite(barIcon, barRect.MakeExpanded(-4), new Color(31, 31, 31));
         }
 
         private void OnActiveContextMenuVisibleChanged(Control activeCM)

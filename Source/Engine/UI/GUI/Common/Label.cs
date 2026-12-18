@@ -29,7 +29,7 @@ namespace FlaxEngine.GUI
     /// The basic GUI label control.
     /// </summary>
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
-    [ActorToolbox("GUI")]
+    [ActorToolbox("UI")]
     public class Label : ContainerControl
     {
         /// <summary>
@@ -165,8 +165,8 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// Gets or sets a value indicating whether clip text during rendering.
         /// </summary>
-        [EditorOrder(80), DefaultValue(false), Tooltip("If checked, text will be clipped during rendering.")]
-        public bool ClipText { get; set; }
+        [EditorOrder(80), DefaultValue(true), Tooltip("If checked, text will be clipped by during rendering to prevent it from going over the border of this control.")]
+        public bool ClipText { get; set; } = true;
 
         /// <summary>
         /// Gets or sets a value indicating whether set automatic width based on text contents. Control size is modified relative to the Pivot.
@@ -276,7 +276,7 @@ namespace FlaxEngine.GUI
             }
 
             Font font = GetFont();
-            var text = ConvertedText();
+            string text = ConvertedText();
             Render2D.DrawText(font, Material, text, rect, color, hAlignment, wAlignment, Wrapping, BaseLinesGapScale, scale);
 
             if (ClipText)
@@ -295,16 +295,16 @@ namespace FlaxEngine.GUI
             return font;
         }
 
-        private LocalizedString ConvertedText()
+        private string ConvertedText()
         {
-            LocalizedString text = _text;
+            string text = _text.ToString();
             switch (CaseOption)
             {
             case TextCaseOptions.Uppercase:
-                text = text.ToString().ToUpper();
+                text = text.ToUpper();
                 break;
             case TextCaseOptions.Lowercase:
-                text = text.ToString().ToLower();
+                text = text.ToLower();
                 break;
             }
             return text;
@@ -316,7 +316,7 @@ namespace FlaxEngine.GUI
             if (_autoWidth || _autoHeight || _autoFitText)
             {
                 Font font = GetFont();
-                var text = ConvertedText();
+                string text = ConvertedText();
                 if (font)
                 {
                     // Calculate text size

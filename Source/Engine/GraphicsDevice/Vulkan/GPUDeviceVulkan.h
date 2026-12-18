@@ -28,6 +28,24 @@ class GPUDeviceVulkan;
 class UniformBufferUploaderVulkan;
 class DescriptorPoolsManagerVulkan;
 
+/// <summary>
+/// GPU query ID packed into 64-bits.
+/// </summary>
+struct GPUQueryVulkan
+{
+    union
+    {
+        struct
+        {
+            uint16 PoolIndex;
+            uint16 QueryIndex;
+            uint16 SecondQueryIndex;
+            uint16 Dummy;
+        };
+        uint64 Raw;
+    };
+};
+
 class SemaphoreVulkan
 {
 private:
@@ -88,7 +106,7 @@ public:
     }
 
     // Returns true if waiting timed out or failed, false otherwise.
-    bool WaitForFence(FenceVulkan* fence, uint64 timeInNanoseconds) const;
+    bool WaitForFence(FenceVulkan* fence, float timeoutSeconds = VULKAN_WAIT_TIMEOUT) const;
 
     void ResetFence(FenceVulkan* fence) const;
 
@@ -96,7 +114,7 @@ public:
     void ReleaseFence(FenceVulkan*& fence);
 
     // Sets the fence handle to null
-    void WaitAndReleaseFence(FenceVulkan*& fence, uint64 timeInNanoseconds);
+    void WaitAndReleaseFence(FenceVulkan*& fence, float timeoutSeconds = VULKAN_WAIT_TIMEOUT);
 
 private:
     // Returns true if fence was signaled, otherwise false.
@@ -180,16 +198,18 @@ struct RenderTargetLayoutVulkan
     {
         struct
         {
-            uint32 Layers : 10; // Limited by GPU_MAX_TEXTURE_ARRAY_SIZE
-            uint32 RTsCount : 3; // Limited by GPU_MAX_RT_BINDED
-            uint32 ReadDepth : 1;
-            uint32 WriteDepth : 1;
-            uint32 ReadStencil : 1;
-            uint32 WriteStencil : 1;
-            uint32 BlendEnable : 1;
+            uint64 Layers : 10; // Limited by GPU_MAX_TEXTURE_ARRAY_SIZE
+            uint64 RTsCount : 3; // Limited by GPU_MAX_RT_BINDED
+            uint64 ReadDepth : 1;
+            uint64 WriteDepth : 1;
+            uint64 ReadStencil : 1;
+            uint64 WriteStencil : 1;
+            uint64 LoadClear : 7; // GPU_MAX_RT_BINDED + 1
+            uint64 LoadDontCare : 7; // GPU_MAX_RT_BINDED + 1
+            uint64 StoreDontCare : 7; // GPU_MAX_RT_BINDED + 1
         };
 
-        uint32 Flags;
+        uint64 Flags;
     };
 
     MSAALevel MSAA;
@@ -240,7 +260,7 @@ public:
     GPUDeviceVulkan* Device;
     VkRenderPass Handle;
     RenderTargetLayoutVulkan Layout;
-    bool CanDepthWrite;
+    bool CanDepthStencilWrite;
 #if VULKAN_USE_DEBUG_DATA
     VkRenderPassCreateInfo DebugCreateInfo;
 #endif
@@ -261,16 +281,17 @@ protected:
     GPUDeviceVulkan* _device;
     VkQueryPool _handle;
 
-    const VkQueryType _type;
 #if VULKAN_RESET_QUERY_POOLS
     Array<Range> _resetRanges;
 #endif
 
 public:
-    QueryPoolVulkan(GPUDeviceVulkan* device, int32 capacity, VkQueryType type);
+    QueryPoolVulkan(GPUDeviceVulkan* device, int32 capacity, GPUQueryType type);
     ~QueryPoolVulkan();
 
 public:
+    const GPUQueryType Type;
+
     inline VkQueryPool GetHandle() const
     {
         return _handle;
@@ -278,7 +299,7 @@ public:
 
 #if VULKAN_RESET_QUERY_POOLS
     bool ResetBeforeUse;
-    void Reset(CmdBufferVulkan* cmdBuffer);
+    void Reset(GPUContextVulkan* context);
 #endif
 };
 
@@ -291,15 +312,18 @@ private:
     Array<uint64> _readResultsBits;
 
     // Last potentially free index in the pool
-    int32 _lastBeginIndex;
+    int32 _lastBeginIndex = 0;
+    // Last frame when pool was used
+    uint64 _lastUsedFrame = 0;
 
 public:
-    BufferedQueryPoolVulkan(GPUDeviceVulkan* device, int32 capacity, VkQueryType type);
-    bool AcquireQuery(CmdBufferVulkan* cmdBuffer, uint32& resultIndex);
+    BufferedQueryPoolVulkan(GPUDeviceVulkan* device, int32 capacity, GPUQueryType type);
+    bool AcquireQuery(GPUContextVulkan* context, uint32& resultIndex);
     void ReleaseQuery(uint32 queryIndex);
     void MarkQueryAsStarted(uint32 queryIndex);
-    bool GetResults(GPUContextVulkan* context, uint32 index, uint64& result);
+    bool GetResults(uint32 index, uint64& result);
     bool HasRoom() const;
+    bool TryExpire();
 };
 
 /// <summary>
@@ -338,7 +362,7 @@ class GPUDeviceVulkan : public GPUDevice
 
 private:
     CriticalSection _fenceLock;
-    mutable void* _nativePtr[2];
+    mutable void* _nativePtr[4];
 
     Dictionary<RenderTargetLayoutVulkan, RenderPassVulkan*> _renderPasses;
     Dictionary<FramebufferVulkan::Key, FramebufferVulkan*> _framebuffers;
@@ -374,8 +398,8 @@ public:
     static OptionalVulkanDeviceExtensions OptionalDeviceExtensions;
 
 private:
-    static void GetInstanceLayersAndExtensions(Array<const char*>& outInstanceExtensions, Array<const char*>& outInstanceLayers, bool& outDebugUtils);
-    void GetDeviceExtensionsAndLayers(VkPhysicalDevice gpu, Array<const char*>& outDeviceExtensions, Array<const char*>& outDeviceLayers);
+    static void GetInstanceLayersAndExtensions(Array<const char*>& outInstanceExtensions, Array<const char*>& outInstanceLayers, bool& outDebugUtils, bool useDebugLayer = false);
+    void GetDeviceExtensions(VkPhysicalDevice gpu, Array<const char*>& outDeviceExtensions);
     static void ParseOptionalDeviceExtensions(const Array<const char*>& deviceExtensions);
 
 public:
@@ -498,18 +522,24 @@ public:
     VkPhysicalDeviceFeatures PhysicalDeviceFeatures;
     VkPhysicalDeviceVulkan12Features PhysicalDeviceFeatures12;
 
-    Array<BufferedQueryPoolVulkan*> TimestampQueryPools;
-    Array<BufferedQueryPoolVulkan*> OcclusionQueryPools;
-
+    Array<BufferedQueryPoolVulkan*> QueryPools;
+    Array<GPUQueryVulkan> QueriesToRelease;
 #if VULKAN_RESET_QUERY_POOLS
     Array<QueryPoolVulkan*> QueriesToReset;
 #endif
 
-    BufferedQueryPoolVulkan* FindAvailableQueryPool(VkQueryType queryType);
+    int32 GetOrCreateQueryPool(GPUQueryType type);
     RenderPassVulkan* GetOrCreateRenderPass(RenderTargetLayoutVulkan& layout);
     FramebufferVulkan* GetOrCreateFramebuffer(FramebufferVulkan::Key& key, VkExtent2D& extent, uint32 layers);
     PipelineLayoutVulkan* GetOrCreateLayout(DescriptorSetLayoutInfoVulkan& key);
     void OnImageViewDestroy(VkImageView imageView);
+
+#if VULKAN_USE_PERF_SDK
+    // NVIDIA Perf SDK integration for usage in plugin
+    static bool UsePerfSDK;
+    static void PerfSDKInit();
+    void PerfSDKInitDeviceInfo(VkDeviceCreateInfo& deviceInfo, const Array<const char*>& deviceExtensions, VkPhysicalDeviceFeatures2* enabledFeatures2);
+#endif
 
 public:
     /// <summary>
@@ -549,10 +579,13 @@ public:
     GPUContext* GetMainContext() override;
     GPUAdapter* GetAdapter() const override;
     void* GetNativePtr() const override;
+    QueueInfo GetNativeQueue() const override;
+    GPUMemoryStats GetMemoryStats() override;
     bool Init() override;
     void DrawBegin() override;
     void Dispose() override;
     void WaitForGPU() override;
+    bool GetQueryResult(uint64 queryID, uint64& result, bool wait = false) override;
     GPUTexture* CreateTexture(const StringView& name) override;
     GPUShader* CreateShader(const StringView& name) override;
     GPUPipelineState* CreatePipelineState() override;

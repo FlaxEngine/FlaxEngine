@@ -21,6 +21,7 @@
 MDomain* MRootDomain = nullptr;
 MDomain* MActiveDomain = nullptr;
 Array<MDomain*, FixedAllocation<4>> MDomains;
+bool MCore::Ready = false;
 
 MClass* MCore::TypeCache::Void = nullptr;
 MClass* MCore::TypeCache::Object = nullptr;
@@ -44,6 +45,7 @@ MAssembly::MAssembly(MDomain* domain, const StringAnsiView& name)
     : _domain(domain)
     , _isLoaded(false)
     , _isLoading(false)
+    , _canReload(true)
     , _hasCachedClasses(false)
     , _reloadCount(0)
     , _name(name)
@@ -58,6 +60,7 @@ MAssembly::MAssembly(MDomain* domain, const StringAnsiView& name, const StringAn
     , _domain(domain)
     , _isLoaded(false)
     , _isLoading(false)
+    , _canReload(true)
     , _hasCachedClasses(false)
     , _reloadCount(0)
     , _name(name)
@@ -139,7 +142,8 @@ void MAssembly::Unload(bool isReloading)
     _isLoaded = false;
     _hasCachedClasses = false;
 #if USE_NETCORE
-    ArenaAllocator::ClearDelete(_classes);
+    ArenaAllocator::ClearDelete(_typeClasses);
+    _classes.Clear();
 #else
     _classes.ClearDelete();
 #endif
@@ -299,6 +303,11 @@ bool MProperty::IsStatic() const
         return GetSetMethod()->IsStatic();
     }
     return false;
+}
+
+void MCore::OnManagedEventAfterShutdown(const char* eventName)
+{
+    LOG(Error, "Found a binding leak on '{}' event used by C# scripting after shutdown. Ensure to unregister scripting events from objects during disposing.", ::String(eventName));
 }
 
 MDomain* MCore::GetRootDomain()

@@ -106,7 +106,7 @@ namespace Flax.Build
         public static bool ConsoleLog = false;
 
         /// <summary>
-        /// Enables logging only messages into console (general info logs will be ignored)."
+        /// Enables logging only messages into console (general info logs will be ignored).
         /// </summary>
         [CommandLine("logMessagesOnly", "Enables logging only messages into console (general info logs will be ignored).")]
         public static bool LogMessagesOnly = false;
@@ -214,10 +214,34 @@ namespace Flax.Build
         public static bool ProjectFormatVSCode = false;
 
         /// <summary>
-        /// Generates Visual Studio 2022 project format files for Rider. Valid only with -genproject option.
+        /// Generates CMake facade project files for CLion. Valid only with -genproject option.
         /// </summary>
-        [CommandLine("rider", "Generates Visual Studio 2022 project format files for Rider. Valid only with -genproject option.")]
+        [CommandLine("clion", "Generates CMake facade project files for CLion. Valid only with -genproject option.")]
+        public static bool ProjectFormatCLion = false;
+
+        /// <summary>
+        /// Generates Visual Studio 2026 project format files for Rider. Valid only with -genproject option.
+        /// </summary>
+        [CommandLine("rider", "Generates Visual Studio 2026 project format files for Rider. Valid only with -genproject option.")]
         public static bool ProjectFormatRider = false;
+
+        /// <summary>
+        /// Generates Omnisharp configuration file. Valid only with -genproject option.
+        /// </summary>
+        [CommandLine("vscode", "Generates Omnisharp configuration file. Valid only with -genproject option.")]
+        public static bool ProjectFormatOmnisharp = false;
+
+        /// <summary>
+        /// Generates the clangd compilation database (compile_commands.json) for clangd-based editors. Valid only with -genproject option.
+        /// </summary>
+        [CommandLine("clangd", "Generates the clangd compilation database (compile_commands.json) for clangd-based editors. Valid only with -genproject option.")]
+        public static bool ProjectFormatClangd = false;
+
+        /// <summary>
+        /// Generates the clangd compilation database (compile_commands.json) for clangd-based editors. Valid only with -genproject option.
+        /// </summary>
+        [CommandLine("zed", "Generates the clangd compilation database (compile_commands.json) for Zed editor. Valid only with -genproject option.")]
+        public static bool ProjectFormatZed = false;
 
         /// <summary>
         /// Generates code project files for a custom project format type. Valid only with -genproject option.
@@ -260,6 +284,42 @@ namespace Flax.Build
     }
 
     /// <summary>
+    /// Platform-specific configuration for Windows.
+    /// </summary>
+    public static partial class WindowsConfiguration
+    {
+        /// <summary>
+        /// [Windows] True if SDL support should be enabled.
+        /// </summary>
+        [CommandLine("useSdl", "1 to enable SDL support in build on Windows")]
+        public static bool UseSDL = false;
+    }
+
+    /// <summary>
+    /// Platform-specific configuration for Linux.
+    /// </summary>
+    public static partial class LinuxConfiguration
+    {
+        /// <summary>
+        /// [Linux] True if SDL support should be enabled.
+        /// </summary>
+        [CommandLine("useSdl", "1 to enable SDL support in build on Linux")]
+        public static bool UseSDL = false;
+    }
+
+    /// <summary>
+    /// Platform-specific configuration for Mac.
+    /// </summary>
+    public static partial class MacConfiguration
+    {
+        /// <summary>
+        /// [Mac] True if SDL support should be enabled.
+        /// </summary>
+        [CommandLine("useSdl", "1 to enable SDL support in build on Mac")]
+        public static bool UseSDL = false;
+    }
+
+    /// <summary>
     /// The engine configuration options.
     /// </summary>
     public static partial class EngineConfiguration
@@ -271,16 +331,16 @@ namespace Flax.Build
         public static bool UseLargeWorlds = false;
 
         /// <summary>
+        /// 1 to use reversed Z Buffer, or traditional one.
+        /// </summary>
+        [CommandLine("useReverseZ", "1 to use reversed Z Buffer, or traditional one.")]
+        public static bool UseReverseZ = false;
+
+        /// <summary>
         /// True if managed C# scripting should be enabled, otherwise false. Engine without C# is partially supported and can be used when porting to a new platform before implementing C# runtime on it.
         /// </summary>
         [CommandLine("useCSharp", "0 to disable C# support in build")]
         public static bool UseCSharp = true;
-
-        /// <summary>
-        /// True if .NET support should be enabled.
-        /// </summary>
-        [CommandLine("useDotNet", "1 to enable .NET support in build, 0 to enable Mono support in build")]
-        public static bool UseDotNet = true;
 
         /// <summary>
         /// True if enable logging in Release game builds.
@@ -288,8 +348,16 @@ namespace Flax.Build
         [CommandLine("useLogInRelease", "Can be used to disable logging in Release game builds")]
         public static bool UseLogInRelease = true;
 
+        /// <summary>
+        /// True if SDL support should be enabled.
+        /// </summary>
+        [CommandLine("useSdl", "1 to enable SDL support in build")]
+        public static bool UseSDL = true;
+
         public static bool WithCSharp(NativeCpp.BuildOptions options)
         {
+            if (options.Platform.Target == TargetPlatform.Web)
+                return false; // TODO: implement .NET for WebAssembly
             return UseCSharp || options.Target.IsEditor;
         }
 
@@ -299,9 +367,26 @@ namespace Flax.Build
             return UseLargeWorlds;
         }
 
-        public static bool WithDotNet(NativeCpp.BuildOptions options)
+        public static bool WithReverseZ(NativeCpp.BuildOptions options)
         {
-            return UseDotNet;
+            // Whether to use traditional z-buffer or reversed depth
+            return UseReverseZ;
+        }
+
+        public static bool WithSDL(NativeCpp.BuildOptions options)
+        {
+            switch (options.Platform.Target)
+            {
+            case TargetPlatform.Windows:
+                return UseSDL && WindowsConfiguration.UseSDL;
+            case TargetPlatform.Mac:
+                return UseSDL && MacConfiguration.UseSDL;
+            case TargetPlatform.Linux:
+                return UseSDL && LinuxConfiguration.UseSDL;
+            case TargetPlatform.Web:
+                return true;
+            default: return false;
+            }
         }
     }
 }
