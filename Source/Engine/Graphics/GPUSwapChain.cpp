@@ -4,7 +4,9 @@
 #include "GPUContext.h"
 #include "GPUDevice.h"
 #include "Textures/GPUTexture.h"
+#include "Async/GPUSyncPoint.h"
 #include "Engine/Core/Log.h"
+#include "Engine/Engine/Engine.h"
 #include "Engine/Threading/Task.h"
 
 class GPUSwapChainDownloadTask : public Task
@@ -14,6 +16,7 @@ class GPUSwapChainDownloadTask : public Task
 public:
     GPUSwapChain* SwapChain;
     GPUTexture* Texture;
+    uint64 CopyFrame = 0;
 
     ~GPUSwapChainDownloadTask()
     {
@@ -79,10 +82,18 @@ void GPUSwapChain::End(RenderTask* task)
     if (_downloadTask)
     {
         auto downloadTask = (GPUSwapChainDownloadTask*)_downloadTask;
-        auto context = GPUDevice::Instance->GetMainContext();
-        CopyBackbuffer(context, downloadTask->Texture);
-        downloadTask->Execute();
-        _downloadTask = nullptr;
+        if (downloadTask->CopyFrame == 0)
+        {
+            auto context = GPUDevice::Instance->GetMainContext();
+            CopyBackbuffer(context, downloadTask->Texture);
+            downloadTask->CopyFrame = Engine::FrameCount;
+        }
+        else if (Engine::FrameCount >= downloadTask->CopyFrame + GPU_ASYNC_LATENCY)
+        {
+            // Read the staging texture after the GPU has done the copy
+            downloadTask->Execute();
+            _downloadTask = nullptr;
+        }
     }
 }
 
