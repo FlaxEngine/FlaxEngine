@@ -191,6 +191,8 @@ namespace FlaxEditor.Windows
                 {
                     var panel = tab.GetChild<Panel>();
                     var settingsPanel = panel.GetChild<CustomEditorPresenter.PresenterPanel>();
+                    if (settingsPanel == null)
+                        continue;
                     var getValue = (Func<object>)settingsPanel.Tag;
                     var settings = settingsPanel.Presenter;
                     settings.Select(getValue());

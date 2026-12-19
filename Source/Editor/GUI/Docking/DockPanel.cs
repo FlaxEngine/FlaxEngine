@@ -317,7 +317,8 @@ namespace FlaxEditor.GUI.Docking
             {
                 _selectedTab.Focus();
             }
-            _tabsProxy.ScrollTabsTo(_selectedTab);
+            if (_tabsProxy != null && _selectedTab != null)
+                _tabsProxy.ScrollTabsTo(_selectedTab);
         }
 
         /// <summary>
