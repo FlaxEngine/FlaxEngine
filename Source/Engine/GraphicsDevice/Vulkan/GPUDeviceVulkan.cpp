@@ -1516,14 +1516,26 @@ bool VulkanPlatformBase::SaveCache(const String& folder, const Char* filename, c
 {
     String path = folder / filename;
     LOG(Info, "Saving Vulkan cache to file '{}' ({} kB)", path, data.Count() / 1024);
-    // Write to a temporary file and move it into place: a crash or kill mid-write would
-    // otherwise leave a truncated cache behind, which can make subsequent launches fail at
-    // device level (the corrupt blob is then fed to vkCreatePipelineCache on every start).
+
+    // Use a temporary file to avoid broken cache when program crashes during write operation
     String tempPath = path + TEXT(".tmp");
-    if (!File::WriteAllBytes(tempPath, data))
+    if (File::WriteAllBytes(tempPath, data))
         return false;
-    FileSystem::DeleteFile(path);
-    return FileSystem::MoveFile(tempPath, path);
+    if (FileSystem::MoveFile(path, tempPath, true))
+    {
+        LOG(Warning, "Failed to move Vulkan cache temp file into place: '{}'", tempPath);
+        return true;
+    }
+    return false;
+}
+
+bool VulkanPlatformBase::ValidatePipelineCacheBlob(const void* data, uint32 dataSize)
+{
+    if (dataSize < sizeof(VkPipelineCacheHeaderVersionOne))
+        return false;
+    const auto* header = (const VkPipelineCacheHeaderVersionOne*)data;
+    return header->headerSize == sizeof(VkPipelineCacheHeaderVersionOne) &&
+           header->headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE;
 }
 
 #if USE_EDITOR
@@ -2088,15 +2100,9 @@ bool GPUDeviceVulkan::Init()
         // truncated or corrupt file can make the driver lose the device when pipelines are
         // later compiled from it (launch-time VK_ERROR_DEVICE_LOST that repeats until the
         // cache file is deleted by hand).
-        bool blobValid = data.Count() >= 20;
-        if (blobValid)
-        {
-            uint32 magic = *(uint32*)data.Get();
-            // VkPipelineCacheHeaderVersionOne magic 0x01cd5eace, legacy Khronos header 0x042cdabe
-            blobValid = (magic == 0x01cd5eaceu || magic == 0x042cdabeu);
-            if (!blobValid)
-                LOG(Warning, "Discarding corrupt Vulkan pipeline cache (bad header)");
-        }
+        const bool blobValid = VulkanPlatformBase::ValidatePipelineCacheBlob(data.Get(), data.Count());
+        if (data.Count() > 0 && !blobValid)
+            LOG(Warning, "Discarding corrupt Vulkan pipeline cache (bad header)");
         VkPipelineCacheCreateInfo pipelineCacheCreateInfo;
         RenderToolsVulkan::ZeroStruct(pipelineCacheCreateInfo, VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO);
         pipelineCacheCreateInfo.initialDataSize = blobValid ? data.Count() : 0;
