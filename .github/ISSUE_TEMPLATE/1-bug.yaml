@@ -26,10 +26,11 @@ body:
       label: Version
       description: What version of Flax did you experience the bug in?
       options:
-        - '1.9'
         - '1.10'
         - '1.11'
         - '1.12'
+        - '1.13'
+        - '1.14 (in development)'
         - master branch
       default: 3
     validations:
