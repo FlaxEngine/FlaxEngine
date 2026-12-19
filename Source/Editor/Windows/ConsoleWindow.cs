@@ -541,7 +541,7 @@ namespace FlaxEditor.Windows
             Title = "Console";
             Icon = editor.Icons.General_OutputLog;
             ClipChildren = false;
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Utilities.EditorUtils.SetupCommonInputActions(this);
 
             // Setup UI
             _viewDropdown = new ButtonIcon(2, 2, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)

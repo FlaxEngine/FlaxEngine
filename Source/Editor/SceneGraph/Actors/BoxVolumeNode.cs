@@ -192,7 +192,7 @@ namespace FlaxEditor.SceneGraph.Actors
             // Check itself
             var actor = (BoxVolume)_actor;
             var box = actor.OrientedBox;
-            return Utilities.Utils.RayCastWire(ref box, ref ray.Ray, out distance, ref ray.View.Position);
+            return Utilities.EditorUtils.RayCastWire(ref box, ref ray.Ray, out distance, ref ray.View.Position);
         }
     }
 }

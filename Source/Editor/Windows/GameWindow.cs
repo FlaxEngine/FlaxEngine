@@ -350,7 +350,7 @@ namespace FlaxEditor.Windows
                 else
                 {
                     var floatWin = RootWindow.GetChild<FloatWindowDockPanel>();
-                    if (floatWin != null && !floatWin.ShowDecorations && Utilities.Utils.UseCustomWindowDecorations())
+                    if (floatWin != null && !floatWin.ShowDecorations && Utilities.EditorUtils.UseCustomWindowDecorations())
                         floatWin.ShowDecorations = true;
                     IsFloating = false;
                 }

@@ -80,7 +80,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (PropertiesProxy)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     base.Initialize(layout);

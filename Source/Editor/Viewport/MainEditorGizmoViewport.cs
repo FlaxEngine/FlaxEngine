@@ -376,7 +376,7 @@ namespace FlaxEditor.Viewport
             var actor = new Camera
             {
                 StaticFlags = StaticFlags.None,
-                Name = Utilities.Utils.IncrementNameNumber("Camera", x => parent.GetChild(x) == null),
+                Name = Utilities.EditorUtils.IncrementNameNumber("Camera", x => parent.GetChild(x) == null),
                 Transform = ViewTransform,
                 NearPlane = NearPlane,
                 FarPlane = FarPlane,
@@ -847,7 +847,7 @@ namespace FlaxEditor.Viewport
         public override void Spawn(Actor actor)
         {
             var parent = actor.Parent ?? Level.GetScene(0);
-            actor.Name = Utilities.Utils.IncrementNameNumber(actor.Name, x => parent.GetChild(x) == null);
+            actor.Name = Utilities.EditorUtils.IncrementNameNumber(actor.Name, x => parent.GetChild(x) == null);
             _editor.SceneEditing.Spawn(actor);
         }
 

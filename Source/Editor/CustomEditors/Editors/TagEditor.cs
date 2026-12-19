@@ -336,7 +336,7 @@ namespace FlaxEditor.CustomEditors.Editors
         internal static ContextMenuBase CreatePicker(Tag value, Tag[] values, PickerData pickerData)
         {
             // Initialize search popup
-            var menu = Utilities.Utils.CreateSearchPopup(out var searchBox, out var tree, 42.0f);
+            var menu = Utilities.EditorUtils.CreateSearchPopup(out var searchBox, out var tree, 42.0f);
 
             // Add tag drop panel
             var addTagDropPanel = new DropPanel
@@ -610,7 +610,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 if (tree.IsLayoutLocked)
                     return;
                 tree.LockChildrenRecursive();
-                Utilities.Utils.UpdateSearchPopupFilter(root, searchBox.Text);
+                Utilities.EditorUtils.UpdateSearchPopupFilter(root, searchBox.Text);
                 tree.UnlockChildrenRecursive();
                 menu.PerformLayout();
             };

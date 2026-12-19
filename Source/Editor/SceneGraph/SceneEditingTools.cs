@@ -72,7 +72,7 @@ namespace FlaxEditor
                             {
                                 if (controlType.IsAbstract)
                                     continue;
-                                name = Utilities.Utils.GetPropertyNameUI(controlType.Name);
+                                name = Utilities.EditorUtils.GetPropertyNameUI(controlType.Name);
                                 b = menu.ContextMenu.AddButton(name, spawn);
                                 b.Tag = controlType;
                             }

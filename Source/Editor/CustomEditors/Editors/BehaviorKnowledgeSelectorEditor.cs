@@ -114,7 +114,7 @@ namespace FlaxEditor.CustomEditors.Editors
             }
 
             // Create menu with tree-like structure and search box
-            var menu = Utilities.Utils.CreateSearchPopup(out var searchBox, out var tree, 0, true);
+            var menu = Utilities.EditorUtils.CreateSearchPopup(out var searchBox, out var tree, 0, true);
             var selected = Path;
 
             // Empty

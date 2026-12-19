@@ -48,7 +48,7 @@ namespace FlaxEditor.CustomEditors.Editors
                         // Fill new entries with the last value
                         var lastValue = array.GetValue(oldSize - 1);
                         for (int i = oldSize; i < newSize; i++)
-                            newValues.SetValue(Utilities.Utils.CloneValue(lastValue), i);
+                            newValues.SetValue(Utilities.EditorUtils.CloneValue(lastValue), i);
                     }
                     else
                     {

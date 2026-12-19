@@ -792,7 +792,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 newValues[i] = oldValues[i];
             }
 
-            newValues[index + 1] = Utilities.Utils.CloneValue(oldValues[index]);
+            newValues[index + 1] = Utilities.EditorUtils.CloneValue(oldValues[index]);
 
             for (int i = index + 1; i < count; i++)
             {

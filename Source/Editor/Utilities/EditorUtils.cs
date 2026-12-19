@@ -37,7 +37,7 @@ namespace FlaxEditor.Utilities
     /// <summary>
     /// Editor utilities and helper functions.
     /// </summary>
-    public static class Utils
+    public static class EditorUtils
     {
         private static readonly StringBuilder CachedSb = new StringBuilder(256);
         private static readonly Regex IncNameRegex1 = new Regex("(\\d+)$");

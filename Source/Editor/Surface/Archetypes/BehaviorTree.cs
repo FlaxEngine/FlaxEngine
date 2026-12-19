@@ -58,7 +58,7 @@ namespace FlaxEditor.Surface.Archetypes
                     title = title.Substring(0, title.Length - 4);
                 if (title.EndsWith("Decorator"))
                     title = title.Substring(0, title.Length - 9);
-                title = Utilities.Utils.GetPropertyNameUI(title);
+                title = Utilities.EditorUtils.GetPropertyNameUI(title);
                 return title;
             }
 

@@ -112,7 +112,7 @@ namespace FlaxEditor.Modules
                 }
 
                 // Find invalid characters
-                if (Utilities.Utils.HasInvalidPathChar(shortName))
+                if (Utilities.EditorUtils.HasInvalidPathChar(shortName))
                 {
                     hint = "Name contains invalid character.";
                     return false;

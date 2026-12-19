@@ -297,7 +297,7 @@ namespace FlaxEditor.GUI
                     switch (formatMode)
                     {
                     case EnumDisplayAttribute.FormatMode.Default:
-                        name = Utilities.Utils.GetPropertyNameUI(field.Name);
+                        name = Utilities.EditorUtils.GetPropertyNameUI(field.Name);
                         break;
                     case EnumDisplayAttribute.FormatMode.None:
                         name = field.Name;

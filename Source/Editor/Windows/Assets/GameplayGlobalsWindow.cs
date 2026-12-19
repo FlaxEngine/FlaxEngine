@@ -369,7 +369,7 @@ namespace FlaxEditor.Windows.Assets
                 {
                     Proxy = _proxy,
                     IsAdd = true,
-                    Name = Utilities.Utils.IncrementNameNumber("New parameter", x => OnParameterRenameValidate(null, x)),
+                    Name = Utilities.EditorUtils.IncrementNameNumber("New parameter", x => OnParameterRenameValidate(null, x)),
                     DefaultValue = TypeUtils.GetDefaultValue(new ScriptType(type)),
                 };
                 CheckForNullValue(ref action.DefaultValue, type);

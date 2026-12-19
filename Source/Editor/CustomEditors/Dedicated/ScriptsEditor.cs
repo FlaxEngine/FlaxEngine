@@ -401,7 +401,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                     {
                         if (actor.GetType() != actorAttribute.RequiredType && !actor.GetType().IsSubclassOf(actorAttribute.RequiredType))
                         {
-                            Editor.LogWarning($"`{Utilities.Utils.GetPropertyNameUI(scriptType.Name)}` not added to `{actor}` due to script requiring an Actor type of `{actorAttribute.RequiredType}`.");
+                            Editor.LogWarning($"`{Utilities.EditorUtils.GetPropertyNameUI(scriptType.Name)}` not added to `{actor}` due to script requiring an Actor type of `{actorAttribute.RequiredType}`.");
                             continue;
                         }
                     }
@@ -414,7 +414,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                         {
                             if (!type.IsSubclassOf(typeof(Script)))
                             {
-                                Editor.LogWarning($"`{Utilities.Utils.GetPropertyNameUI(type.Name)}` not added to `{actor}` due to the class not being a subclass of Script.");
+                                Editor.LogWarning($"`{Utilities.EditorUtils.GetPropertyNameUI(type.Name)}` not added to `{actor}` due to the class not being a subclass of Script.");
                                 continue;
                             }
                             if (actor.GetScript(type) != null)
@@ -825,7 +825,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                             var requiredScript = script.Actor.GetScript(type);
                             if (requiredScript == null)
                             {
-                                Editor.LogWarning($"`{Utilities.Utils.GetPropertyNameUI(scriptType.Name)}` on `{script.Actor}` is missing a required Script of type `{type}`.");
+                                Editor.LogWarning($"`{Utilities.EditorUtils.GetPropertyNameUI(scriptType.Name)}` on `{script.Actor}` is missing a required Script of type `{type}`.");
                                 hasAllRequirements = false;
                             }
                         }
@@ -839,7 +839,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                         var actor = script.Actor;
                         if (actor.GetType() != attribute.RequiredType && (attribute.IncludeInheritedTypes && !actor.GetType().IsSubclassOf(attribute.RequiredType)))
                         {
-                            Editor.LogWarning($"`{Utilities.Utils.GetPropertyNameUI(scriptType.Name)}` on `{script.Actor}` is missing a required Actor of type `{attribute.RequiredType}`.");
+                            Editor.LogWarning($"`{Utilities.EditorUtils.GetPropertyNameUI(scriptType.Name)}` on `{script.Actor}` is missing a required Actor of type `{attribute.RequiredType}`.");
                             hasAllRequirements = false;
                             // Maybe call to remove script here?
                         }
@@ -847,7 +847,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 }
 
                 // Create group
-                var title = Utilities.Utils.GetPropertyNameUI(scriptType.Name);
+                var title = Utilities.EditorUtils.GetPropertyNameUI(scriptType.Name);
                 var group = layout.Group(title, scriptEditor);
                 if (!hasAllRequirements)
                     group.Panel.HeaderTextColor = style.Statusbar.Failed;

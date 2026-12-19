@@ -19,7 +19,7 @@ namespace FlaxEditor.GUI.Docking
         private float _tabHeight, _minimumTabWidth, _scrollOffset;
         private Float2 _mouseDragOffset;
         private bool _useMinimumTabWidth, _isMovingWindow;
-        private readonly bool _hideTabForSingleTab = Utilities.Utils.HideSingleTabWindowTabBars();
+        private readonly bool _hideTabForSingleTab = Utilities.EditorUtils.HideSingleTabWindowTabBars();
         private const float _headerTopMargin = 6;
         private const bool FillSingleTab = false;
         internal static float DefaultHeight => Editor.Instance.Options.Options.Interface.TabHeight + 4 + _headerTopMargin;

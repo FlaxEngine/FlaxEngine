@@ -103,7 +103,7 @@ namespace FlaxEngine.Utilities
             if (type.IsValueType)
             {
                 var value = type.CreateInstance();
-                FlaxEditor.Utilities.Utils.InitDefaultValues(value);
+                FlaxEditor.Utilities.EditorUtils.InitDefaultValues(value);
                 return value;
             }
             if (ScriptType.Object.IsAssignableFrom(type))
@@ -111,7 +111,7 @@ namespace FlaxEngine.Utilities
             if (type.CanCreateInstance)
             {
                 var value = type.CreateInstance();
-                FlaxEditor.Utilities.Utils.InitDefaultValues(value);
+                FlaxEditor.Utilities.EditorUtils.InitDefaultValues(value);
                 return value;
             }
             return null;

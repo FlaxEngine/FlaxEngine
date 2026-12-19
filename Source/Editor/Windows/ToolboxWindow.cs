@@ -269,7 +269,7 @@ namespace FlaxEditor.Windows
             {
                 if (controlType.IsAbstract)
                     continue;
-                _groupSearch.AddChild(CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType));
+                _groupSearch.AddChild(CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType));
                 ActorToolboxAttribute attribute = null;
                 foreach (var e in controlType.GetAttributes(false))
                 {
@@ -294,7 +294,7 @@ namespace FlaxEditor.Windows
                             var tree = tab.GetChild<Panel>().GetChild<Tree>();
                             if (tree != null)
                             {
-                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
+                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
                                 tree.SortChildren();
                             }
                             actorTabExists = true;
@@ -306,7 +306,7 @@ namespace FlaxEditor.Windows
                     continue;
 
                 var group = CreateGroupWithList(_actorGroups, groupName, SpriteHandle.Invalid);
-                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
+                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
                 group.SortChildren();
             }
 
@@ -315,7 +315,7 @@ namespace FlaxEditor.Windows
             {
                 if (actorType.IsAbstract)
                     continue;
-                _groupSearch.AddChild(CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType));
+                _groupSearch.AddChild(CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(actorType.Name), actorType));
                 ActorToolboxAttribute attribute = null;
                 foreach (var e in actorType.GetAttributes(false))
                 {
@@ -340,7 +340,7 @@ namespace FlaxEditor.Windows
                             var tree = tab.GetChild<Panel>().GetChild<Tree>();
                             if (tree != null)
                             {
-                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
+                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
                                 tree.SortChildren();
                             }
                             actorTabExists = true;
@@ -352,7 +352,7 @@ namespace FlaxEditor.Windows
                     continue;
 
                 var group = CreateGroupWithList(_actorGroups, groupName, SpriteHandle.Invalid);
-                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
+                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
                 group.SortChildren();
             }
             _groupSearch.SortChildren();
@@ -386,12 +386,12 @@ namespace FlaxEditor.Windows
 
                     // Display all actors on no search
                     if (string.IsNullOrEmpty(filterText))
-                        _groupSearch.AddChild(CreateActorItem(Utilities.Utils.GetPropertyNameUI(text), actorType));
+                        _groupSearch.AddChild(CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(text), actorType));
 
                     if (!QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
                         continue;
 
-                    var item = CreateActorItem(Utilities.Utils.GetPropertyNameUI(text), actorType);
+                    var item = CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(text), actorType);
                     SearchFilterHighlights(filterText, item, text, ranges);
                 }
             }
@@ -442,12 +442,12 @@ namespace FlaxEditor.Windows
 
                     // Display all controls on no search
                     if (string.IsNullOrEmpty(filterText))
-                        _groupSearch.AddChild(CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType));
+                        _groupSearch.AddChild(CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType));
 
                     if (!QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
                         continue;
 
-                    var item = CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType);
+                    var item = CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType);
                     SearchFilterHighlights(filterText, item, text, ranges);
                 }
             }
@@ -571,7 +571,7 @@ namespace FlaxEditor.Windows
             Title = "Toolbox";
             Icon = editor.Icons.Generic_Toolbox;
 
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Utilities.EditorUtils.SetupCommonInputActions(this);
         }
 
         /// <inheritdoc />

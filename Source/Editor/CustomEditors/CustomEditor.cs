@@ -149,7 +149,7 @@ namespace FlaxEditor.CustomEditors
                     method.ParametersCount != 0)
                     continue;
                 var attribute = method.GetAttribute<ButtonAttribute>();
-                var text = string.IsNullOrEmpty(attribute.Text) ? Utilities.Utils.GetPropertyNameUI(method.Name) : attribute.Text;
+                var text = string.IsNullOrEmpty(attribute.Text) ? Utilities.EditorUtils.GetPropertyNameUI(method.Name) : attribute.Text;
                 var tooltip = string.IsNullOrEmpty(attribute.Tooltip) ? Editor.Instance.CodeDocs.GetTooltip(method) : attribute.Tooltip;
                 var button = _layout.Button(text, tooltip);
                 button.Button.Tag = method;
@@ -815,7 +815,7 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         public void SetValueToDefault()
         {
-            SetValue(Utilities.Utils.CloneValue(Values.DefaultValue));
+            SetValue(Utilities.EditorUtils.CloneValue(Values.DefaultValue));
         }
 
         /// <summary>
@@ -852,7 +852,7 @@ namespace FlaxEditor.CustomEditors
                 return;
             }
 
-            SetValue(Utilities.Utils.CloneValue(Values.ReferenceValue));
+            SetValue(Utilities.EditorUtils.CloneValue(Values.ReferenceValue));
         }
 
         /// <summary>

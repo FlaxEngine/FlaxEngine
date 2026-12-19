@@ -52,14 +52,14 @@ namespace FlaxEditor.Windows.Assets
                         group.Label(textureFormat != gpuFormat && gpuFormat != PixelFormat.Unknown ? $"Format: {textureFormat} ({gpuFormat})" : $"Format: {textureFormat}");
                         group.Label(string.Format("Size: {0}x{1}", texture.Width, texture.Height)).AddCopyContextMenu();
                         group.Label("Mip levels: " + texture.MipLevels);
-                        group.Label("Memory usage: " + Utilities.Utils.FormatBytesCount(texture.TotalMemoryUsage));
+                        group.Label("Memory usage: " + Utilities.EditorUtils.FormatBytesCount(texture.TotalMemoryUsage));
                     }
 
                     base.Initialize(layout);
 
                     // Creates the import path UI
                     var pathGroup = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
+                    Utilities.EditorUtils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
 
                     pathGroup.Space(5);
                     var reimportButton = pathGroup.Button("Reimport");

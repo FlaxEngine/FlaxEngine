@@ -592,7 +592,7 @@ namespace FlaxEditor.Surface
                 layout.Label("No parameters");
                 return;
             }
-            if (Utilities.Utils.OnAssetProperties(layout, asset))
+            if (Utilities.EditorUtils.OnAssetProperties(layout, asset))
                 return;
             var parameters = window.VisjectSurface.Parameters;
             ParameterPropertyNameLabel labelToRename = null;
@@ -715,7 +715,7 @@ namespace FlaxEditor.Surface
             {
                 Window = window,
                 IsAdd = true,
-                Name = Utilities.Utils.IncrementNameNumber("New parameter", x => OnParameterRenameValidate(null, x)),
+                Name = Utilities.EditorUtils.IncrementNameNumber("New parameter", x => OnParameterRenameValidate(null, x)),
                 Type = type,
                 Index = window.VisjectSurface.Parameters.Count,
             };

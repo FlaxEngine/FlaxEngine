@@ -9,12 +9,12 @@ using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.Modules;
 using FlaxEditor.SceneGraph;
 using FlaxEditor.Scripting;
+using FlaxEditor.Utilities;
 using FlaxEditor.Viewport.Cameras;
 using FlaxEditor.Viewport.Previews;
 using FlaxEditor.Windows.Assets;
 using FlaxEngine;
 using FlaxEngine.GUI;
-using Utils = FlaxEditor.Utilities.Utils;
 
 namespace FlaxEditor.Viewport
 {
@@ -772,7 +772,7 @@ namespace FlaxEditor.Viewport
                     continue;
                 var actor = actorNode.Actor;
                 if (collectActors)
-                    Utils.GetActorsTree(_debugDrawActors, actor);
+                    EditorUtils.GetActorsTree(_debugDrawActors, actor);
                 DebugDraw.DrawActorsTree(actor);
             }
 

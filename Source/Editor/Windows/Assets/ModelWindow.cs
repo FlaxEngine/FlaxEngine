@@ -73,7 +73,7 @@ namespace FlaxEditor.Windows.Assets
                     if (sdf.Texture != null)
                     {
                         var size = sdf.Texture.Size3;
-                        group.Label($"SDF Texture {size.X}x{size.Y}x{size.Z} ({Utilities.Utils.FormatBytesCount(sdf.Texture.MemoryUsage)})").AddCopyContextMenu();
+                        group.Label($"SDF Texture {size.X}x{size.Y}x{size.Z} ({Utilities.EditorUtils.FormatBytesCount(sdf.Texture.MemoryUsage)})").AddCopyContextMenu();
                     }
                     else
                     {

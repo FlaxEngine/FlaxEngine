@@ -602,7 +602,7 @@ namespace FlaxEditor.Modules
                     MessageBox.Show("Cannot use the empty name.");
                     return;
                 }
-                if (Utilities.Utils.HasInvalidPathChar(name))
+                if (Utilities.EditorUtils.HasInvalidPathChar(name))
                 {
                     MessageBox.Show("Cannot use this name. It contains one or more invalid characters.");
                     return;
@@ -764,7 +764,7 @@ namespace FlaxEditor.Modules
                 settings.StartPosition = WindowStartPosition.CenterScreen;
                 settings.ShowAfterFirstPaint = true;
 
-                if (Utilities.Utils.UseCustomWindowDecorations(isMainWindow: true))
+                if (Utilities.EditorUtils.UseCustomWindowDecorations(isMainWindow: true))
                 {
                     settings.HasBorder = false;
 #if PLATFORM_WINDOWS && !PLATFORM_SDL

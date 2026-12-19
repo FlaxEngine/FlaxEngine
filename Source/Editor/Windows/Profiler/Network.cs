@@ -323,17 +323,17 @@ namespace FlaxEditor.Windows.Profiler
 
         private static string FormatSampleBytes(float v)
         {
-            return Utilities.Utils.FormatBytesCount((ulong)v);
+            return Utilities.EditorUtils.FormatBytesCount((ulong)v);
         }
 
         private static string FormatSampleBytesRate(float v)
         {
-            return Utilities.Utils.FormatBytesCount((ulong)v) + "/s";
+            return Utilities.EditorUtils.FormatBytesCount((ulong)v) + "/s";
         }
 
         private static string FormatCellBytes(object x)
         {
-            return Utilities.Utils.FormatBytesCount((ulong)(int)x);
+            return Utilities.EditorUtils.FormatBytesCount((ulong)(int)x);
         }
 
         private static int SortRows(Control x, Control y)

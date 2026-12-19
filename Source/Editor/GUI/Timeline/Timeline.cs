@@ -1877,7 +1877,7 @@ namespace FlaxEditor.GUI.Timeline
         /// <returns>The track name.</returns>
         public string GetValidTrackName(string name)
         {
-            return Utilities.Utils.IncrementNameNumber(name, IsTrackNameValid);
+            return Utilities.EditorUtils.IncrementNameNumber(name, IsTrackNameValid);
         }
 
         /// <summary>

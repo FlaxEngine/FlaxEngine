@@ -23,7 +23,7 @@ namespace FlaxEditor.Windows
         protected SceneEditorWindow(Editor editor, bool hideOnClose, ScrollBars scrollBars)
         : base(editor, hideOnClose, scrollBars)
         {
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Utilities.EditorUtils.SetupCommonInputActions(this);
         }
 
         /// <inheritdoc />

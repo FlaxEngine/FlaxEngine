@@ -200,7 +200,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (PropertiesProxy)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     // General properties
@@ -212,7 +212,7 @@ namespace FlaxEditor.Windows.Assets
                         group.Label("Frames: " + info.FramesCount);
                         group.Label("Channels: " + info.ChannelsCount);
                         group.Label("Keyframes: " + info.KeyframesCount);
-                        group.Label("Memory Usage: " + Utilities.Utils.FormatBytesCount((ulong)info.MemoryUsage));
+                        group.Label("Memory Usage: " + Utilities.EditorUtils.FormatBytesCount((ulong)info.MemoryUsage));
                     }
 
                     base.Initialize(layout);
@@ -231,7 +231,7 @@ namespace FlaxEditor.Windows.Assets
 
                         // Creates the import path UI
                         group = layout.Group("Import Path");
-                        Utilities.Utils.CreateImportPathUI(group, proxy.Window.Item as BinaryAssetItem);
+                        Utilities.EditorUtils.CreateImportPathUI(group, proxy.Window.Item as BinaryAssetItem);
 
                         layout.Space(5);
                         var reimportButton = layout.Button("Reimport");

@@ -276,7 +276,7 @@ namespace FlaxEditor.Windows.Assets
         private void ShowSourceCode()
         {
             var source = Editor.GetShaderSourceCode(_asset);
-            Utilities.Utils.ShowSourceCodeWindow(source, "Material Source", RootWindow.Window);
+            Utilities.EditorUtils.ShowSourceCodeWindow(source, "Material Source", RootWindow.Window);
         }
 
         /// <summary>

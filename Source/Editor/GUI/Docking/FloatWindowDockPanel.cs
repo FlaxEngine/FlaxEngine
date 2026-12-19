@@ -108,7 +108,7 @@ namespace FlaxEditor.GUI.Docking
             _window.Window.Closing += OnClosing;
             _window.Window.LeftButtonHit += OnLeftButtonHit;
 
-            ShowDecorations = Utilities.Utils.UseCustomWindowDecorations();
+            ShowDecorations = Utilities.EditorUtils.UseCustomWindowDecorations();
         }
 
         internal void UnlinkWindow()
@@ -184,7 +184,7 @@ namespace FlaxEditor.GUI.Docking
             settings.ShowInTaskbar = true;
             settings.StartPosition = startPosition;
 
-            if (Utilities.Utils.UseCustomWindowDecorations())
+            if (Utilities.EditorUtils.UseCustomWindowDecorations())
             {
                 settings.SupportsTransparency = true;
                 settings.HasBorder = false;

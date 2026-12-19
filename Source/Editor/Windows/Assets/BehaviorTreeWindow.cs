@@ -300,7 +300,7 @@ namespace FlaxEditor.Windows.Assets
             if (blackboardType)
             {
                 var blackboardInstance = blackboardType.CreateInstance();
-                Utilities.Utils.InitDefaultValues(blackboardInstance);
+                Utilities.EditorUtils.InitDefaultValues(blackboardInstance);
                 _knowledgePropertiesEditor.ReadOnly = true;
                 _knowledgePropertiesEditor.Select(blackboardInstance);
             }

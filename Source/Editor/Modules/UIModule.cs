@@ -672,7 +672,7 @@ namespace FlaxEditor.Modules
             {
                 Parent = mainWindow
             };
-            if (Utilities.Utils.UseCustomWindowDecorations(isMainWindow: true))
+            if (Utilities.EditorUtils.UseCustomWindowDecorations(isMainWindow: true))
                 MainMenu.Height = 28;
 
             var inputOptions = Editor.Options.Options.Input;
@@ -847,7 +847,7 @@ namespace FlaxEditor.Modules
                 tooltip.Append($" ({driver})");
 #endif
 
-            WindowDecorations = new MainWindowDecorations(mainWindow, !Utilities.Utils.UseCustomWindowDecorations(true))
+            WindowDecorations = new MainWindowDecorations(mainWindow, !Utilities.EditorUtils.UseCustomWindowDecorations(true))
             {
                 Parent = mainWindow,
                 IconTooltipText = tooltip.ToString(),

@@ -82,7 +82,7 @@ namespace FlaxEditor.Content
                 string[] typeNamespaces = typeName.Split('.');
                 if (typeNamespaces.Length != 0 && typeNamespaces[typeNamespaces.Length - 1].Length != 0)
                 {
-                    typeName = Utilities.Utils.GetPropertyNameUI(typeNamespaces[typeNamespaces.Length - 1]);
+                    typeName = Utilities.EditorUtils.GetPropertyNameUI(typeNamespaces[typeNamespaces.Length - 1]);
                 }
                 return typeName;
             }

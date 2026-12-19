@@ -670,7 +670,7 @@ namespace FlaxEditor.SceneGraph.GUI
                     {
                         // Set all Actors static flags to match parents
                         List<Actor> childActors = new List<Actor>();
-                        Utilities.Utils.GetActorsTree(childActors, actor);
+                        Utilities.EditorUtils.GetActorsTree(childActors, actor);
                         foreach (var child in childActors)
                         {
                             child.StaticFlags = spawnParent.StaticFlags;

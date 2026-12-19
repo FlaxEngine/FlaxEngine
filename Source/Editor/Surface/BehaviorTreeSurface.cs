@@ -175,7 +175,7 @@ namespace FlaxEditor.Surface
                 if (assetItem.IsOfType<BehaviorTree>())
                 {
                     var instance = new BehaviorTreeSubTreeNode();
-                    instance.Name = Utilities.Utils.GetPropertyNameUI(assetItem.ShortName);
+                    instance.Name = Utilities.EditorUtils.GetPropertyNameUI(assetItem.ShortName);
                     instance.Tree = (BehaviorTree)assetItem.LoadAsync();
                     node = Context.SpawnNode(19, 1, args.SurfaceLocation, new object[]
                     {

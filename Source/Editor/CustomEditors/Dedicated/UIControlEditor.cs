@@ -35,7 +35,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
                     if (_presets != value)
                     {
                         _presets = value;
-                        TooltipText = Utilities.Utils.GetPropertyNameUI(_presets.ToString());
+                        TooltipText = Utilities.EditorUtils.GetPropertyNameUI(_presets.ToString());
                     }
                 }
             }
@@ -801,7 +801,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             {
                 string newName = controlType.Name + uiControl.Name.Substring(previousName.Length);
                 if (uiControl.Parent != null)
-                    newName = Utilities.Utils.IncrementNameNumber(newName, x => uiControl.Parent.GetChild(x) == null);
+                    newName = Utilities.EditorUtils.IncrementNameNumber(newName, x => uiControl.Parent.GetChild(x) == null);
                 uiControl.Name = newName;
             }
         }
