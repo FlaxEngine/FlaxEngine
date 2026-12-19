@@ -1516,15 +1516,10 @@ bool VulkanPlatformBase::SaveCache(const String& folder, const Char* filename, c
 {
     String path = folder / filename;
     LOG(Info, "Saving Vulkan cache to file '{}' ({} kB)", path, data.Count() / 1024);
-    // Write to a temporary file and move it into place: a crash or kill mid-write would
-    // otherwise leave a truncated cache behind, which can make subsequent launches fail at
-    // device level (the corrupt blob is then fed to vkCreatePipelineCache on every start).
-    // MoveFile takes (dst, src, overwrite) and returns true on failure. Do NOT delete the
-    // live cache before the move: a crash or failure in between would destroy the last good
-    // cache. With the arguments in the right order the temp file is the source, so the
-    // overwrite flag (not a pre-delete) is what replaces an existing cache.
+
+    // Use a temporary file to avoid broken cache when program crashes during write operation
     String tempPath = path + TEXT(".tmp");
-    if (!File::WriteAllBytes(tempPath, data))
+    if (File::WriteAllBytes(tempPath, data))
         return false;
     if (FileSystem::MoveFile(path, tempPath, true))
     {
@@ -1536,13 +1531,6 @@ bool VulkanPlatformBase::SaveCache(const String& folder, const Char* filename, c
 
 bool VulkanPlatformBase::ValidatePipelineCacheBlob(const void* data, uint32 dataSize)
 {
-    // VkPipelineCacheHeaderVersionOne has NO magic field: the first uint32 is headerSize
-    // (equal to sizeof(VkPipelineCacheHeaderVersionOne), i.e. 32), followed by headerVersion
-    // (VK_PIPELINE_CACHE_HEADER_VERSION_ONE == 1), vendorID, deviceID and a 16-byte UUID.
-    // Checking the first uint32 against "magic" constants rejects every real driver blob;
-    // check the actual header fields instead. A truncated or corrupt blob can make the driver
-    // lose the device when pipelines are later compiled from it, so require a well-formed
-    // header before trusting the file.
     if (dataSize < sizeof(VkPipelineCacheHeaderVersionOne))
         return false;
     const auto* header = (const VkPipelineCacheHeaderVersionOne*)data;
