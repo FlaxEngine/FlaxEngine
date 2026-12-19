@@ -28,6 +28,11 @@ namespace Flax.Build
         public string FolderPath;
 
         /// <summary>
+        /// The project that contains this module. Null if the module is not located in any of the workspace projects.
+        /// </summary>
+        public ProjectInfo Project;
+
+        /// <summary>
         /// The name for the output binary module. Can be used to merge multiple native modules into single library. If set to null or <see cref="string.Empty"/> the module won't be using scripting API features.
         /// </summary>
         public string BinaryModuleName;

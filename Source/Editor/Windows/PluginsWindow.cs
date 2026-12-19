@@ -466,8 +466,23 @@ namespace FlaxEditor.Windows
                 return;
             }
 
+            // Add minimum version constraint to the reference so using an older version of the plugin is reported by the build tool
+            string versionConstraint = null;
+            try
+            {
+                var pluginProject = JsonSerializer.Deserialize<ProjectInfo>(await File.ReadAllTextAsync(Path.Combine(clonePath, pluginProjectName + ".flaxproj")));
+                if (pluginProject?.Version != null)
+                    versionConstraint = ProjectInfo.GetDefaultVersionConstraint(pluginProject.Version);
+                else
+                    Editor.LogWarning($"Plugin project {pluginProjectName} doesn't specify a version. Reference to it will be added without version constraint.");
+            }
+            catch (Exception e)
+            {
+                Editor.LogWarning($"Failed to read plugin project version. {e.Message}");
+            }
+
             await AddModuleReferencesInGameModule(clonePath);
-            await AddReferenceToProject(pluginName, pluginProjectName);
+            await AddReferenceToProject(pluginName, pluginProjectName, versionConstraint);
 
             if (Editor.Options.Options.SourceCode.AutoGenerateScriptsProjectFiles)
                 Editor.ProgressReporting.GenerateScriptsProjectFiles.RunAsync();
@@ -827,7 +842,7 @@ namespace FlaxEditor.Windows
             }
         }
 
-        private async Task AddReferenceToProject(string pluginFolderName, string pluginName)
+        private async Task AddReferenceToProject(string pluginFolderName, string pluginName, string versionConstraint = null)
         {
             // Project flax config file
             var flaxProjPath = Editor.GameProject.ProjectPath;
@@ -842,6 +857,7 @@ namespace FlaxEditor.Windows
                     var newReference = new ProjectInfo.Reference
                     {
                         Name = newPath,
+                        Version = versionConstraint,
                     };
                     references.Add(newReference);
                 }

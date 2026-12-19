@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using Flax.Build.NativeCpp;
 
 namespace Flax.Build
@@ -158,6 +159,7 @@ namespace Flax.Build
             {
                 // Find source files
                 var files = new List<string>();
+                var fileProjects = new Dictionary<string, ProjectInfo>(StringComparer.OrdinalIgnoreCase);
                 using (new ProfileEventScope("FindRules"))
                 {
                     // Use rules from any of the included projects workspace
@@ -168,7 +170,12 @@ namespace Flax.Build
                         {
                             var sourceFolder = Path.Combine(project.ProjectFolderPath, "Source");
                             if (Directory.Exists(sourceFolder))
+                            {
+                                var start = files.Count;
                                 FindRules(sourceFolder, files);
+                                for (int i = start; i < files.Count; i++)
+                                    fileProjects[files[i]] = project;
+                            }
                         }
                     }
                 }
@@ -181,6 +188,18 @@ namespace Flax.Build
                     {
                         foreach (var e in files)
                             Log.Verbose(e);
+                    }
+                }
+
+                // Detect modules and targets with the same name in different projects (eg. renamed fork of the plugin) to report it instead of compilation errors
+                using (new ProfileEventScope("CheckDuplicatedRules"))
+                {
+                    var duplicates = FindDuplicatedRules(fileProjects, File.ReadAllText);
+                    if (duplicates.Count != 0)
+                    {
+                        foreach (var e in duplicates)
+                            Log.Error(e);
+                        throw new BuildException(duplicates[0]);
                     }
                 }
 
@@ -249,6 +268,7 @@ namespace Flax.Build
                                 }
                             }
                             module.FolderPath = Path.GetDirectoryName(module.FilePath);
+                            fileProjects.TryGetValue(module.FilePath, out module.Project);
                             module.Init();
                             moduleObjects.Add(module);
                         }
@@ -266,6 +286,99 @@ namespace Flax.Build
             }
 
             return _rules;
+        }
+
+        private static readonly Regex _rulesClassRegex = new Regex(@"(?:^|[;{}])[ \t]*(?:(?:public|internal|sealed|abstract|static|partial)\s+)*class\s+(\w+)", RegexOptions.Multiline | RegexOptions.Compiled);
+        private static readonly Regex _namespaceRegex = new Regex(@"^[ \t]*namespace\s+[\w.]+", RegexOptions.Multiline | RegexOptions.Compiled);
+
+        /// <summary>
+        /// Finds the build rules classes (modules and targets) with the same name defined in different projects. All build scripts are compiled into a single assembly, so such classes conflict (eg. a fork of the plugin with a different project name but the same module names).
+        /// Projects with the same name are deduplicated earlier (see <see cref="ProjectInfo.ResolveReferences(ProjectInfo)"/>). Classes declared within a namespace and partial classes are skipped.
+        /// </summary>
+        /// <param name="fileProjects">The build scripts mapped to the projects that contain them.</param>
+        /// <param name="readFile">The function to read the build script contents.</param>
+        /// <returns>The error messages (one per duplicated class).</returns>
+        public static List<string> FindDuplicatedRules(IReadOnlyDictionary<string, ProjectInfo> fileProjects, Func<string, string> readFile)
+        {
+            var classes = new Dictionary<string, List<(ProjectInfo Project, string File)>>(StringComparer.Ordinal);
+            foreach (var e in fileProjects.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                var contents = readFile(e.Key);
+                if (_namespaceRegex.IsMatch(contents))
+                    continue;
+                foreach (Match match in _rulesClassRegex.Matches(contents))
+                {
+                    if (match.Value.Contains("partial"))
+                        continue;
+                    var name = match.Groups[1].Value;
+                    if (!classes.TryGetValue(name, out var list))
+                        classes.Add(name, list = new List<(ProjectInfo, string)>());
+                    list.Add((e.Value, e.Key));
+                }
+            }
+
+            var result = new List<string>();
+            foreach (var e in classes.OrderBy(x => x.Key, StringComparer.Ordinal))
+            {
+                var projects = e.Value.GroupBy(x => x.Project, ReferenceEqualityComparer.Instance).Select(x => x.First()).ToList();
+                if (projects.Count < 2)
+                    continue;
+                var locations = string.Join(", ", projects.Select(x => $"{x.Project.Name} ({x.File})"));
+                result.Add($"Module or target {e.Key} is defined in multiple projects: {locations}. Build scripts of all projects are compiled together so their class names must be unique. If one project is a fork of the other, keep the same project name to use only one of them, otherwise rename the module (or target) in one of the projects.");
+            }
+            return result;
+        }
+
+        private static readonly HashSet<(Module, Module)> _reportedDependencies = new HashSet<(Module, Module)>();
+
+        /// <summary>
+        /// Checks if the module can depend on the given module. A module can use modules from its own project, from the projects directly referenced by its project and from the engine.
+        /// </summary>
+        /// <param name="module">The module.</param>
+        /// <param name="dependency">The dependency module.</param>
+        /// <param name="engineProject">The engine project.</param>
+        /// <returns>True if dependency is allowed, otherwise false.</returns>
+        public static bool IsDependencyVisible(Module module, Module dependency, ProjectInfo engineProject)
+        {
+            var project = module.Project;
+            var dependencyProject = dependency.Project;
+            if (project == null || dependencyProject == null || ReferenceEquals(project, dependencyProject) || ReferenceEquals(dependencyProject, engineProject))
+                return true;
+            foreach (var reference in project.References)
+            {
+                if (ReferenceEquals(reference.Project, dependencyProject))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Validates the dependency between modules (see <see cref="IsDependencyVisible"/>). Logs a warning (once per modules pair) or fails the build in strict mode (see <see cref="Configuration.StrictPluginDeps"/>).
+        /// </summary>
+        /// <param name="module">The module.</param>
+        /// <param name="dependency">The dependency module.</param>
+        /// <param name="canFail">True if strict mode can fail the operation (eg. building), false to only log a warning (eg. project files generation).</param>
+        internal static void CheckDependencyVisibility(Module module, Module dependency, bool canFail)
+        {
+            if (IsDependencyVisible(module, dependency, EngineTarget.EngineProject))
+                return;
+
+            var project = module.Project;
+            var message = $"Module {module.Name} from project {project.Name} depends on module {dependency.Name} from project {dependency.Project.Name}, which is not referenced by project {project.Name}. Add a reference to {dependency.Project.Name} in {Path.GetFileName(project.ProjectPath)}.";
+            var strict = Configuration.StrictPluginDeps;
+            if (!strict && Globals.Project?.Configuration != null && Globals.Project.Configuration.TryGetValue("StrictPluginDeps", out var strictValue))
+                bool.TryParse(strictValue, out strict);
+            if (strict && canFail)
+            {
+                Log.Error(message);
+                throw new BuildException(message);
+            }
+            lock (_reportedDependencies)
+            {
+                if (!_reportedDependencies.Add((module, dependency)))
+                    return;
+            }
+            Log.Warning(message);
         }
 
         private static void FindRules(string directory, List<string> result)

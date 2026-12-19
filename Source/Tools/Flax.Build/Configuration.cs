@@ -124,6 +124,31 @@ namespace Flax.Build
         public static bool PerformanceInfo = false;
 
         /// <summary>
+        /// Fails when the same project (eg. plugin) is referenced from multiple locations with different major versions, instead of logging a warning.
+        /// </summary>
+        [CommandLine("strictPluginVersions", "Fails when the same project (eg. plugin) is referenced from multiple locations with different major versions, instead of logging a warning.")]
+        public static bool StrictPluginVersions = false;
+
+        /// <summary>
+        /// Fails when a module depends on a module from a project that is not directly referenced by its own project (eg. a plugin reachable only through another plugin), instead of logging a warning.
+        /// </summary>
+        [CommandLine("strictPluginDeps", "Fails when a module depends on a module from a project that is not directly referenced by its own project (eg. a plugin reachable only through another plugin), instead of logging a warning.")]
+        public static bool StrictPluginDeps = false;
+
+        /// <summary>
+        /// Fails when the plugins lock file of the project (eg. Game.flaxproj.lock) is missing or out of date, instead of updating it. Use it on build servers to ensure that builds use the same plugins as committed.
+        /// </summary>
+        [CommandLine("lockedPlugins", "Fails when the plugins lock file of the project (eg. Game.flaxproj.lock) is missing or out of date, instead of updating it.")]
+        public static bool LockedPlugins = false;
+
+        /// <summary>
+        /// Adds the missing version constraints to the references of the project file using the versions of the currently used projects. References with version constraints are not modified.
+        /// Without value (or <c>minimum</c>) adds the minimum version (eg. <c>"Version": "1.4"</c>), with <c>range</c> adds the versions range up to the next major version (eg. <c>"Version": "&gt;=1.4 &lt;2.0"</c>). Null if not used.
+        /// </summary>
+        [CommandLine("pinPluginVersions", "<minimum|range>", "Adds the missing version constraints to the references of the project file using the versions of the currently used projects: minimum version (eg. \"1.4\", default) or range up to the next major version (eg. \">=1.4 <2.0\").")]
+        public static string PinPluginVersions = null;
+
+        /// <summary>
         /// Outputs the Chrome Trace Event file (in Json format) with performance events for build system profiling.
         /// </summary>
         [CommandLine("traceEventFile", "<path>", "Outputs the Trace Event file (in Json format) with performance events for build system profiling.")]
