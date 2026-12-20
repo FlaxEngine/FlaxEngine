@@ -3,12 +3,13 @@
 #if FLAX_TESTS
 using System;
 using System.Globalization;
+using FlaxEditor.Utilities;
 using NUnit.Framework;
 
 namespace FlaxEngine.Tests
 {
     /// <summary>
-    /// Tests for <see cref="FlaxEditor.Utilities.Utils"/>.
+    /// Tests for <see cref="FlaxEditor.Utilities.EditorUtils"/>.
     /// </summary>
     [TestFixture]
     public class TestEditorUtils
@@ -21,14 +22,14 @@ namespace FlaxEngine.Tests
         {
             CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 
-            Assert.AreEqual("0", FlaxEditor.Utilities.Utils.FormatFloat(0.0f));
-            Assert.AreEqual("0", FlaxEditor.Utilities.Utils.FormatFloat(0.0d));
-            Assert.AreEqual("0.1234", FlaxEditor.Utilities.Utils.FormatFloat(0.1234f));
-            Assert.AreEqual("0.1234", FlaxEditor.Utilities.Utils.FormatFloat(0.1234d));
-            Assert.AreEqual("1234", FlaxEditor.Utilities.Utils.FormatFloat(1234.0f));
-            Assert.AreEqual("1234", FlaxEditor.Utilities.Utils.FormatFloat(1234.0d));
-            Assert.AreEqual("1234.123", FlaxEditor.Utilities.Utils.FormatFloat(1234.123f));
-            Assert.AreEqual("1234.1234", FlaxEditor.Utilities.Utils.FormatFloat(1234.1234d));
+            Assert.AreEqual("0", EditorUtils.FormatFloat(0.0f));
+            Assert.AreEqual("0", EditorUtils.FormatFloat(0.0d));
+            Assert.AreEqual("0.1234", EditorUtils.FormatFloat(0.1234f));
+            Assert.AreEqual("0.1234", EditorUtils.FormatFloat(0.1234d));
+            Assert.AreEqual("1234", EditorUtils.FormatFloat(1234.0f));
+            Assert.AreEqual("1234", EditorUtils.FormatFloat(1234.0d));
+            Assert.AreEqual("1234.123", EditorUtils.FormatFloat(1234.123f));
+            Assert.AreEqual("1234.1234", EditorUtils.FormatFloat(1234.1234d));
 
             double[] values =
             {
@@ -41,7 +42,7 @@ namespace FlaxEngine.Tests
                 foreach (double value in values)
                 {
                     double value1 = sign * value;
-                    string text = FlaxEditor.Utilities.Utils.FormatFloat(value1);
+                    string text = EditorUtils.FormatFloat(value1);
                     Assert.IsFalse(text.Contains("e", StringComparison.Ordinal));
                     Assert.IsFalse(text.Contains("E", StringComparison.Ordinal));
                     double value2 = double.Parse(text);
@@ -53,7 +54,7 @@ namespace FlaxEngine.Tests
                 foreach (double value in values)
                 {
                     float value1 = (float)(sign * value);
-                    string text = FlaxEditor.Utilities.Utils.FormatFloat(value1);
+                    string text = EditorUtils.FormatFloat(value1);
                     Assert.IsFalse(text.Contains("e", StringComparison.Ordinal));
                     Assert.IsFalse(text.Contains("E", StringComparison.Ordinal));
                     float value2 = float.Parse(text);
