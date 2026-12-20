@@ -10,7 +10,6 @@ using FlaxEditor.Scripting;
 using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.GUI;
-using Utils = FlaxEditor.Utilities.Utils;
 
 namespace FlaxEditor.CustomEditors.Editors
 {
@@ -78,7 +77,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 Width = 16.0f,
                 BackgroundColor = Color.White,
                 BackgroundColorHighlighted = Color.Gray,
-                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Search12),
+                BackgroundBrush = new SpriteBrush(Editor.Instance.Icons.Generic_Search),
                 TooltipText = "Find localized text in Localized String Table asset for the current locale...",
                 Parent = valueElement.TextBox,
             };
@@ -139,7 +138,7 @@ namespace FlaxEditor.CustomEditors.Editors
             var allKeysSorted = allKeys.ToList();
             allKeysSorted.Sort();
             var value = _idElement?.TextBox.Text;
-            var menu = Utils.CreateSearchPopup(out var searchBox, out var tree);
+            var menu = EditorUtils.CreateSearchPopup(out var searchBox, out var tree);
             var idToNode = new TreeNode[allKeysSorted.Count];
             for (var i = 0; i < allKeysSorted.Count; i++)
             {

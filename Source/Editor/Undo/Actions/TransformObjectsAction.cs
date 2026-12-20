@@ -61,7 +61,7 @@ namespace FlaxEditor
 
         internal TransformObjectsAction(List<SceneGraphNode> selection, List<Transform> before, ref BoundingBox boundsBefore, bool navigationDirty)
         {
-            var after = Utilities.Utils.GetTransformsAndBounds(selection, out var afterBounds);
+            var after = Utilities.EditorUtils.GetTransformsAndBounds(selection, out var afterBounds);
 
             // TODO: support moving objects from more than one scene
             var scene = selection[0].ParentScene?.Scene;

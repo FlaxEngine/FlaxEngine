@@ -55,7 +55,7 @@ namespace FlaxEditor.Viewport.Previews
             // Play/Pause widget
             {
                 var playPauseWidget = new ViewportWidgetsContainer(ViewportWidgetLocation.UpperRight);
-                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Pause64)
+                _playPauseButton = new ViewportWidgetButton(null, Editor.Instance.Icons.Generic_Pause)
                 {
                     TooltipText = "Animation playback play (F5) or pause (F6)",
                     Parent = playPauseWidget,
@@ -84,7 +84,7 @@ namespace FlaxEditor.Viewport.Previews
 
         private void OnPlayAnimationChanged()
         {
-            _playPauseButton.Icon = PlayAnimation ? Editor.Instance.Icons.Pause64 : Editor.Instance.Icons.Play64;
+            _playPauseButton.Icon = PlayAnimation ? Editor.Instance.Icons.Generic_Pause : Editor.Instance.Icons.Generic_Play;
         }
 
         /// <inheritdoc />
@@ -97,7 +97,7 @@ namespace FlaxEditor.Viewport.Previews
             var baseModelMissing = false;
             if (skinnedModel == null)
             {
-                Render2D.DrawText(style.FontLarge, "Missing Base Model", new Rectangle(Float2.Zero, Size), Color.Red, TextAlignment.Center, TextAlignment.Center, TextWrapping.WrapWords);
+                Render2D.DrawText(style.FontLarge, "Missing Base Model", new Rectangle(Float2.Zero, Size), style.ProgressError, TextAlignment.Center, TextAlignment.Center, TextWrapping.WrapWords);
                 baseModelMissing = true;
             }
             else if (!skinnedModel.IsLoaded)

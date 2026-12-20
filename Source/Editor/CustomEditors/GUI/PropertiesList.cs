@@ -14,7 +14,8 @@ namespace FlaxEditor.CustomEditors.GUI
     public class PropertiesList : PanelWithMargins
     {
         // TODO: sync splitter for whole presenter
-       
+
+        internal static bool UseAutoSize = false;
         private const float SplitterPadding = 15;
         private const float EditorsMinWidthRatio = 0.4f;
 
@@ -235,7 +236,7 @@ namespace FlaxEditor.CustomEditors.GUI
             // Refresh
             UpdateSplitRect();
             PerformLayout(true);
-            if (Editor.Instance.Options.Options.Interface.AutoSizePropertiesPanelSplitter)
+            if (UseAutoSize)
                 AutoSizeSplitter();
         }
 

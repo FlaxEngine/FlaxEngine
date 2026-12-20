@@ -96,7 +96,7 @@ namespace FlaxEditor.GUI.Timeline
                             throw new Exception("Unknown timeline track type " + type);
                         int parentIndex = stream.ReadInt32();
                         int childrenCount = stream.ReadInt32();
-                        track.Name = Utilities.Utils.ReadStr(stream, -13);
+                        track.Name = Utilities.EditorUtils.ReadStr(stream, -13);
                         track.Tag = parentIndex;
 
                         track.Archetype.Load(version, track, stream);
@@ -139,7 +139,7 @@ namespace FlaxEditor.GUI.Timeline
                             throw new Exception("Unknown timeline track type " + type);
                         int parentIndex = stream.ReadInt32();
                         int childrenCount = stream.ReadInt32();
-                        track.Name = Utilities.Utils.ReadStr(stream, -13);
+                        track.Name = Utilities.EditorUtils.ReadStr(stream, -13);
                         track.Tag = parentIndex;
                         track.Color = stream.ReadColor32();
 
@@ -210,7 +210,7 @@ namespace FlaxEditor.GUI.Timeline
                     stream.Write((byte)track.Flags);
                     stream.Write(_tracks.IndexOf(track.ParentTrack));
                     stream.Write(track.SubTracks.Count);
-                    Utilities.Utils.WriteStr(stream, track.Name, -13);
+                    Utilities.EditorUtils.WriteStr(stream, track.Name, -13);
                     stream.Write((Color32)track.Color);
                     track.Archetype.Save(track, stream);
                 }

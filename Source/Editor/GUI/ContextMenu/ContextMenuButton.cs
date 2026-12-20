@@ -144,14 +144,17 @@ namespace FlaxEditor.GUI.ContextMenu
             if (!string.IsNullOrEmpty(ShortKeys))
             {
                 // Draw short keys
-                Render2D.DrawText(style.FontMedium, ShortKeys, new Rectangle(textRect.X + ExtraAdjustmentAmount, textRect.Y, textRect.Width, textRect.Height), textColor, TextAlignment.Far, TextAlignment.Center);
+                var shortKeysColor = style.ForegroundDisabled;
+                if (!Enabled)
+                    shortKeysColor *= 0.8f;
+                Render2D.DrawText(style.FontMedium, ShortKeys, new Rectangle(textRect.X + ExtraAdjustmentAmount, textRect.Y, textRect.Width, textRect.Height), shortKeysColor, TextAlignment.Far, TextAlignment.Center);
             }
 
             // Draw icon
             const float iconSize = 14;
             var icon = Checked ? style.CheckBoxTick : Icon;
             if (icon.IsValid)
-                Render2D.DrawSprite(icon, new Rectangle(-iconSize - 1, (Height - iconSize) / 2, iconSize, iconSize), textColor);
+                Render2D.DrawSprite(icon, new Rectangle(-iconSize - 2, (Height - iconSize) / 2, iconSize, iconSize), textColor);
         }
 
         /// <inheritdoc />

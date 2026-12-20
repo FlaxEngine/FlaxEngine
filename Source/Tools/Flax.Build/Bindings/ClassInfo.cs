@@ -63,9 +63,6 @@ namespace Flax.Build.Bindings
             else
                 _isScriptingObject = BaseType != null && BaseType.IsScriptingObject;
 
-            if (UniqueFunctionNames == null)
-                UniqueFunctionNames = new HashSet<string>();
-
             if (BaseType is ClassInfo baseClass)
             {
                 if (baseClass.IsStatic)

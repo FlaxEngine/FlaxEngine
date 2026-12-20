@@ -49,7 +49,7 @@ namespace FlaxEditor.GUI
                 {
                     Name = obj.ToString();
                 }
-                TooltipText = Utilities.Utils.GetTooltip(obj);
+                TooltipText = Utilities.EditorUtils.GetTooltip(obj);
             }
 
             /// <inheritdoc />

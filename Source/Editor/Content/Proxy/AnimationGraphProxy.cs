@@ -14,8 +14,21 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Animation/Animation Graph")]
     public class AnimationGraphProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Animation Graph";
+
+        /// <inheritdoc />
+        public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
+        {
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.Files_AnimGraph };
+            return new BinaryAssetItem(path, ref id, typeName, typeof(AnimationGraph))
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
+        }
 
         /// <inheritdoc />
         public override EditorWindow Open(Editor editor, ContentItem item)

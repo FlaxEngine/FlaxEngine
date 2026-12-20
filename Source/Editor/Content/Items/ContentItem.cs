@@ -195,6 +195,8 @@ namespace FlaxEditor.Content
 
         private SpriteHandle _thumbnail;
         private SpriteHandle _shadowIcon;
+        private IBrush _thumbnailBrush;
+        internal Color _accentColor;
 
         /// <summary>
         /// Gets the type of the item.
@@ -278,7 +280,7 @@ namespace FlaxEditor.Content
         /// <summary>
         /// Gets the asset name relative to the project root folder (without asset file extension)
         /// </summary>
-        public string NamePath => FlaxEditor.Utilities.Utils.GetAssetNamePath(Path);
+        public string NamePath => Utilities.EditorUtils.GetAssetNamePath(Path);
 
         /// <summary>
         /// Gets the content item type description (for UI).
@@ -293,7 +295,7 @@ namespace FlaxEditor.Content
         /// <summary>
         /// Gets a value indicating whether this item has default thumbnail.
         /// </summary>
-        public bool HasDefaultThumbnail => DefaultThumbnail.IsValid;
+        public bool HasDefaultThumbnail => DefaultThumbnail.IsValid || _thumbnailBrush != null;
 
         /// <summary>
         /// Gets or sets the item thumbnail. Warning, thumbnail may not be available if item has no references (<see cref="ReferencesCount"/>).
@@ -302,6 +304,15 @@ namespace FlaxEditor.Content
         {
             get => _thumbnail;
             set => _thumbnail = value;
+        }
+
+        /// <summary>
+        /// Gets or sets the item thumbnail brush. Overrides default Thumbnail rendering with a custom brush object.
+        /// </summary>
+        public IBrush ThumbnailBrush
+        {
+            get => _thumbnailBrush;
+            set => _thumbnailBrush = value;
         }
 
         /// <summary>
@@ -388,8 +399,8 @@ namespace FlaxEditor.Content
         {
             sb.Append("Type: ").Append(TypeDescription).AppendLine();
             if (File.Exists(Path))
-                sb.Append("Size: ").Append(Utilities.Utils.FormatBytesCount((ulong)new FileInfo(Path).Length)).AppendLine();
-            sb.Append("Path: ").Append(Utilities.Utils.GetAssetNamePathWithExt(Path)).AppendLine();
+                sb.Append("Size: ").Append(Utilities.EditorUtils.FormatBytesCount((ulong)new FileInfo(Path).Length)).AppendLine();
+            sb.Append("Path: ").Append(Utilities.EditorUtils.GetAssetNamePathWithExt(Path)).AppendLine();
         }
 
         /// <summary>
@@ -473,21 +484,7 @@ namespace FlaxEditor.Content
         /// <param name="rectangle">The thumbnail rectangle.</param>
         public void DrawThumbnail(ref Rectangle rectangle)
         {
-            // Draw shadow
-            if (DrawShadow)
-            {
-                const float thumbnailInShadowSize = 50.0f;
-                var shadowRect = rectangle.MakeExpanded((DefaultThumbnailSize - thumbnailInShadowSize) * rectangle.Width / DefaultThumbnailSize * 1.3f);
-                if (!_shadowIcon.IsValid)
-                    _shadowIcon = Editor.Instance.Icons.AssetShadow128;
-                Render2D.DrawSprite(_shadowIcon, shadowRect);
-            }
-
-            // Draw thumbnail
-            if (_thumbnail.IsValid)
-                Render2D.DrawSprite(_thumbnail, rectangle);
-            else
-                Render2D.FillRectangle(rectangle, Color.Black);
+            DrawThumbnail(ref rectangle, DrawShadow);
         }
 
         /// <summary>
@@ -495,7 +492,7 @@ namespace FlaxEditor.Content
         /// </summary>
         /// <param name="rectangle">The thumbnail rectangle.</param>
         /// /// <param name="shadow">Whether or not to draw the shadow. Overrides DrawShadow.</param>
-        public void DrawThumbnail(ref Rectangle rectangle, bool shadow)
+        public virtual void DrawThumbnail(ref Rectangle rectangle, bool shadow)
         {
             // Draw shadow
             if (shadow)
@@ -503,12 +500,14 @@ namespace FlaxEditor.Content
                 const float thumbnailInShadowSize = 50.0f;
                 var shadowRect = rectangle.MakeExpanded((DefaultThumbnailSize - thumbnailInShadowSize) * rectangle.Width / DefaultThumbnailSize * 1.3f);
                 if (!_shadowIcon.IsValid)
-                    _shadowIcon = Editor.Instance.Icons.AssetShadow128;
+                    _shadowIcon = Editor.Instance.Icons.AssetShadow;
                 Render2D.DrawSprite(_shadowIcon, shadowRect);
             }
 
             // Draw thumbnail
-            if (_thumbnail.IsValid)
+            if (_thumbnailBrush != null)
+                _thumbnailBrush.Draw(rectangle, Color.White);
+            else if (_thumbnail.IsValid)
                 Render2D.DrawSprite(_thumbnail, rectangle);
             else
                 Render2D.FillRectangle(rectangle, Color.Black);
@@ -565,6 +564,13 @@ namespace FlaxEditor.Content
         /// Called when item gets renamed or location gets changed (path modification).
         /// </summary>
         public virtual void OnPathChanged()
+        {
+        }
+
+        /// <summary>
+        /// Called when mouse drag operation starts with this item. Can be used to preload assets while user drags them to be ready on drag drop.
+        /// </summary>
+        public virtual void OnEditorDragStart()
         {
         }
 
@@ -690,12 +696,6 @@ namespace FlaxEditor.Content
 
                 if (this is ContentFolder)
                 {
-                    // Small shadow
-                    var shadowRect = new Rectangle(2, 2, clientRect.Width + 1, clientRect.Height + 1);
-                    var color = Color.Black.AlphaMultiplied(0.2f);
-                    Render2D.FillRectangle(shadowRect, color);
-                    Render2D.FillRectangle(clientRect, style.Background.RGBMultiplied(1.25f));
-
                     if (isSelected)
                         Render2D.FillRectangle(clientRect, Parent.ContainsFocus ? style.BackgroundSelected : style.LightBackground);
                     else if (IsMouseOver)
@@ -707,17 +707,14 @@ namespace FlaxEditor.Content
                 {
                     // Small shadow
                     var shadowRect = new Rectangle(2, 2, clientRect.Width + 1, clientRect.Height + 1);
-                    var color = Color.Black.AlphaMultiplied(0.2f);
-                    Render2D.FillRectangle(shadowRect, color);
+                    Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(0.2f));
 
-                    Render2D.FillRectangle(clientRect, style.Background.RGBMultiplied(1.25f));
+                    // Item area
+                    Render2D.FillRectangle(clientRect, style.BackgroundNormal);
                     Render2D.FillRectangle(TextRectangle, style.LightBackground);
 
-                    var accentHeight = 2 * view.ViewScale;
-                    var barRect = new Rectangle(0, thumbnailRect.Height - accentHeight, clientRect.Width, accentHeight);
-                    Render2D.FillRectangle(barRect, Color.DimGray);
-
                     DrawThumbnail(ref thumbnailRect, false);
+
                     if (isSelected)
                     {
                         Render2D.FillRectangle(textRect, Parent.ContainsFocus ? style.BackgroundSelected : style.LightBackground);
@@ -728,6 +725,10 @@ namespace FlaxEditor.Content
                         Render2D.FillRectangle(textRect, style.BackgroundHighlighted);
                         Render2D.DrawRectangle(clientRect, style.BackgroundHighlighted);
                     }
+
+                    // Draw accent bar
+                    const float accentHeight = 3;
+                    Render2D.FillRectangle(new Rectangle(0, thumbnailRect.Height - 2, Width, accentHeight), _accentColor);
                 }
                 break;
             }
@@ -742,17 +743,26 @@ namespace FlaxEditor.Content
                 else if (IsMouseOver)
                     Render2D.FillRectangle(clientRect, style.BackgroundHighlighted);
 
-                DrawThumbnail(ref thumbnailRect);
+                DrawThumbnail(ref thumbnailRect, DrawShadow);
+
+                // Draw accent bar
+                const float accentHeight = 2;
+                Render2D.FillRectangle(new Rectangle(thumbnailRect.X, thumbnailRect.Bottom - accentHeight, thumbnailRect.Width, accentHeight), _accentColor);
                 break;
             }
             default: throw new ArgumentOutOfRangeException();
             }
 
             // Draw short name
-            Render2D.PushClip(ref textRect);
-            var scale = 0.95f * view.ViewScale;
-            Render2D.DrawText(style.FontMedium, ShowFileExtension || view.ShowFileExtensions ? FileName : ShortName, textRect, style.Foreground, nameAlignment, TextAlignment.Center, TextWrapping.WrapWords, 1f, scale);
-            Render2D.PopClip();
+            {
+                Render2D.PushClip(ref textRect);
+                var scale = 0.95f * view.ViewScale;
+                var color = style.Foreground;
+                if (ShowFileExtension && string.IsNullOrEmpty(ShortName))
+                    color = style.ForegroundGrey; // Different color for extension-only files like .gitignore or .editorocnfig
+                Render2D.DrawText(style.FontMedium, ShowFileExtension || view.ShowFileExtensions ? FileName : ShortName, textRect, color, nameAlignment, TextAlignment.Center, TextWrapping.WrapWords, 1f, scale);
+                Render2D.PopClip();
+            }
 
             if (IsBeingCut)
             {
@@ -852,7 +862,10 @@ namespace FlaxEditor.Content
             {
                 if (otherItem.IsFolder)
                     return 1;
-                return string.Compare(ShortName, otherItem.ShortName, StringComparison.InvariantCulture);
+                int result = string.Compare(ShortName, otherItem.ShortName, StringComparison.InvariantCulture);
+                if (result == 0)
+                    result = string.Compare(FileName, otherItem.FileName, StringComparison.InvariantCulture);
+                return result;
             }
 
             return base.Compare(other);
@@ -874,6 +887,7 @@ namespace FlaxEditor.Content
             {
                 ReleaseThumbnail();
             }
+            _thumbnailBrush = null;
 
             base.OnDestroy();
         }

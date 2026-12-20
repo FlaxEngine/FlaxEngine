@@ -223,6 +223,12 @@ public:
     void ReleaseChunk(int32 index) const;
 
     /// <summary>
+    /// Removes the chunk.
+    /// </summary>
+    /// <param name="index">The chunk index.</param>
+    void DeleteChunk(int32 index);
+
+    /// <summary>
     /// Requests the chunk data asynchronously (creates task that will gather chunk data or null if already here).
     /// </summary>
     /// <param name="index">The chunk index.</param>
@@ -287,6 +293,26 @@ protected:
     /// </summary>
     /// <returns>Loading result</returns>
     virtual LoadResult load() = 0;
+
+#if USE_EDITOR
+    /// <summary>
+    /// Utility for saving binary assets data that supports temporary chunks for virtual assets. Automatically locks file and storage for multi-threading safety.
+    /// </summary>
+    struct SaveContext
+    {
+        BinaryAsset* Asset;
+        FlaxChunk* VirtualChunks[ASSET_FILE_DATA_CHUNKS];
+        FlaxStorage::LockData ChunksLock;
+        uint32 LinkedChunks;
+
+        SaveContext(BinaryAsset* asset);
+        ~SaveContext();
+
+        FlaxChunk* GetChunk(int32 index);
+        void LinkChunk(int32 index, Span<byte> data);
+        bool Save(const StringView& path, AssetInitData& data);
+    };
+#endif
 
 private:
 #if USE_EDITOR

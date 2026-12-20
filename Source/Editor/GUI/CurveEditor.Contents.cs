@@ -664,7 +664,7 @@ namespace FlaxEditor.GUI
                         foreach (var value in Enum.GetValues(typeof(CurvePreset)))
                         {
                             CurvePreset preset = (CurvePreset)value;
-                            string name = Utilities.Utils.GetPropertyNameUI(preset.ToString());
+                            string name = Utilities.EditorUtils.GetPropertyNameUI(preset.ToString());
                             var b = presetCm.ContextMenu.AddButton(name, () => _editor.ApplyPreset(preset));
                             b.Enabled = !(_editor is LinearCurveEditor<T> && (preset != CurvePreset.Constant && preset != CurvePreset.Linear));
                         }

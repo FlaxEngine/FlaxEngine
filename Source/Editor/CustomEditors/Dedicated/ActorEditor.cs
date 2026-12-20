@@ -1,13 +1,13 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using FlaxEditor.Actions;
+using FlaxEditor.Content;
 using FlaxEditor.CustomEditors.Editors;
 using FlaxEditor.CustomEditors.Elements;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
 using FlaxEditor.GUI.Tree;
 using FlaxEditor.Scripting;
-using FlaxEditor.Windows.Assets;
 using FlaxEngine;
 using FlaxEngine.GUI;
 using FlaxEngine.Json;
@@ -107,15 +107,19 @@ namespace FlaxEditor.CustomEditors.Dedicated
 
             base.Initialize(layout);
 
-            // Add custom settings button to General group
+            // Customize 'General' actor properties tab
             for (int i = 0; i < layout.Children.Count; i++)
             {
                 if (layout.Children[i] is GroupElement group && group.Panel.HeaderText == "General")
                 {
+                    // Inject tooltip
                     if (actor != null)
                         group.Panel.TooltipText = Surface.SurfaceUtils.GetVisualScriptTypeDescription(TypeUtils.GetObjectType(actor));
+
+                    // Add settings button
                     var settingsButton = group.AddSettingsButton();
                     settingsButton.Clicked += OnSettingsButtonClicked;
+
                     break;
                 }
             }
@@ -153,7 +157,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             cm.AddButton("Edit actor type", OnClickEditActorType).Enabled = item != null;
             var showButton = cm.AddButton("Show in content window", OnClickShowActorType);
             showButton.Enabled = item != null;
-            showButton.Icon = Editor.Instance.Icons.Search12;
+            showButton.Icon = Editor.Instance.Icons.Generic_Search;
             cm.Show(image, image.Size);
         }
 
@@ -234,29 +238,29 @@ namespace FlaxEditor.CustomEditors.Dedicated
             if (editor is RemovedScriptDummy removed)
             {
                 node.TextColor = Color.OrangeRed;
-                node.Text = Utilities.Utils.GetPropertyNameUI(removed.PrefabObject.GetType().Name);
+                node.Text = Utilities.EditorUtils.GetPropertyNameUI(removed.PrefabObject.GetType().Name);
             }
             // Removed Actor
             else if (editor is RemovedActorDummy removedActor)
             {
                 node.TextColor = Color.OrangeRed;
-                node.Text = $"{removedActor.PrefabObject.Name} ({Utilities.Utils.GetPropertyNameUI(removedActor.PrefabObject.GetType().Name)})";
+                node.Text = $"{removedActor.PrefabObject.Name} ({Utilities.EditorUtils.GetPropertyNameUI(removedActor.PrefabObject.GetType().Name)})";
             }
             // Actor or Script
             else if (editor.Values[0] is SceneObject sceneObject)
             {
-                node.TextColor = sceneObject.HasPrefabLink ? FlaxEngine.GUI.Style.Current.ProgressNormal : FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                node.TextColor = sceneObject.HasPrefabLink ? Color.FromRGB(Utilities.Constants.ColorPrefab) : FlaxEngine.GUI.Style.Current.BackgroundSelected;
                 if (editor.Values.Info != ScriptMemberInfo.Null)
                 {
                     if (editor.Values.GetAttributes().FirstOrDefault(x => x is EditorDisplayAttribute) is EditorDisplayAttribute editorDisplayAttribute && !string.IsNullOrEmpty(editorDisplayAttribute.Name))
-                        node.Text = $"{Utilities.Utils.GetPropertyNameUI(editorDisplayAttribute.Name)} ({Utilities.Utils.GetPropertyNameUI(editor.Values.Info.Name)})";
+                        node.Text = $"{Utilities.EditorUtils.GetPropertyNameUI(editorDisplayAttribute.Name)} ({Utilities.EditorUtils.GetPropertyNameUI(editor.Values.Info.Name)})";
                     else
-                        node.Text = Utilities.Utils.GetPropertyNameUI(editor.Values.Info.Name);
+                        node.Text = Utilities.EditorUtils.GetPropertyNameUI(editor.Values.Info.Name);
                 }
                 else if (sceneObject is Actor actor)
-                    node.Text = $"{actor.Name} ({Utilities.Utils.GetPropertyNameUI(sceneObject.GetType().Name)})";
+                    node.Text = $"{actor.Name} ({Utilities.EditorUtils.GetPropertyNameUI(sceneObject.GetType().Name)})";
                 else
-                    node.Text = Utilities.Utils.GetPropertyNameUI(sceneObject.GetType().Name);
+                    node.Text = Utilities.EditorUtils.GetPropertyNameUI(sceneObject.GetType().Name);
             }
             // Array Item
             else if (editor.ParentEditor is CollectionEditor)
@@ -269,9 +273,9 @@ namespace FlaxEditor.CustomEditors.Dedicated
                 if (editor.Values.GetAttributes().FirstOrDefault(x => x is EditorDisplayAttribute) is EditorDisplayAttribute editorDisplayAttribute
                     && !string.IsNullOrEmpty(editorDisplayAttribute.Name)
                     && !editorDisplayAttribute.Name.Contains("_inline"))
-                    node.Text = $"{Utilities.Utils.GetPropertyNameUI(editorDisplayAttribute.Name)} ({Utilities.Utils.GetPropertyNameUI(editor.Values.Info.Name)})";
+                    node.Text = $"{Utilities.EditorUtils.GetPropertyNameUI(editorDisplayAttribute.Name)} ({Utilities.EditorUtils.GetPropertyNameUI(editor.Values.Info.Name)})";
                 else
-                    node.Text = Utilities.Utils.GetPropertyNameUI(editor.Values.Info.Name);
+                    node.Text = Utilities.EditorUtils.GetPropertyNameUI(editor.Values.Info.Name);
             }
             // Custom type
             else if (editor.Values[0] != null)

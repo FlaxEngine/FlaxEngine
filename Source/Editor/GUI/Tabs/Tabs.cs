@@ -13,12 +13,16 @@ namespace FlaxEditor.GUI.Tabs
     [HideInEditor]
     public class Tabs : ContainerControl
     {
+        internal const float MinSize = 26;
+
         /// <summary>
         /// Tab header control. Draw the tab title and handles selecting it.
         /// </summary>
         /// <seealso cref="FlaxEngine.GUI.Control" />
         public class TabHeader : Control
         {
+            private bool _mouseDown;
+
             /// <summary>
             /// The tabs control.
             /// </summary>
@@ -39,18 +43,36 @@ namespace FlaxEditor.GUI.Tabs
             {
                 Tabs = tabs;
                 Tab = tab;
+                TooltipText = tab.TooltipText;
+            }
+
+            /// <inheritdoc />
+            public override bool OnMouseDown(Float2 location, MouseButton button)
+            {
+                if (EnabledInHierarchy && Tab.Enabled)
+                    _mouseDown = true;
+                return base.OnMouseDown(location, button);
             }
 
             /// <inheritdoc />
             public override bool OnMouseUp(Float2 location, MouseButton button)
             {
-                if (EnabledInHierarchy && Tab.Enabled)
+                if (EnabledInHierarchy && Tab.Enabled && _mouseDown)
                 {
                     Tabs.SelectedTab = Tab;
                     Tab.PerformLayout(true);
                     Tabs.Focus();
                 }
+                _mouseDown = false;
                 return true;
+            }
+
+            /// <inheritdoc />
+            public override void OnMouseLeave()
+            {
+                base.OnMouseLeave();
+
+                _mouseDown = false;
             }
 
             /// <inheritdoc />
@@ -61,45 +83,54 @@ namespace FlaxEditor.GUI.Tabs
                 var style = Style.Current;
                 var enabled = EnabledInHierarchy && Tab.EnabledInHierarchy;
                 var tabRect = new Rectangle(Float2.Zero, Size);
-                var textOffset = Tabs._orientation == Orientation.Horizontal ? 0 : 8;
+                var margin = Utilities.Constants.UIMargin;
+                var textOffset = Tabs._orientation == Orientation.Horizontal ? 0 : margin * 2;
 
                 // Draw bar
+                if (IsMouseOver)
+                    Render2D.FillRectangle(tabRect, _mouseDown ? style.BackgroundSelected : style.BackgroundHighlighted);
                 if (Tabs.SelectedTab == Tab)
                 {
                     var color = style.BackgroundSelected;
                     if (!enabled)
                         color *= 0.6f;
+                    var leftEdgeRect = tabRect;
                     if (Tabs._orientation == Orientation.Horizontal)
+                        leftEdgeRect.Size.Y = Utilities.Constants.UIAccent;
+                    else
+                        leftEdgeRect.Size.X = Utilities.Constants.UIAccent;
+                    Render2D.FillRectangle(leftEdgeRect, color);
+                }
+
+                var iconRect = tabRect.MakeExpanded(margin * -2);
+                var textRect = new Rectangle(tabRect.X + textOffset, tabRect.Y, tabRect.Width - textOffset, tabRect.Height);
+                if (Tab.Icon.IsValid && !string.IsNullOrEmpty(Tab.Text))
+                {
+                    // Place icon next to the text
+                    if (Tabs._orientation == Orientation.Vertical)
                     {
-                        Render2D.FillRectangle(tabRect, color);
+                        iconRect.Width = iconRect.Height;
+                        textRect.Location.X = iconRect.Right + margin;
+                        textRect.Size.X -= tabRect.Width - textRect.Location.X;
                     }
                     else
                     {
-                        const float lefEdgeWidth = 4;
-                        var leftEdgeRect = tabRect;
-                        leftEdgeRect.Size.X = lefEdgeWidth;
-                        var fillRect = tabRect;
-                        fillRect.Size.X -= lefEdgeWidth;
-                        fillRect.Location.X += lefEdgeWidth;
-                        Render2D.FillRectangle(fillRect, style.Background);
-                        Render2D.FillRectangle(leftEdgeRect, color);
+                        iconRect.Height = iconRect.Width;
+                        textRect.Location.Y = iconRect.Bottom + margin;
+                        textRect.Size.Y -= tabRect.Height - textRect.Location.Y;
                     }
-                }
-                else if (IsMouseOver && enabled)
-                {
-                    Render2D.FillRectangle(tabRect, style.BackgroundHighlighted);
                 }
 
                 // Draw icon
                 if (Tab.Icon.IsValid)
                 {
-                    Render2D.DrawSprite(Tab.Icon, tabRect.MakeExpanded(-8), style.Foreground);
+                    Render2D.DrawSprite(Tab.Icon, iconRect, Tab.IconTint * style.Foreground);
                 }
 
                 // Draw text
                 if (!string.IsNullOrEmpty(Tab.Text))
                 {
-                    Render2D.DrawText(style.FontMedium, Tab.Text, new Rectangle(tabRect.X + textOffset, tabRect.Y, tabRect.Width - textOffset, tabRect.Height), style.Foreground, Tabs.TabsTextHorizontalAlignment, Tabs.TabsTextVerticalAlignment);
+                    Render2D.DrawText(style.FontMedium, Tab.Text, textRect, style.Foreground, Tabs.TabsTextHorizontalAlignment, Tabs.TabsTextVerticalAlignment);
                 }
             }
         }
@@ -316,7 +347,7 @@ namespace FlaxEditor.GUI.Tabs
 
             TabsPanel = new TabsHeader(this);
 
-            TabStripColor = Style.Current.LightBackground;
+            TabStripColor = Style.Current.Background;
 
             TabsPanel.Parent = this;
         }
@@ -341,6 +372,22 @@ namespace FlaxEditor.GUI.Tabs
                 SelectedTab = tab;
 
             return tab;
+        }
+
+        /// <summary>
+        /// Removes a tab by name.
+        /// </summary>
+        /// <param name="name">Tab title name.</param>
+        public void RemoveTab(string name)
+        {
+            foreach (var c in Children)
+            {
+                if (c is Tab tab && tab.Text == name)
+                {
+                    c.Dispose();
+                    break;
+                }
+            }
         }
 
         /// <summary>
@@ -421,16 +468,10 @@ namespace FlaxEditor.GUI.Tabs
                 if (_orientation == Orientation.Horizontal && TabsPanel.HScrollBar.Visible)
                 {
                     tabsSize.Y += TabsPanel.HScrollBar.Height;
-                    var style = Style.Current;
-                    TabsPanel.HScrollBar.TrackColor = style.Background;
-                    TabsPanel.HScrollBar.ThumbColor = style.ForegroundGrey;
                 }
                 else if (_orientation == Orientation.Vertical && TabsPanel.VScrollBar.Visible)
                 {
                     tabsSize.X += TabsPanel.VScrollBar.Width;
-                    var style = Style.Current;
-                    TabsPanel.VScrollBar.TrackColor = style.Background;
-                    TabsPanel.VScrollBar.ThumbColor = style.ForegroundGrey;
                 }
             }
 

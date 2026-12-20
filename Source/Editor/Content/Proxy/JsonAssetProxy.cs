@@ -50,9 +50,6 @@ namespace FlaxEditor.Content
         }
 
         /// <inheritdoc />
-        public override Color AccentColor => Color.FromRGB(0xd14f67);
-
-        /// <inheritdoc />
         public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
         {
             return new JsonAssetItem(path, id, typeName);
@@ -218,7 +215,7 @@ namespace FlaxEditor.Content
     public class SpawnableJsonAssetProxy<T> : JsonAssetProxy where T : new()
     {
         /// <inheritdoc />
-        public override string Name { get; } = Utilities.Utils.GetPropertyNameUI(typeof(T).Name);
+        public override string Name { get; } = Utilities.EditorUtils.GetPropertyNameUI(typeof(T).Name);
 
         private SpriteHandle _thumbnail;
 

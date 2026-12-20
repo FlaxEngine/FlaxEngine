@@ -80,7 +80,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (PropertiesProxy)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     base.Initialize(layout);
@@ -186,7 +186,6 @@ namespace FlaxEditor.Windows.Assets
         private readonly AnimatedModelPreview _preview;
         private readonly CustomEditorPresenter _propertiesPresenter;
         private readonly PropertiesProxy _properties;
-        private readonly ToolStripButton _saveButton;
 
         /// <inheritdoc />
         public SkeletonMaskWindow(Editor editor, AssetItem item)
@@ -195,9 +194,8 @@ namespace FlaxEditor.Windows.Assets
             var inputOptions = Editor.Options.Options.Input;
 
             // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Save64, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/animation/skeleton-mask.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/animation/skeleton-mask.html")).LinkTooltip("See documentation to learn more");
 
             // Split Panel
             _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.Vertical)
@@ -260,14 +258,6 @@ namespace FlaxEditor.Windows.Assets
 
             ClearEditedFlag();
             _item.RefreshThumbnail();
-        }
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
         }
 
         /// <inheritdoc />

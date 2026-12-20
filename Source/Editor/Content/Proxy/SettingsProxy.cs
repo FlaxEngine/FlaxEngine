@@ -3,7 +3,9 @@
 using System;
 using FlaxEditor.Content.Create;
 using FlaxEditor.Content.Settings;
+using FlaxEditor.Content.Thumbnails;
 using FlaxEngine;
+using FlaxEngine.GUI;
 
 namespace FlaxEditor.Content
 {
@@ -15,7 +17,7 @@ namespace FlaxEditor.Content
     public class SettingsProxy : JsonAssetProxy
     {
         private readonly Type _type;
-        private readonly SpriteHandle _thumbnail;
+        private readonly IBrush _thumbnailBrush;
 
         /// <summary>
         /// Gets the settings type.
@@ -26,12 +28,18 @@ namespace FlaxEditor.Content
         /// Initializes a new instance of the <see cref="SettingsProxy"/> class.
         /// </summary>
         /// <param name="type">The settings asset type (must be subclass of SettingsBase type).</param>
-        /// <param name="thumbnail">Asset icon.</param>
-        public SettingsProxy(Type type, SpriteHandle thumbnail)
+        /// <param name="icon">Asset icon.</param>
+        /// <param name="iconTintRGB">Asset icon tint color (as RGB).</param>
+        public SettingsProxy(Type type, SpriteHandle icon, uint iconTintRGB = uint.MaxValue)
         {
             _type = type;
             TypeName = type.FullName;
-            _thumbnail = thumbnail;
+            _thumbnailBrush = new DocumentIconBrush
+            {
+                Icon = icon,
+                IconTint = Color.FromRGB(iconTintRGB),
+                DocumentTint = Color.FromRGB(Utilities.Constants.ColorBlueGray),
+            };
         }
 
         /// <inheritdoc />
@@ -57,7 +65,10 @@ namespace FlaxEditor.Content
         /// <inheritdoc />
         public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
         {
-            return new JsonAssetItem(path, id, typeName, _thumbnail);
+            return new JsonAssetItem(path, id, typeName)
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
         }
 
         /// <inheritdoc />
@@ -88,7 +99,7 @@ namespace FlaxEditor.Content
         /// <param name="type">The settings asset type (must be subclass of SettingsBase type).</param>
         /// <param name="name">The name of the entry in the custom settings (via <see cref="Engine.GetCustomSettings"/>).</param>
         public CustomSettingsProxy(Type type, string name)
-        : this(type, name, Editor.Instance.Icons.Document128)
+        : this(type, name, Editor.Instance.Icons.Document)
         {
         }
 

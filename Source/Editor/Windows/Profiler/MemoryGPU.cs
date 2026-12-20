@@ -58,7 +58,7 @@ namespace FlaxEditor.Windows.Profiler
                 label.AutoFitText = true;
                 label.Font = new FontReference(style.FontLarge);
 
-                var memoryUsage = Utilities.Utils.FormatBytesCount(resource.MemoryUsage);
+                var memoryUsage = Utilities.EditorUtils.FormatBytesCount(resource.MemoryUsage);
                 if (resource.Reference is GPUTexture texture && texture)
                 {
                     // Texture preview
@@ -93,7 +93,7 @@ namespace FlaxEditor.Windows.Profiler
                         // Texture asset info
                         var path = asset.Path;
                         if (!asset.IsVirtual && File.Exists(path))
-                            layout.AddPropertyItem("Disk Size").Label(Utilities.Utils.FormatBytesCount((ulong)new FileInfo(path).Length));
+                            layout.AddPropertyItem("Disk Size").Label(Utilities.EditorUtils.FormatBytesCount((ulong)new FileInfo(path).Length));
                         var textureGroup = asset.TextureGroup;
                         if (textureGroup >= 0)
                         {
@@ -191,7 +191,7 @@ namespace FlaxEditor.Windows.Profiler
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 Offsets = Margin.Zero,
                 Height = SingleChart.DefaultHeight,
-                FormatSample = v => Utilities.Utils.FormatBytesCount((ulong)v),
+                FormatSample = v => Utilities.EditorUtils.FormatBytesCount((ulong)v),
                 Parent = mainPanel,
             };
             _memoryUsageChart.SelectedSampleChanged += OnSelectedSampleChanged;
@@ -253,7 +253,7 @@ namespace FlaxEditor.Windows.Profiler
                     {
                         Title = "Memory Usage",
                         TitleBackgroundColor = headerColor,
-                        FormatValue = v => Utilities.Utils.FormatBytesCount((ulong)v),
+                        FormatValue = v => Utilities.EditorUtils.FormatBytesCount((ulong)v),
                         TitleColor = textColor,
                     },
                 },

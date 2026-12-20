@@ -157,7 +157,7 @@ namespace FlaxEditor.GUI.Input
         /// <inheritdoc />
         protected sealed override void UpdateText()
         {
-            SetText(Utilities.Utils.FormatFloat(_value, Category));
+            SetText(Utilities.EditorUtils.FormatFloat(_value, Category));
         }
 
         /// <inheritdoc />

@@ -236,6 +236,7 @@ const Char* TypeId2TypeName(const uint32 typeId)
 
 FlaxStorage::FlaxStorage(const StringView& path)
     : _path(path)
+    , _lastRefLostTime(Platform::GetTimeSeconds()) // a storage that never gets a reference counts its unused time from here
 {
 }
 
@@ -895,6 +896,19 @@ FlaxChunk* FlaxStorage::AllocateChunk()
 
     LOG(Warning, "Cannot allocate chunk in {0}", ToString());
     return nullptr;
+}
+
+void FlaxStorage::FreeChunk(FlaxChunk* chunk)
+{
+    if (!chunk)
+        return;
+    chunk->Data.Release();
+    if (!IsReadOnly())
+    {
+        chunk->Flags = FlaxChunkFlags::None;
+        _chunks.Remove(chunk);
+        Delete(chunk);
+    }
 }
 
 #if USE_EDITOR

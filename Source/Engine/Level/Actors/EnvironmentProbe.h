@@ -54,44 +54,44 @@ public:
     /// <summary>
     /// If checked, probe will use box-projection for mapping reelections onto the object surfaces. This method suits better for indoor areas.
     /// </summary>
-    API_FIELD(Attributes = "EditorOrder(10), EditorDisplay(\"Probe\")")
+    API_FIELD(Attributes = "EditorOrder(10), EditorDisplay(\"Environment Probe\")")
     bool BoxProjection;
 
     /// <summary>
     /// The reflections brightness.
     /// </summary>
-    API_FIELD(Attributes="EditorOrder(10), Limit(0, 1000, 0.01f), EditorDisplay(\"Probe\")")
+    API_FIELD(Attributes="EditorOrder(10), Limit(0, 1000, 0.01f), EditorDisplay(\"Environment Probe\")")
     float Brightness = 1.0f;
 
     /// <summary>
     /// The probe shape inner margin over which blend happens to smooth borders.
     /// </summary>
-    API_FIELD(Attributes="EditorOrder(15), Limit(0, 1000, 0.1f), EditorDisplay(\"Probe\"), VisibleIf(nameof(BoxProjection))")
+    API_FIELD(Attributes="EditorOrder(15), Limit(0, 1000, 0.1f), EditorDisplay(\"Environment Probe\"), VisibleIf(nameof(BoxProjection))")
     float BlendDistance = 100.0f;
 
     /// <summary>
     /// The probe rendering order. The higher values are render later (on top).
     /// </summary>
-    API_FIELD(Attributes = "EditorOrder(20), EditorDisplay(\"Probe\")")
+    API_FIELD(Attributes = "EditorOrder(20), EditorDisplay(\"Environment Probe\")")
     int32 SortOrder = 0;
 
     /// <summary>
     /// The probe capture camera near plane distance.
     /// </summary>
-    API_FIELD(Attributes="EditorOrder(25), Limit(0, float.MaxValue, 0.01f), EditorDisplay(\"Probe\")")
+    API_FIELD(Attributes="EditorOrder(25), Limit(0, float.MaxValue, 0.01f), EditorDisplay(\"Environment Probe\")")
     float CaptureNearPlane = 10.0f;
 
     /// <summary>
     /// Probe position offset to apply before capturing which can be used to adjust reflections.
     /// </summary>
-    API_FIELD(Attributes = "EditorOrder(40), EditorDisplay(\"Probe\")")
+    API_FIELD(Attributes = "EditorOrder(40), EditorDisplay(\"Environment Probe\")")
     Float3 CaptureOffset = Float3(0, 0, 0);
 
 public:
     /// <summary>
     /// Gets the probe radius.
     /// </summary>
-    API_PROPERTY(Attributes="EditorOrder(15), DefaultValue(3000.0f), Limit(0), EditorDisplay(\"Probe\")")
+    API_PROPERTY(Attributes="EditorOrder(15), DefaultValue(3000.0f), Limit(0), EditorDisplay(\"Environment Probe\")")
     float GetRadius() const;
 
     /// <summary>
@@ -117,7 +117,7 @@ public:
     /// <summary>
     /// Gets the custom probe (null if using baked one or none).
     /// </summary>
-    API_PROPERTY(Attributes="EditorOrder(40), DefaultValue(null), EditorDisplay(\"Probe\")")
+    API_PROPERTY(Attributes="EditorOrder(40), DefaultValue(null), EditorDisplay(\"Environment Probe\")")
     CubeTexture* GetCustomProbe() const;
 
     /// <summary>

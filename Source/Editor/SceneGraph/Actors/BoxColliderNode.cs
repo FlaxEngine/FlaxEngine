@@ -65,7 +65,7 @@ namespace FlaxEditor.SceneGraph.Actors
             // Pick wires
             var actor = (BoxCollider)_actor;
             var box = actor.OrientedBox;
-            if (Utilities.Utils.RayCastWire(ref box, ref ray.Ray, out distance, ref ray.View.Position))
+            if (Utilities.EditorUtils.RayCastWire(ref box, ref ray.Ray, out distance, ref ray.View.Position))
             {
                 normal = Vector3.Up;
                 return true;

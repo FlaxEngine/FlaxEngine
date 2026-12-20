@@ -66,11 +66,11 @@ public:
     API_PROPERTY() BoundingBox GetBox() const;
 
     /// <summary>
-    /// Get model bounding box in transformed world matrix.
+    /// Gets the model bounding box for a given transformed world matrix.
     /// </summary>
     /// <param name="world">World matrix</param>
     /// <returns>Bounding box</returns>
-    BoundingBox GetBox(const Matrix& world) const;
+    API_FUNCTION() BoundingBox GetBox(API_PARAM(Ref) const Matrix& world) const;
 
     /// <summary>
     /// Get model bounding box in transformed world.
@@ -336,7 +336,7 @@ protected:
     bool SaveLOD(WriteStream& stream, int32 lodIndex) const;
     static bool SaveLOD(WriteStream& stream, const ModelData& modelData, int32 lodIndex, bool(saveMesh)(WriteStream& stream, const ModelData& modelData, int32 lodIndex, int32 meshIndex) = nullptr);
     virtual bool SaveMesh(WriteStream& stream, const MeshBase* mesh) const;
-    virtual bool Save(bool withMeshDataFromGpu, Function<FlaxChunk*(int32)>& getChunk) const;
+    virtual bool Save(bool withMeshDataFromGpu, SaveContext& context) const;
 #endif
 
 public:

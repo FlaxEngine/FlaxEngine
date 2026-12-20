@@ -594,7 +594,7 @@ namespace FlaxEditor.Windows
                             layout.Label("Web platform is experimental and some features are not finished yet (eg. C# scripting)", TextAlignment.Center).Label.TextColor = Color.Yellow;
                             break;
                         default:
-                            name = Utilities.Utils.GetPropertyNameUI(_platform.ToString());
+                            name = Utilities.EditorUtils.GetPropertyNameUI(_platform.ToString());
                             break;
                         }
                         var group = layout.Group(name);
@@ -841,6 +841,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Game Cooker";
+            Icon = editor.Icons.General_Cooker;
 
             var sections = new Tabs
             {

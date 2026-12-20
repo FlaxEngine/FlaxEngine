@@ -44,6 +44,11 @@ namespace FlaxEditor.GUI
         public bool AutoCheck;
 
         /// <summary>
+        /// Swaps right-click with left-click to open context menu by default when mouse clicks.
+        /// </summary>
+        public bool SecondaryAsPrimary;
+
+        /// <summary>
         /// Gets or sets the button text.
         /// </summary>
         public string Text
@@ -130,6 +135,13 @@ namespace FlaxEditor.GUI
             (Parent as ToolStrip)?.OnButtonClicked(this);
         }
 
+        private void OnSecondaryClicked()
+        {
+            SecondaryClicked?.Invoke();
+            (Parent as ToolStrip)?.OnSecondaryButtonClicked(this);
+            ContextMenu?.Show(this, new Float2(0, Height));
+        }
+
         /// <inheritdoc />
         public override void Draw()
         {
@@ -146,7 +158,7 @@ namespace FlaxEditor.GUI
 
             // Draw background
             if (enabled && (IsMouseOver || IsNavFocused || Checked))
-                Render2D.FillRectangle(clientRect, Checked ? style.BackgroundSelected : mouseButtonDown ? style.BackgroundHighlighted : (style.LightBackground * 1.3f));
+                Render2D.FillRectangle(clientRect, Checked || mouseButtonDown ? style.BackgroundSelected : style.BackgroundHighlighted);
 
             // Draw icon
             if (_icon.IsValid)
@@ -204,15 +216,19 @@ namespace FlaxEditor.GUI
             if (button == MouseButton.Left && _primaryMouseDown)
             {
                 _primaryMouseDown = false;
-                OnClicked();
+                if (SecondaryAsPrimary)
+                    OnSecondaryClicked();
+                else
+                    OnClicked();
                 return true;
             }
             if (button == MouseButton.Right && _secondaryMouseDown)
             {
                 _secondaryMouseDown = false;
-                SecondaryClicked?.Invoke();
-                (Parent as ToolStrip)?.OnSecondaryButtonClicked(this);
-                ContextMenu?.Show(this, new Float2(0, Height));
+                if (SecondaryAsPrimary)
+                    OnClicked();
+                else
+                    OnSecondaryClicked();
                 return true;
             }
 
@@ -222,7 +238,7 @@ namespace FlaxEditor.GUI
         /// <inheritdoc />
         public override bool OnMouseDoubleClick(Float2 location, MouseButton button)
         {
-            if (button == MouseButton.Left)
+            if (button == MouseButton.Left && !SecondaryAsPrimary)
             {
                 OnClicked();
                 return true;

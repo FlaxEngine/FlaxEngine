@@ -1,14 +1,15 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
-using System.IO;
-using System.Xml;
 using FlaxEditor.Content;
 using FlaxEditor.Content.Import;
 using FlaxEditor.CustomEditors;
 using FlaxEditor.CustomEditors.Editors;
+using FlaxEditor.GUI;
 using FlaxEditor.Viewport.Previews;
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System.IO;
+using System.Xml;
 
 namespace FlaxEditor.Windows.Assets
 {
@@ -37,7 +38,7 @@ namespace FlaxEditor.Windows.Assets
                     var window = ((PropertiesProxy)Values[0])._window;
                     if (window == null)
                     {
-                        layout.Label("Loading...", TextAlignment.Center);
+                        layout.LoadingLabel();
                         return;
                     }
 
@@ -51,14 +52,14 @@ namespace FlaxEditor.Windows.Assets
                         group.Label(textureFormat != gpuFormat && gpuFormat != PixelFormat.Unknown ? $"Format: {textureFormat} ({gpuFormat})" : $"Format: {textureFormat}");
                         group.Label(string.Format("Size: {0}x{1}", texture.Width, texture.Height)).AddCopyContextMenu();
                         group.Label("Mip levels: " + texture.MipLevels);
-                        group.Label("Memory usage: " + Utilities.Utils.FormatBytesCount(texture.TotalMemoryUsage));
+                        group.Label("Memory usage: " + Utilities.EditorUtils.FormatBytesCount(texture.TotalMemoryUsage));
                     }
 
                     base.Initialize(layout);
 
                     // Creates the import path UI
                     var pathGroup = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem);
+                    Utilities.EditorUtils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
 
                     pathGroup.Space(5);
                     var reimportButton = pathGroup.Button("Reimport");
@@ -117,7 +118,7 @@ namespace FlaxEditor.Windows.Assets
         private readonly SplitPanel _split;
         private readonly CubeTexturePreview _preview;
         private readonly CustomEditorPresenter _propertiesEditor;
-
+        private readonly ToolStripButton _reimportButton;
         private readonly PropertiesProxy _properties;
         private bool _isWaitingForLoad, _isWaitingForTexture;
 
@@ -147,9 +148,9 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Import64, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/textures/cube-textures.html")).LinkTooltip("See documentation to learn more");
         }
 
         /// <inheritdoc />

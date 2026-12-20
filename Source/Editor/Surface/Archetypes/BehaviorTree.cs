@@ -24,8 +24,10 @@ namespace FlaxEditor.Surface.Archetypes
         /// </summary>
         internal class NodeBase : SurfaceNode
         {
-            protected const float ConnectionAreaMargin = 12.0f;
-            protected const float ConnectionAreaHeight = 12.0f;
+            protected const float ConnectionAreaMargin = 4.0f;
+            protected const float ConnectionAreaHeight = 6.0f;
+            internal const float ConnectionBarWidth = 143.0f / 37.0f * 2 * ConnectionBarExtend; // Maintain the aspect ratio of the sprite image
+            internal const float ConnectionBarExtend = 4.0f;
             protected const float DecoratorsMarginX = 5.0f;
             protected const float DecoratorsMarginY = 2.0f;
 
@@ -34,13 +36,17 @@ namespace FlaxEditor.Surface.Archetypes
             protected string _debugInfo;
             protected Float2 _debugInfoSize;
             protected ScriptType _type;
+            protected Color _headerColor;
+            protected SpriteHandle _headerIcon;
             internal bool _isValueEditing;
+            internal Rectangle _headerIconRect;
 
             public BehaviorTreeNode Instance;
 
             protected NodeBase(uint id, VisjectSurfaceContext context, NodeArchetype nodeArch, GroupArchetype groupArch)
             : base(id, context, nodeArch, groupArch)
             {
+                _headerColor = Style.Current.BackgroundHighlighted;
             }
 
             public static string GetTitle(ScriptType scriptType)
@@ -52,7 +58,7 @@ namespace FlaxEditor.Surface.Archetypes
                     title = title.Substring(0, title.Length - 4);
                 if (title.EndsWith("Decorator"))
                     title = title.Substring(0, title.Length - 9);
-                title = Utilities.Utils.GetPropertyNameUI(title);
+                title = Utilities.EditorUtils.GetPropertyNameUI(title);
                 return title;
             }
 
@@ -194,17 +200,17 @@ namespace FlaxEditor.Surface.Archetypes
             public override void Draw()
             {
                 var style = Style.Current;
-                var backgroundRect = new Rectangle(Float2.Zero, Size);
+                var boundsRect = new Rectangle(Float2.Zero, Size);
 
                 // Shadow
                 if (DrawBasicShadow)
                 {
-                    var shadowRect = backgroundRect.MakeOffsetted(ShadowOffset);
+                    var shadowRect = boundsRect.MakeOffsetted(ShadowOffset);
                     Render2D.FillRectangle(shadowRect, Color.Black.AlphaMultiplied(0.125f));
                 }
 
                 // Background
-                Render2D.FillRectangle(backgroundRect, BackgroundColor);
+                Render2D.FillRectangle(boundsRect, BackgroundColor);
 
                 // Breakpoint hit
                 if (Breakpoint.Hit)
@@ -212,22 +218,34 @@ namespace FlaxEditor.Surface.Archetypes
                     var colorTop = Color.OrangeRed;
                     var colorBottom = Color.Red;
                     var time = DateTime.Now - Engine.StartupTime;
-                    Render2D.DrawRectangle(backgroundRect.MakeExpanded(Mathf.Lerp(3.0f, 12.0f, Mathf.Sin((float)time.TotalSeconds * 10.0f) * 0.5f + 0.5f)), colorTop, colorTop, colorBottom, colorBottom, 2.0f);
+                    Render2D.DrawRectangle(boundsRect.MakeExpanded(Mathf.Lerp(3.0f, 12.0f, Mathf.Sin((float)time.TotalSeconds * 10.0f) * 0.5f + 0.5f)), colorTop, colorTop, colorBottom, colorBottom, 2.0f);
                 }
 
                 // Header
-                var headerColor = style.BackgroundHighlighted;
+                var headerColor = _headerColor;
                 if (_headerRect.Contains(ref _mousePosition) && !Surface.IsConnecting && !Surface.IsSelecting)
                     headerColor *= 1.07f;
                 Render2D.FillRectangle(_headerRect, headerColor);
-                Render2D.DrawText(style.FontLarge, Title, _headerTextRect, style.Foreground, TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap, 1f, FlaxEditor.Surface.Constants.NodeHeaderTextScale);
+                var headerAlign = this is Node ? TextAlignment.Center : TextAlignment.Near;
+                Render2D.DrawText(style.FontLarge, Title, _headerTextRect, style.Foreground, headerAlign, TextAlignment.Center, TextWrapping.NoWrap, 1f, FlaxEditor.Surface.Constants.NodeHeaderTextScale);
+                if (_headerIcon)
+                    Render2D.DrawSprite(_headerIcon, _headerIconRect);
 
                 // Close button
                 if ((Archetype.Flags & NodeFlags.NoCloseButton) == 0 && Surface.CanEdit)
                 {
                     bool highlightClose = _closeButtonRect.Contains(_mousePosition) && !Surface.IsConnecting && !Surface.IsSelecting;
-                    DrawCloseButton(_closeButtonRect, highlightClose ? style.Foreground : style.ForegroundGrey);
+                    var color = highlightClose ? style.Foreground : style.ForegroundGrey;
+                    DrawCloseButton(_closeButtonRect, color);
                 }
+
+                // Outline
+                if (!_isSelected)
+                {
+                    Render2D.DrawRectangle(boundsRect, style.BorderHighlighted.AlphaMultiplied(0.3f), 0.5f);
+                }
+
+                DrawOverlays();
 
                 DrawChildren();
 
@@ -471,6 +489,7 @@ namespace FlaxEditor.Surface.Archetypes
                 base.OnLoaded(action);
 
                 // Setup boxes
+                ClipChildren = false;
                 _input = (InputBox)GetBox(0);
                 _output = (OutputBox)GetBox(1);
                 _input.ConnectionOffset = new Float2(0, FlaxEditor.Surface.Constants.BoxRowHeight * -0.5f);
@@ -482,10 +501,31 @@ namespace FlaxEditor.Surface.Archetypes
                 if (_type != null)
                 {
                     bool isRoot = _type.Type == typeof(BehaviorTreeRootNode);
+                    bool isDelay = new ScriptType(typeof(BehaviorTreeDelayNode)).IsAssignableFrom(_type);
+                    bool isCompound = new ScriptType(typeof(BehaviorTreeCompoundNode)).IsAssignableFrom(_type);
+                    bool isSubTree = new ScriptType(typeof(BehaviorTreeSubTreeNode)).IsAssignableFrom(_type);
                     _input.Enabled = _input.Visible = !isRoot;
-                    _output.Enabled = _output.Visible = new ScriptType(typeof(BehaviorTreeCompoundNode)).IsAssignableFrom(_type);
+                    _output.Enabled = _output.Visible = isCompound;
                     if (isRoot)
                         flags |= flagsRoot;
+
+                    // Setup color and icon
+                    var icons = Editor.Instance.Icons;
+                    if (isRoot || isCompound)
+                        _headerColor = Surface.Style.Colors.Object;
+                    else if (isDelay)
+                    {
+                        _headerColor = Surface.Style.Colors.String;
+                        _headerIcon = icons.Generic_Clock_Timer;
+                    }
+                    else if (isSubTree)
+                        _headerColor = Surface.Style.Colors.Structures;
+                    else
+                        _headerColor = Surface.Style.Colors.Enum;
+                    if (new ScriptType(typeof(BehaviorTreeMoveToNode)).IsAssignableFrom(_type))
+                        _headerIcon = icons.Navigation_NavMeshAgent;
+                    else if (new ScriptType(typeof(BehaviorTreeForceFinishNode)).IsAssignableFrom(_type))
+                        _headerIcon = icons.Playback_Stop;
                 }
                 if (Archetype.Flags != flags)
                 {
@@ -561,8 +601,6 @@ namespace FlaxEditor.Surface.Archetypes
                     Render2D.FillRectangle(new Rectangle(0, _headerRect.Bottom + 4, Width, Height - _headerRect.Bottom - 4), style.BackgroundHighlighted);
                     Render2D.DrawText(style.FontSmall, _debugInfo, new Rectangle(4, _headerRect.Bottom + 7, _debugInfoSize), style.Foreground, scale: 0.8f);
                 }
-
-                DrawOverlays();
             }
 
             public override void ResizeAuto()
@@ -596,10 +634,11 @@ namespace FlaxEditor.Surface.Archetypes
             protected override void UpdateRectangles()
             {
                 Rectangle bounds = Bounds;
+                var boxWidth = ConnectionBarWidth + ConnectionAreaMargin * 2;
                 if (_input != null && _input.Visible)
                 {
-                    _input.Bounds = new Rectangle(ConnectionAreaMargin, 0, Width - ConnectionAreaMargin * 2, ConnectionAreaHeight);
-                    bounds.Location.Y += _input.Height;
+                    _input.Bounds = new Rectangle((bounds.Width - boxWidth) * 0.5f, -ConnectionBarExtend, boxWidth, ConnectionAreaHeight + ConnectionBarExtend);
+                    bounds.Location.Y += ConnectionAreaHeight;
                 }
                 var decorators = Decorators;
                 var indexInParent = IndexInParent;
@@ -611,17 +650,38 @@ namespace FlaxEditor.Surface.Archetypes
                         decorator.IndexInParent = indexInParent + 1; // Push elements above the node
                 }
 
+                const float iconSize = 16.0f;
                 const float headerHeight = FlaxEditor.Surface.Constants.NodeHeaderHeight;
                 const float closeButtonMargin = FlaxEditor.Surface.Constants.NodeCloseButtonMargin;
                 float closeButtonSize = FlaxEditor.Surface.Constants.NodeCloseButtonSize * 0.75f;
                 _headerRect = new Rectangle(0, bounds.Y - Y, bounds.Width, headerHeight);
-                _headerTextRect = _headerRect with { X = 5f, Width = Width - closeButtonSize - closeButtonMargin * 4f };
+                _headerTextRect = _headerRect with { X = 4, Width = bounds.Width - 8 };
+                _headerIconRect = new Rectangle(4, _headerRect.Y + (_headerRect.Height - iconSize) * 0.5f, iconSize, iconSize);
                 _closeButtonRect = new Rectangle(bounds.Width - closeButtonSize - closeButtonMargin, _headerRect.Y + closeButtonMargin, closeButtonSize, closeButtonSize);
                 if (_output != null && _output.Visible)
                 {
                     _footerRect.Y -= ConnectionAreaHeight;
-                    _output.Bounds = new Rectangle(ConnectionAreaMargin, bounds.Height - ConnectionAreaHeight, bounds.Width - ConnectionAreaMargin * 2, ConnectionAreaHeight);
+                    _output.Bounds = new Rectangle((bounds.Width - boxWidth) * 0.5f, bounds.Height - ConnectionAreaHeight, boxWidth, ConnectionAreaHeight + ConnectionBarExtend);
                 }
+            }
+
+            public static Rectangle GetBoxBarRect(Box box)
+            {
+                var center = box.Size * 0.5f;
+                center.Y += (box is InputBox ? -ConnectionAreaHeight + ConnectionBarExtend : ConnectionAreaHeight - ConnectionBarExtend) * 0.5f;
+                var rectExtent = new Float2(ConnectionBarWidth * 0.5f, ConnectionBarExtend);
+                return Rectangle.FromPoints(center - rectExtent, center + rectExtent);
+            }
+
+            public override bool IntersectsContent(ref Float2 locationParent, out Float2 location)
+            {
+                // Intersect input/output box bars that extend outside the node bounds (match input with visuals)
+                var result = base.IntersectsContent(ref locationParent, out location);
+                if (_input != null)
+                    result |= GetBoxBarRect(_input).Contains(_input.PointFromParent(ref location));
+                if (_output != null)
+                    result |= GetBoxBarRect(_output).Contains(_output.PointFromParent(ref location));
+                return result;
             }
 
             protected override void OnLocationChanged()
@@ -798,7 +858,7 @@ namespace FlaxEditor.Surface.Archetypes
                     Parent = this,
                     Margin = new Margin(1),
                     Visible = Surface.CanEdit,
-                    Brush = new SpriteBrush(Editor.Instance.Icons.DragBar12),
+                    Brush = new SpriteBrush(Editor.Instance.Icons.Generic_DragBar),
                     Tag = this,
                     Drag = img => { img.DoDragDrop(_dragDecorator.ToDragData(ID)); }
                 };
@@ -828,20 +888,13 @@ namespace FlaxEditor.Surface.Archetypes
                     Render2D.DrawText(style.FontSmall, _debugInfo, new Rectangle(4, _headerRect.Bottom, _debugInfoSize), color, TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap, 1, 0.8f);
                 }
 
-                DrawOverlays();
-
-                // Outline
-                if (!_isSelected)
-                {
-                    var rect = new Rectangle(Float2.Zero, Size);
-                    Render2D.DrawRectangle(rect, style.BorderHighlighted);
-                }
-
                 // Drag hint
                 if (IsDragOver && _dragDecorator.HasValidDrag)
                 {
-                    var rect = new Rectangle(0, _dragLocation < Height * 0.5f ? 0 : Height - 6, Width, 6);
-                    Render2D.FillRectangle(rect, style.BackgroundSelected);
+                    var size = Size;
+                    var rect = new Rectangle(0, _dragLocation < size.Y * 0.5f ? 0 : size.Y - 6, size.X, 6);
+                    Render2D.FillRectangle(rect, style.Selection);
+                    Render2D.DrawRectangle(rect, style.SelectionBorder);
                 }
             }
 

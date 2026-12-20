@@ -102,10 +102,11 @@ namespace FlaxEditor.CustomEditors.Editors
                 var style = FlaxEngine.GUI.Style.Current;
                 var mousePosition = PointFromScreen(Input.MouseScreenPosition);
                 var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-                Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.DragBar12, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? style.SelectionBorder : dragBarColor);
                 if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                 {
                     Render2D.FillRectangle(arrangeTargetRect, style.Selection);
+                    Render2D.DrawRectangle(arrangeTargetRect, style.SelectionBorder);
                 }
             }
 
@@ -239,8 +240,8 @@ namespace FlaxEditor.CustomEditors.Editors
                 _canReorder = canReorder;
                 EnableDropDownIcon = true;
                 var icons = FlaxEditor.Editor.Instance.Icons;
-                ArrowImageClosed = new SpriteBrush(icons.ArrowRight12);
-                ArrowImageOpened = new SpriteBrush(icons.ArrowDown12);
+                ArrowImageClosed = new SpriteBrush(icons.General_ChevronRight);
+                ArrowImageOpened = new SpriteBrush(icons.General_ChevronDown);
                 HeaderText = $"Element {index}";
                 
                 string saveName = string.Empty;
@@ -360,10 +361,11 @@ namespace FlaxEditor.CustomEditors.Editors
                     var style = FlaxEngine.GUI.Style.Current;
                     var mousePosition = PointFromScreen(Input.MouseScreenPosition);
                     var dragBarColor = _arrangeButtonRect.Contains(mousePosition) ? style.Foreground : style.ForegroundGrey;
-                    Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.DragBar12, _arrangeButtonRect, _arrangeButtonInUse ? Color.Orange : dragBarColor);
+                    Render2D.DrawSprite(FlaxEditor.Editor.Instance.Icons.Generic_DragBar, _arrangeButtonRect, _arrangeButtonInUse ? style.SelectionBorder : dragBarColor);
                     if (_arrangeButtonInUse && ArrangeAreaCheck(out _, out var arrangeTargetRect))
                     {
                         Render2D.FillRectangle(arrangeTargetRect, style.Selection);
+                        Render2D.DrawRectangle(arrangeTargetRect, style.SelectionBorder);
                     }
                 }
             }
@@ -678,6 +680,10 @@ namespace FlaxEditor.CustomEditors.Editors
                 };
             }
 
+            // Auto-expand
+            if (attributes != null && attributes.Any(x => x is ExpandGroupsAttribute) && Layout is GroupElement group)
+                group.Panel.Open();
+
             Layout.ContainerControl.SizeChanged += OnLayoutSizeChanged;
         }
         
@@ -786,7 +792,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 newValues[i] = oldValues[i];
             }
 
-            newValues[index + 1] = Utilities.Utils.CloneValue(oldValues[index]);
+            newValues[index + 1] = Utilities.EditorUtils.CloneValue(oldValues[index]);
 
             for (int i = index + 1; i < count; i++)
             {
@@ -886,9 +892,9 @@ namespace FlaxEditor.CustomEditors.Editors
             {
                 var color = Color.Transparent;
                 if (Values.HasReferenceValue && Values.ReferenceValue is IList referenceValue && referenceValue.Count != Count)
-                    color = FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValuePrefab);
                 else if (Values.HasDefaultValue && Values.DefaultValue is IList defaultValue && defaultValue.Count != Count)
-                    color = Color.Yellow * 0.8f;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValue);
                 _sizeBox.BorderColor = color;
             }
 

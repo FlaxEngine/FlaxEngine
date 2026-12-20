@@ -146,14 +146,15 @@ namespace FlaxEditor.Windows
                 if (_window._selected == this)
                 {
                     Render2D.FillRectangle(clientRect, style.LightBackground);
+
                     // Small rectangle to signal that entry is selected
-                    Rectangle selectionHighlightRect = clientRect with { Width = 5 };
+                    Rectangle selectionHighlightRect = clientRect with { Width = 4 };
                     Render2D.FillRectangle(selectionHighlightRect, style.BackgroundSelected);
                 }
                 else if (IsMouseOver)
                     Render2D.FillRectangle(clientRect, style.BackgroundHighlighted);
                 else if (index % 2 == 0)
-                    Render2D.FillRectangle(clientRect, style.Background * 0.9f);
+                    Render2D.FillRectangle(clientRect, style.BackgroundTone);
 
                 // Icon
                 Render2D.DrawSprite(Icon, new Rectangle(8, 0, 32, 32), color);
@@ -384,8 +385,8 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Debug Log";
-            Icon = _iconInfo;
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Icon = editor.Icons.General_DebugLog;
+            Utilities.EditorUtils.SetupCommonInputActions(this);
 
             // Toolstrip
             var toolstrip = new ToolStrip(22.0f)
@@ -409,11 +410,11 @@ namespace FlaxEditor.Windows
                 editor.Options.Apply(editor.Options.Options);
             }).SetAutoCheck(true).LinkTooltip("Performs auto pause on error.");
             toolstrip.AddSeparator();
-            _groupButtons[0] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Error32, () => { OnGroupButtonPressed(0); })
+            _groupButtons[0] = (ToolStripButton)toolstrip.AddButton(editor.Icons.General_Error, () => { OnGroupButtonPressed(0); })
                                                          .SetAutoCheck(true).LinkTooltip("Shows/hides error messages.");
-            _groupButtons[1] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Warning32, () => { OnGroupButtonPressed(1); })
+            _groupButtons[1] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Warning64, () => { OnGroupButtonPressed(1); })
                                                          .SetAutoCheck(true).LinkTooltip("Shows/hides warning messages.");
-            _groupButtons[2] = (ToolStripButton)toolstrip.AddButton(editor.Icons.Info32, () => { OnGroupButtonPressed(2); })
+            _groupButtons[2] = (ToolStripButton)toolstrip.AddButton(editor.Icons.General_Info, () => { OnGroupButtonPressed(2); })
                                                          .SetAutoCheck(true).LinkTooltip("Shows/hides info messages.");
             UpdateCount();
 
@@ -450,9 +451,9 @@ namespace FlaxEditor.Windows
             };
 
             // Cache entries icons
-            _iconInfo = Editor.Icons.Info64;
+            _iconInfo = Editor.Icons.General_Info;
             _iconWarning = Editor.Icons.Warning64;
-            _iconError = Editor.Icons.Error64;
+            _iconError = Editor.Icons.General_Error;
 
             // Bind events
             Editor.Options.OptionsChanged += OnEditorOptionsChanged;
@@ -614,15 +615,15 @@ namespace FlaxEditor.Windows
         {
             if (_iconType == LogType.Warning)
             {
-                Icon = Editor.Icons.Warning32;
+                Icon = Editor.Icons.Warning64;
             }
             else if (_iconType == LogType.Error)
             {
-                Icon = Editor.Icons.Error32;
+                Icon = Editor.Icons.General_Error;
             }
             else
             {
-                Icon = Editor.Icons.Info32;
+                Icon = Editor.Icons.General_DebugLog;
             }
         }
 

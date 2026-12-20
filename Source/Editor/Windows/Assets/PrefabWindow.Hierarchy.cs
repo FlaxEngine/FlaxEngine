@@ -408,12 +408,11 @@ namespace FlaxEditor.Windows.Assets
             if (parentActor != null)
             {
                 // Match the parent
-                actor.LocalTransform = Transform.Identity;
                 actor.StaticFlags = parentActor.StaticFlags;
                 actor.Layer = parentActor.Layer;
 
                 // Rename actor to identify it easily
-                actor.Name = Utilities.Utils.IncrementNameNumber(actor.Name, x => parentActor.GetChild(x) == null);
+                actor.Name = Utilities.EditorUtils.IncrementNameNumber(actor.Name, x => parentActor.GetChild(x) == null);
             }
 
             // Spawn it
@@ -431,9 +430,11 @@ namespace FlaxEditor.Windows.Assets
         {
             if (actor == null)
                 throw new ArgumentNullException(nameof(actor));
+            if (parent == null)
+                throw new ArgumentNullException(nameof(parent));
 
             // Link it
-            actor.Parent = parent ?? throw new ArgumentNullException(nameof(parent));
+            actor.SetParent(parent, true, false);
 
             // Set order in parent
             if (orderInParent != -1)

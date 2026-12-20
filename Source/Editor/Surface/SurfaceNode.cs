@@ -149,7 +149,8 @@ namespace FlaxEditor.Surface
             AutoFocus = false;
             TooltipText = GetTooltip();
             CullChildren = false;
-            BackgroundColor = Color.Lerp(Style.Current.Background, Style.Current.BackgroundHighlighted, 0.55f);
+            var style = Style.Current;
+            BackgroundColor = style.Background;
 
             if (Archetype.DefaultValues != null)
             {
@@ -258,7 +259,7 @@ namespace FlaxEditor.Surface
                 {
                     if (control.AnchorPreset == AnchorPresets.TopLeft)
                     {
-                        width = Mathf.Max(width, control.Right + 15 + Constants.NodeMarginX);
+                        leftWidth = Mathf.Max(leftWidth, control.Right + 15 + Constants.NodeMarginX);
                         height = Mathf.Max(height, control.Bottom - Constants.NodeMarginY - Constants.NodeHeaderHeight);
                     }
                     else if (!_headerRect.Intersects(control.Bounds))

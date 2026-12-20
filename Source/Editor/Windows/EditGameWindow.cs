@@ -140,7 +140,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Editor";
-            Icon = editor.Icons.Grid32;
+            Icon = editor.Icons.General_Scene;
 
             // Create viewport
             Viewport = new MainEditorGizmoViewport(editor)

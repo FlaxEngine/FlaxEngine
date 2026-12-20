@@ -599,12 +599,12 @@ namespace FlaxEditor.Modules.SourceCodeEditing
         private static bool HasAssemblyValidScriptingTypes(Assembly a)
         {
             // Check engine assembly
-            if (a.GetName().Name == Utilities.Utils.FlaxEngineAssemblyName)
+            if (a.GetName().Name == Utilities.EditorUtils.FlaxEngineAssemblyName)
                 return true;
 
             // Skip assemblies not referencing engine assembly
             var references = a.GetReferencedAssemblies();
-            return references.Any(x => x.Name == Utilities.Utils.FlaxEngineAssemblyName);
+            return references.Any(x => x.Name == Utilities.EditorUtils.FlaxEngineAssemblyName);
         }
     }
 }

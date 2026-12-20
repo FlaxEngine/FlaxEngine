@@ -161,8 +161,9 @@ public:
     /// Begins the event. Call EndEvent with index parameter equal to the returned value by BeginEvent function.
     /// </summary>
     /// <param name="name">The event name.</param>
+    /// <param name="force">True if force begin event, even if profiling is didabled.</param>
     /// <returns>The event token index</returns>
-    static int32 BeginEvent(const Char* name);
+    static int32 BeginEvent(const Char* name, bool force = false);
 
     /// <summary>
     /// Ends the active event.

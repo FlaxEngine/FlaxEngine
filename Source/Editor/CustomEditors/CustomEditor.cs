@@ -30,7 +30,7 @@ namespace FlaxEditor.CustomEditors
         Inline,
 
         /// <summary>
-        /// Inlines editor contents into the parent editor layout. Won;t use property with label name.
+        /// Inlines editor contents into the parent editor layout. Won't use property with label name.
         /// </summary>
         InlineIntoParent,
     }
@@ -149,7 +149,7 @@ namespace FlaxEditor.CustomEditors
                     method.ParametersCount != 0)
                     continue;
                 var attribute = method.GetAttribute<ButtonAttribute>();
-                var text = string.IsNullOrEmpty(attribute.Text) ? Utilities.Utils.GetPropertyNameUI(method.Name) : attribute.Text;
+                var text = string.IsNullOrEmpty(attribute.Text) ? Utilities.EditorUtils.GetPropertyNameUI(method.Name) : attribute.Text;
                 var tooltip = string.IsNullOrEmpty(attribute.Tooltip) ? Editor.Instance.CodeDocs.GetTooltip(method) : attribute.Tooltip;
                 var button = _layout.Button(text, tooltip);
                 button.Button.Tag = method;
@@ -429,9 +429,9 @@ namespace FlaxEditor.CustomEditors
             {
                 var color = Color.Transparent;
                 if (Values.HasReferenceValue && CanRevertReferenceValue)
-                    color = FlaxEngine.GUI.Style.Current.BackgroundSelected;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValuePrefab);
                 else if (Values.HasDefaultValue && CanRevertDefaultValue)
-                    color = Color.Yellow * 0.8f;
+                    color = Color.FromRGB(Utilities.Constants.ColorModifiedValue);
                 LinkedLabel.HighlightStripColor = color;
 
                 // Grey out deprecated members
@@ -815,7 +815,7 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         public void SetValueToDefault()
         {
-            SetValue(Utilities.Utils.CloneValue(Values.DefaultValue));
+            SetValue(Utilities.EditorUtils.CloneValue(Values.DefaultValue));
         }
 
         /// <summary>
@@ -852,7 +852,7 @@ namespace FlaxEditor.CustomEditors
                 return;
             }
 
-            SetValue(Utilities.Utils.CloneValue(Values.ReferenceValue));
+            SetValue(Utilities.EditorUtils.CloneValue(Values.ReferenceValue));
         }
 
         /// <summary>
@@ -860,7 +860,7 @@ namespace FlaxEditor.CustomEditors
         /// </summary>
         /// <param name="value">The value.</param>
         /// <param name="token">The source editor token used by the value setter to support batching Undo actions (eg. for sliders or color pickers).</param>
-        protected void SetValue(object value, object token = null)
+        public void SetValue(object value, object token = null)
         {
             if (_isSetBlocked)
                 return;

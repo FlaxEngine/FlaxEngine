@@ -90,7 +90,7 @@ public class ContentFolderTreeNode : TreeNode
     /// <param name="type">The folder type.</param>
     /// <param name="path">The folder path.</param>
     protected ContentFolderTreeNode(ContentFolderTreeNode parent, ContentFolderType type, string path)
-    : base(false, Editor.Instance.Icons.FolderClosed32, Editor.Instance.Icons.FolderOpen32)
+    : base(false)
     {
         _folder = new ContentFolder(type, path, this);
         Text = _folder.ShortName;
@@ -172,19 +172,7 @@ public class ContentFolderTreeNode : TreeNode
             if (QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
             {
                 // Update highlights
-                if (_highlights == null)
-                    _highlights = new List<Rectangle>(ranges.Length);
-                else
-                    _highlights.Clear();
-                var style = Style.Current;
-                var font = style.FontSmall;
-                var textRect = TextRect;
-                for (int i = 0; i < ranges.Length; i++)
-                {
-                    var start = font.GetCharPosition(text, ranges[i].StartIndex);
-                    var end = font.GetCharPosition(text, ranges[i].EndIndex);
-                    _highlights.Add(new Rectangle(start.X + textRect.X, textRect.Y, end.X - start.X, textRect.Height));
-                }
+                ranges.SetupSearchHighlights(ref _highlights, text);
                 isThisVisible = true;
             }
             else
@@ -239,25 +227,23 @@ public class ContentFolderTreeNode : TreeNode
         base.Draw();
 
         // Draw all highlights
-        if (_highlights != null)
-        {
-            var style = Style.Current;
-            var color = style.ProgressNormal * 0.6f;
-            for (int i = 0; i < _highlights.Count; i++)
-                Render2D.FillRectangle(_highlights[i], color);
-        }
+        _highlights?.DrawSearchHighlights(this, TextRect);
 
-        var contentWindow = Editor.Instance.Windows.ContentWin;
+        var editor = Editor.Instance;
+        var icons = editor.Icons;
+        var contentWindow = editor.Windows.ContentWin;
         var scale = contentWindow != null && contentWindow.IsTreeOnlyMode ? contentWindow.View.ViewScale : 1.0f;
-        var icon = IsExpanded ? Editor.Instance.Icons.FolderOpen32 : Editor.Instance.Icons.FolderClosed32;
+        var icon = IsExpanded ? icons.General_ContentOpenFull : icons.Files_Folder;
         var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
         var iconRect = new Rectangle(TextRect.Left - iconSize - 2.0f, (HeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
-        Render2D.DrawSprite(icon, iconRect);
+        Render2D.DrawSprite(icon, iconRect, _folder.IconColor);
     }
 
     /// <inheritdoc />
     public override void OnDestroy()
     {
+        _highlights = null;
+
         // Delete folder item
         _folder.Dispose();
 

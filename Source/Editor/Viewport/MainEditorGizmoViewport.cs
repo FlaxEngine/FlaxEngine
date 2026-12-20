@@ -208,7 +208,7 @@ namespace FlaxEditor.Viewport
             Task.ActorsSource = ActorsSources.Scenes;
             Task.ViewFlags = ViewFlags.DefaultEditor;
             Task.Begin += OnBegin;
-            Task.CollectDrawCalls += OnCollectDrawCalls;
+            Task.CollectDrawCallsBatch += OnCollectDrawCallsBatch;
             Task.PostRender += OnPostRender;
 
             // Render task after the main game task so streaming and render state data will use main game task instead of editor preview
@@ -376,7 +376,7 @@ namespace FlaxEditor.Viewport
             var actor = new Camera
             {
                 StaticFlags = StaticFlags.None,
-                Name = Utilities.Utils.IncrementNameNumber("Camera", x => parent.GetChild(x) == null),
+                Name = Utilities.EditorUtils.IncrementNameNumber("Camera", x => parent.GetChild(x) == null),
                 Transform = ViewTransform,
                 NearPlane = NearPlane,
                 FarPlane = FarPlane,
@@ -412,10 +412,9 @@ namespace FlaxEditor.Viewport
             }
         }
 
-        private void OnCollectDrawCalls(ref RenderContext renderContext)
+        private void OnCollectDrawCallsBatch(ref RenderContextBatch renderContextBatch)
         {
-            if (renderContext.View.Pass == DrawPass.Depth)
-                return;
+            ref RenderContext renderContext = ref renderContextBatch.MainContext;
             DragHandlers.CollectDrawCalls(_debugDrawData, ref renderContext);
             if (ShowNavigation)
                 Editor.Internal_DrawNavMesh();
@@ -829,10 +828,12 @@ namespace FlaxEditor.Viewport
         /// <inheritdoc />
         public override DragDropEffect OnDragDrop(ref Float2 location, DragData data)
         {
-            DragHandlers.ClearDragEffects();
             var result = base.OnDragDrop(ref location, data);
             if (result != DragDropEffect.None)
+            {
+                DragHandlers.ClearDragEffects();
                 return result;
+            }
             return DragHandlers.DragDrop(ref location, data);
         }
 
@@ -846,7 +847,7 @@ namespace FlaxEditor.Viewport
         public override void Spawn(Actor actor)
         {
             var parent = actor.Parent ?? Level.GetScene(0);
-            actor.Name = Utilities.Utils.IncrementNameNumber(actor.Name, x => parent.GetChild(x) == null);
+            actor.Name = Utilities.EditorUtils.IncrementNameNumber(actor.Name, x => parent.GetChild(x) == null);
             _editor.SceneEditing.Spawn(actor);
         }
 

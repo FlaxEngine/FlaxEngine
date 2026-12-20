@@ -16,7 +16,7 @@ public:
     /// <summary>
     /// The agent types used by this navmesh bounds volume (from navigation settings). Can be used to generate navmesh for a certain set of agents.
     /// </summary>
-    API_FIELD(Attributes="EditorDisplay(\"Box Volume\"), EditorOrder(10)")
+    API_FIELD(Attributes="EditorDisplay(\"Nav Mesh\"), EditorOrder(10)")
     NavAgentMask AgentsMask;
 
 public:

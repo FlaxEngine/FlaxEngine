@@ -1,6 +1,7 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
+using System.Collections.Generic;
 
 namespace FlaxEngine.GUI
 {
@@ -8,7 +9,7 @@ namespace FlaxEngine.GUI
     /// Drop Panel arranges control vertically and provides feature to collapse contents.
     /// </summary>
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
-    [ActorToolbox("GUI")]
+    [ActorToolbox("UI")]
     public class DropPanel : ContainerControl
     {
         /// <summary>
@@ -81,6 +82,10 @@ namespace FlaxEngine.GUI
         private string _lastHeaderText;
         private int _highlightIndex = -1;
 
+        private bool _quickExpandActive;
+        private bool _quickExpandClosed;
+        private HashSet<DropPanel> _quickExpandPanels;
+
         private void UpdateHighlights()
         {
             if (_lastSearchText == SearchText && _lastHeaderText == HeaderText)
@@ -151,6 +156,12 @@ namespace FlaxEngine.GUI
         /// </summary>
         [EditorOrder(3)]
         public bool EnableContainmentLines { get; set; } = false;
+
+        /// <summary>
+        /// Gets or sets a value indicating whether enable quick panels open/close via mouse drag action.
+        /// </summary>
+        [EditorOrder(20)]
+        public bool EnableQuickOpenClose { get; set; } = true;
 
         /// <summary>
         /// Gets or sets the color used to draw header text.
@@ -250,6 +261,12 @@ namespace FlaxEngine.GUI
         /// </summary>
         [EditorOrder(10), Limit(0, 100, 0.01f), Tooltip("The panel close/open animation duration (in seconds).")]
         public float CloseAnimationTime { get; set; } = 0.2f;
+
+        /// <summary>
+        /// Gets or sets the custom header icon drawn next to the title text.
+        /// </summary>
+        [EditorDisplay("Icon Style"), EditorOrder(2029)]
+        public IBrush Icon { get; set; }
 
         /// <summary>
         /// Gets or sets the image used to render drop panel drop arrow icon when panel is opened.
@@ -394,6 +411,13 @@ namespace FlaxEngine.GUI
             }
         }
 
+        private static bool IsDefaultBrush(IBrush brush, SpriteHandle sprite)
+        {
+            return brush != null &&
+                brush is SpriteBrush spriteBrush &&
+                spriteBrush.Sprite == sprite;
+        }
+
         /// <inheritdoc />
         public override void Draw()
         {
@@ -414,17 +438,32 @@ namespace FlaxEngine.GUI
                 Render2D.FillRectangle(new Rectangle(0, 0, Width, HeaderHeight), color);
             }
 
-            // Drop down icon
+            // Icons
             float textLeft = 0;
             if (EnableDropDownIcon)
             {
                 textLeft += DropDownIconSize;
-                var dropDownRect = new Rectangle(2, (HeaderHeight - 12) / 2, 12, 12);
+                var arrowRect = new Rectangle(2, (HeaderHeight - 12) / 2, 12, 12);
                 var arrowColor = _mouseOverHeader ? style.Foreground : style.ForegroundGrey;
-                if (_isClosed)
-                    ArrowImageClosed?.Draw(dropDownRect, arrowColor);
+                if (IsDefaultBrush(ArrowImageOpened, style.ArrowDown) && 
+                    IsDefaultBrush(ArrowImageClosed, style.ArrowRight))
+                {
+                    style.DrawArrow(ref arrowRect, ref arrowColor, !_isClosed, _animationProgress);
+                }
                 else
-                    ArrowImageOpened?.Draw(dropDownRect, arrowColor);
+                {
+                    if (_isClosed)
+                        ArrowImageClosed?.Draw(arrowRect, arrowColor);
+                    else
+                        ArrowImageOpened?.Draw(arrowRect, arrowColor);
+                }
+
+            }
+            if (Icon != null)
+            {
+                var iconRect = new Rectangle(textLeft + 2, (HeaderHeight - 12) / 2, 12, 12);
+                textLeft += DropDownIconSize;
+                Icon.Draw(iconRect, enabled ? Color.White : new Color(0.6f));
             }
 
             // Header text
@@ -436,29 +475,30 @@ namespace FlaxEngine.GUI
                 textColor *= 0.6f;
             }
 
-            Render2D.PushClip(textRect);
+            Render2D.PushClip(textRect.MakeExpanded(1));
             Render2D.DrawText(HeaderTextFont.GetFont(), HeaderTextMaterial, HeaderText, textRect, textColor, TextAlignment.Near, TextAlignment.Center);
             UpdateHighlights();
             if (_highlightIndex >= 0)
             {
+                // Search highlight
                 var font = HeaderTextFont.GetFont();
                 if (font != null)
                 {
-                    var highlightColor = Style.Current.ProgressNormal * 0.6f;
                     var textSize = font.MeasureText(HeaderText);
                     var textY = (HeaderHeight - textSize.Y) * 0.5f;
                     var start = font.GetCharPosition(HeaderText, _highlightIndex);
                     var end = font.GetCharPosition(HeaderText, _highlightIndex + SearchText.Length);
                     var highlightRect = new Rectangle(start.X + textRect.X, textY, end.X - start.X, textSize.Y);
-                    Render2D.FillRectangle(highlightRect, highlightColor);
+                    Render2D.FillRectangle(highlightRect, Style.Current.SearchHighlight);
+                    Render2D.DrawRectangle(highlightRect, Style.Current.SearchHighlightBorder, 0.5f);
                 }
             }
             Render2D.PopClip();
 
             if (!_isClosed && EnableContainmentLines)
             {
-                Color lineColor = Style.Current.ForegroundGrey - new Color(0, 0, 0, 100);
-                float lineThickness = 0.05f;
+                Color lineColor = HeaderColor;
+                float lineThickness = 0.1f;
                 Render2D.DrawLine(new Float2(1, HeaderHeight), new Float2(1, Height), lineColor, lineThickness);
                 Render2D.DrawLine(new Float2(1, Height), new Float2(Width, Height), lineColor, lineThickness);
                 Render2D.DrawLine(new Float2(Width, HeaderHeight), new Float2(Width, Height), lineColor, lineThickness);
@@ -533,7 +573,7 @@ namespace FlaxEngine.GUI
             if (base.OnMouseDown(location, button))
                 return true;
 
-            _mouseOverHeader = HeaderRectangle.Contains(location);
+            _mouseOverHeader = HeaderRectangle.Contains(ref location);
             if (button == MouseButton.Left && _mouseOverHeader)
             {
                 _mouseButtonLeftDown = true;
@@ -551,7 +591,18 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public override void OnMouseMove(Float2 location)
         {
-            _mouseOverHeader = HeaderRectangle.Contains(location);
+            var wasOverHeader = _mouseOverHeader;
+            _mouseOverHeader = HeaderRectangle.Contains(ref location);
+
+            if (_quickExpandActive)
+            {
+                UpdateDropDownIconMouseCapture(ref location);
+                return;
+            }
+            else if (wasOverHeader && !_mouseOverHeader && CanQuickOpenClose && _mouseButtonLeftDown)
+            {
+                BeginDropDownIconMouseCapture();
+            }
 
             base.OnMouseMove(location);
         }
@@ -562,7 +613,17 @@ namespace FlaxEngine.GUI
             if (base.OnMouseUp(location, button))
                 return true;
 
-            _mouseOverHeader = HeaderRectangle.Contains(location);
+            if (button == MouseButton.Left && _quickExpandActive)
+            {
+                _mouseOverHeader = HeaderRectangle.Contains(ref location);
+                UpdateDropDownIconMouseCapture(ref location);
+                _mouseButtonLeftDown = false;
+                EndDropDownIconMouseCapture();
+                Focus();
+                return true;
+            }
+
+            _mouseOverHeader = HeaderRectangle.Contains(ref location);
             if (button == MouseButton.Left && _mouseButtonLeftDown)
             {
                 _mouseButtonLeftDown = false;
@@ -602,8 +663,15 @@ namespace FlaxEngine.GUI
         {
             if (base.OnMouseDoubleClick(location, button))
                 return true;
-            
-            _mouseOverHeader = HeaderRectangle.Contains(location);
+
+            if (button == MouseButton.Left && _quickExpandActive)
+            {
+                _mouseButtonLeftDown = false;
+                EndDropDownIconMouseCapture();
+                return true;
+            }
+
+            _mouseOverHeader = HeaderRectangle.Contains(ref location);
             if (button == MouseButton.Left && _mouseOverHeader)
             {
                 _mouseButtonLeftDown = true;
@@ -623,11 +691,34 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public override void OnMouseLeave()
         {
+            if (!_quickExpandActive && _mouseOverHeader && _mouseButtonLeftDown && CanQuickOpenClose)
+            {
+                BeginDropDownIconMouseCapture();
+            }
+            if (_quickExpandActive)
+            {
+                _mouseOverHeader = false;
+                base.OnMouseLeave();
+                return;
+            }
+
             _mouseButtonLeftDown = false;
             _mouseButtonRightDown = false;
             _mouseOverHeader = false;
 
             base.OnMouseLeave();
+        }
+
+        /// <inheritdoc />
+        public override void OnEndMouseCapture()
+        {
+            if (_quickExpandActive)
+            {
+                ClearDropDownIconMouseCapture();
+                _mouseButtonLeftDown = false;
+            }
+
+            base.OnEndMouseCapture();
         }
 
         /// <inheritdoc />
@@ -643,6 +734,67 @@ namespace FlaxEngine.GUI
         {
             var topMargin = HeaderHeight;
             rect = new Rectangle(0, topMargin, Width, Height - topMargin);
+        }
+
+        private bool CanQuickOpenClose => EnableQuickOpenClose && CanOpenClose;
+
+        private void BeginDropDownIconMouseCapture()
+        {
+            _quickExpandActive = true;
+            _quickExpandClosed = !_isClosed;
+            if (_quickExpandPanels == null)
+                _quickExpandPanels = new HashSet<DropPanel>();
+            else
+                _quickExpandPanels.Clear();
+
+            StartMouseCapture();
+            ApplyDropDownIconMouseCapture(this);
+        }
+
+        private void ClearDropDownIconMouseCapture()
+        {
+            _quickExpandActive = false;
+            _quickExpandPanels?.Clear();
+        }
+
+        private void EndDropDownIconMouseCapture()
+        {
+            if (!_quickExpandActive)
+                return;
+            ClearDropDownIconMouseCapture();
+            EndMouseCapture();
+        }
+
+        private void UpdateDropDownIconMouseCapture(ref Float2 location)
+        {
+            var parent = Parent;
+            var parentLocation = PointToParent(parent, location);
+            var children = parent.Children;
+            for (int i = children.Count - 1; i >= 0; i--)
+            {
+                if (children[i] is DropPanel dropPanel && dropPanel.Visible && dropPanel.Enabled && dropPanel.CanQuickOpenClose)
+                {
+                    var dropPanelLocation = dropPanel.PointFromParent(parent, parentLocation);
+                    if (dropPanel.HeaderRectangle.Contains(ref dropPanelLocation))
+                    {
+                        ApplyDropDownIconMouseCapture(dropPanel);
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void ApplyDropDownIconMouseCapture(DropPanel dropPanel)
+        {
+            if (!dropPanel.CanQuickOpenClose)
+                return;
+            if (!_quickExpandPanels.Add(dropPanel))
+                return;
+
+            if (_quickExpandClosed)
+                dropPanel.Close(true);
+            else
+                dropPanel.Open(true);
         }
 
         private void Arrange()

@@ -179,7 +179,7 @@ namespace FlaxEditor.Windows.Profiler
 
         private string FormatCellBytes(object x)
         {
-            return Utilities.Utils.FormatBytesCount(Convert.ToUInt64(x));
+            return Utilities.EditorUtils.FormatBytesCount(Convert.ToUInt64(x));
         }
 
         /// <inheritdoc />

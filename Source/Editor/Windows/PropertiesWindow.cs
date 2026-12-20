@@ -5,8 +5,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Xml;
 using FlaxEditor.CustomEditors;
-using FlaxEditor.CustomEditors.Elements;
-using FlaxEditor.CustomEditors.GUI;
 using FlaxEditor.GUI.Input;
 using FlaxEditor.SceneGraph;
 using FlaxEditor.Viewport;
@@ -74,37 +72,18 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Properties";
-            Icon = editor.Icons.Build64;
+            Icon = editor.Icons.Generic_Build;
             AutoFocus = true;
 
-            var headerPanel = new ContainerControl
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                BackgroundColor = Style.Current.Background,
-                IsScrollable = false,
-                Offsets = new Margin(0, 0, 0, 18 + 6),
-                Parent = this,
-            };
-            _searchBox = new SearchBox
-            {
-                AnchorPreset = AnchorPresets.HorizontalStretchMiddle,
-                Parent = headerPanel,
-                Bounds = new Rectangle(4, 4, headerPanel.Width - 8, 18),
-            };
+            // Setup properties panel UI
+            CustomEditorsUtil.BuildSearchBar(this, out _searchBox, out _scrollingPanel);
             _searchBox.TextChanged += ApplySearchFilter;
-
-            _scrollingPanel = new Panel(ScrollBars.Vertical)
-            {
-                AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, headerPanel.Bottom, 0),
-                Parent = this,
-            };
-
             Presenter = new CustomEditorPresenter(editor.Undo, null, this);
             Presenter.Panel.Parent = _scrollingPanel;
             Presenter.GetUndoObjects += GetUndoObjects;
-            Presenter.Features |= FeatureFlags.CacheExpandedGroups;
+            Presenter.Features |= FeatureFlags.CacheExpandedGroups | FeatureFlags.UseIcons;
             Presenter.AfterLayout += OnPresenterAfterLayout;
+            CustomEditorsUtil.BuildGroupsBar(this, _searchBox, _scrollingPanel, Presenter);
 
             _scrollingPanel.VScrollBar.ValueChanged += OnScrollValueChanged;
             Editor.SceneEditing.SelectionChanged += OnSelectionChanged;

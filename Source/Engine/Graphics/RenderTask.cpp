@@ -206,6 +206,33 @@ void SceneRenderTask::RemoveGlobalCustomPostFx(PostProcessEffect* fx)
     GlobalCustomPostFx.Remove(fx);
 }
 
+void SceneRenderTask::DrawActor(Actor* actor, RenderContext& renderContext, bool hierarchy)
+{
+    if (actor)
+    {
+        RenderContextBatch renderContextBatch(renderContext);
+        actor->Draw(renderContextBatch);
+        if (hierarchy)
+        {
+            for (Actor* child : actor->Children)
+                DrawActor(child, renderContextBatch, hierarchy);
+        }
+    }
+}
+
+void SceneRenderTask::DrawActor(Actor* actor, RenderContextBatch& renderContextBatch, bool hierarchy)
+{
+    if (actor)
+    {
+        actor->Draw(renderContextBatch);
+        if (hierarchy)
+        {
+            for (Actor* child : actor->Children)
+                DrawActor(child, renderContextBatch, hierarchy);
+        }
+    }
+}
+
 void SceneRenderTask::CollectPostFxVolumes(RenderContext& renderContext)
 {
     PROFILE_CPU();
@@ -322,8 +349,12 @@ void SceneRenderTask::OnCollectDrawCalls(RenderContextBatch& renderContextBatch,
     }
 
     // External drawing event
-    for (RenderContext& renderContext : renderContextBatch.Contexts)
-        CollectDrawCalls(renderContext);
+    if (category == SceneRendering::DrawCategory::SceneDraw)
+    {
+        CollectDrawCallsBatch(renderContextBatch);
+        for (RenderContext& renderContext : renderContextBatch.Contexts)
+            CollectDrawCalls(renderContext);
+    }
 }
 
 void SceneRenderTask::OnPreRender(GPUContext* context, RenderContext& renderContext)

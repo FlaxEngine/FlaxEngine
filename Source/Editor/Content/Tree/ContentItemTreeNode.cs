@@ -28,7 +28,7 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
     /// </summary>
     /// <param name="item">The content item.</param>
     public ContentItemTreeNode(ContentItem item)
-    : base(false, Editor.Instance.Icons.Document128, Editor.Instance.Icons.Document128)
+    : base(false, Editor.Instance.Icons.Document, Editor.Instance.Icons.Document)
     {
         Item = item ?? throw new ArgumentNullException(nameof(item));
         UpdateDisplayedName();
@@ -36,15 +36,19 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
         Item.AddReference(this);
     }
 
-    private static SpriteHandle GetIcon(ContentItem item)
+    private static SpriteHandle GetIcon(ContentItem item, out IBrush brush)
     {
+        brush = null;
         if (item == null)
+            return SpriteHandle.Invalid;
+        brush = item.ThumbnailBrush;
+        if (brush != null)
             return SpriteHandle.Invalid;
         var icon = item.Thumbnail;
         if (!icon.IsValid)
             icon = item.DefaultThumbnail;
         if (!icon.IsValid)
-            icon = Editor.Instance.Icons.Document128;
+            icon = Editor.Instance.Icons.Document;
         return icon;
     }
 
@@ -66,19 +70,7 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
             var text = Text;
             if (QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
             {
-                if (_highlights == null)
-                    _highlights = new List<Rectangle>(ranges.Length);
-                else
-                    _highlights.Clear();
-                var style = Style.Current;
-                var font = style.FontSmall;
-                var textRect = TextRect;
-                for (int i = 0; i < ranges.Length; i++)
-                {
-                    var start = font.GetCharPosition(text, ranges[i].StartIndex);
-                    var end = font.GetCharPosition(text, ranges[i].EndIndex);
-                    _highlights.Add(new Rectangle(start.X + textRect.X, textRect.Y, end.X - start.X, textRect.Height));
-                }
+                ranges.SetupSearchHighlights(ref _highlights, text);
                 isVisible = true;
             }
             else
@@ -96,24 +88,30 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
     {
         base.Draw();
 
-        var icon = GetIcon(Item);
-        if (icon.IsValid)
+        var icon = GetIcon(Item, out var brush);
+        if (icon.IsValid || brush != null)
         {
             var contentWindow = Editor.Instance.Windows.ContentWin;
             var scale = contentWindow != null && contentWindow.IsTreeOnlyMode ? contentWindow.View.ViewScale : 1.0f;
             var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
             var textRect = TextRect;
             var iconRect = new Rectangle(textRect.Left - iconSize - 2.0f, (HeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
-            Render2D.DrawSprite(icon, iconRect);
+            if (brush != null)
+                brush.Draw(iconRect, Color.White);
+            else
+                Render2D.DrawSprite(icon, iconRect);
         }
 
-        if (_highlights != null)
-        {
-            var style = Style.Current;
-            var color = style.ProgressNormal * 0.6f;
-            for (int i = 0; i < _highlights.Count; i++)
-                Render2D.FillRectangle(_highlights[i], color);
-        }
+        _highlights?.DrawSearchHighlights(this, TextRect);
+    }
+
+    /// <inheritdoc />
+    protected override Color GetTextColor()
+    {
+        var item = Item;
+        if (item.ShowFileExtension && string.IsNullOrEmpty(item.ShortName))
+            return Style.Current.ForegroundGrey; // Different color for extension-only files like .gitignore or .editorocnfig
+        return base.GetTextColor();
     }
 
     /// <inheritdoc />
@@ -179,7 +177,9 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
     /// <inheritdoc />
     public override void OnDestroy()
     {
+        _highlights = null;
         Item.RemoveReference(this);
+
         base.OnDestroy();
     }
 

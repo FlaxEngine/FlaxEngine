@@ -142,7 +142,7 @@ namespace FlaxEditor.Windows.Assets
                     if (window.Surface != null && window.Surface.RootNode != null && window.Surface.RootNode.Values.Length > 0)
                         capacity = (int)window.Surface.RootNode.Values[0];
                     layout.Space(10);
-                    layout.Label($"Particle size: {size} bytes\nParticle buffer size: {Utilities.Utils.FormatBytesCount((ulong)(size * capacity))}").Label.Height = height * 2;
+                    layout.Label($"Particle size: {size} bytes\nParticle buffer size: {Utilities.EditorUtils.FormatBytesCount((ulong)(size * capacity))}").Label.Height = height * 2;
                 }
 
                 private static string GetAttributeType(PixelFormat format)
@@ -199,17 +199,17 @@ namespace FlaxEditor.Windows.Assets
             };
 
             // Toolstrip
-            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _saveButton, out _undoButton, out _redoButton);
-            _showSourceCodeButton = _toolstrip.AddButton(editor.Icons.Code64, ShowSourceCode);
+            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _undoButton, out _redoButton);
+            _showSourceCodeButton = _toolstrip.AddButton(editor.Icons.Generic_Code, ShowSourceCode);
             _showSourceCodeButton.LinkTooltip("Show generated shader source code");
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/particles/index.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/particles/index.html")).LinkTooltip("See documentation to learn more");
         }
 
         private void ShowSourceCode()
         {
             var source = Editor.GetShaderSourceCode(_asset);
-            Utilities.Utils.ShowSourceCodeWindow(source, "Particle Emitter GPU Simulation Source", RootWindow.Window);
+            Utilities.EditorUtils.ShowSourceCodeWindow(source, "Particle Emitter GPU Simulation Source", RootWindow.Window);
         }
 
         /// <inheritdoc />

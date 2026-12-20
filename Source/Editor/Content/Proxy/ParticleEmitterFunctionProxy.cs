@@ -14,8 +14,21 @@ namespace FlaxEditor.Content
     [ContentContextMenu("New/Particles/Particle Emitter Function")]
     public class ParticleEmitterFunctionProxy : BinaryAssetProxy
     {
+        private FlaxEngine.GUI.IBrush _thumbnailBrush;
+
         /// <inheritdoc />
         public override string Name => "Particle Emitter Function";
+
+        /// <inheritdoc />
+        public override AssetItem ConstructItem(string path, string typeName, ref Guid id)
+        {
+            if (_thumbnailBrush == null)
+                _thumbnailBrush = new Thumbnails.BackgroundIconBrush { Icon = Editor.Instance.Icons.File_Function };
+            return new BinaryAssetItem(path, ref id, typeName, typeof(ParticleEmitterFunction))
+            {
+                ThumbnailBrush = _thumbnailBrush,
+            };
+        }
 
         /// <inheritdoc />
         public override EditorWindow Open(Editor editor, ContentItem item)

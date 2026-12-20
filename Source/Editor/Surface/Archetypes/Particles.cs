@@ -145,7 +145,7 @@ namespace FlaxEditor.Surface.Archetypes
                     mousePosition = PointFromParent(ref mousePosition);
 
                     // Background
-                    Render2D.FillRectangle(backgroundRect, style.BackgroundNormal);
+                    Render2D.FillRectangle(backgroundRect, style.Background);
 
                     // Header
                     var idx = (int)ModuleType;
@@ -187,7 +187,7 @@ namespace FlaxEditor.Surface.Archetypes
                 var backgroundRect = new Rectangle(Float2.Zero, Size);
 
                 // Background
-                Render2D.FillRectangle(backgroundRect, style.BackgroundNormal);
+                Render2D.FillRectangle(backgroundRect, style.Background);
 
                 // Header
                 var headerColor = style.BackgroundHighlighted;
@@ -239,6 +239,12 @@ namespace FlaxEditor.Surface.Archetypes
                     // Update modules to match root node location
                     ParticleSurface.ArrangeModulesNodes();
                 }
+            }
+
+            /// <inheritdoc />
+            public override void ResizeAuto()
+            {
+                ParticleSurface.ArrangeModulesNodes();
             }
 
             /// <inheritdoc />
@@ -340,7 +346,7 @@ namespace FlaxEditor.Surface.Archetypes
                 Create = (id, context, arch, groupArch) => new ParticleEmitterNode(id, context, arch, groupArch),
                 Title = "Particle Emitter",
                 Description = "Main particle emitter node. Contains a set of modules per emitter context. Modules are executed in order from top to bottom of the stack.",
-                Flags = NodeFlags.ParticleEmitterGraph | NodeFlags.NoRemove | NodeFlags.NoSpawnViaGUI | NodeFlags.NoSpawnViaPaste | NodeFlags.NoCloseButton | NodeFlags.FixedSize,
+                Flags = NodeFlags.ParticleEmitterGraph | NodeFlags.NoRemove | NodeFlags.NoSpawnViaGUI | NodeFlags.NoSpawnViaPaste | NodeFlags.NoCloseButton,
                 Size = new Float2(300, 600),
                 DefaultValues = new object[]
                 {

@@ -267,16 +267,16 @@ namespace FlaxEditor.Windows.Assets
             };
 
             // Toolstrip
-            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _saveButton, out _undoButton, out _redoButton);
-            _toolstrip.AddButton(editor.Icons.Code64, ShowSourceCode).LinkTooltip("Show generated shader source code");
+            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _undoButton, out _redoButton);
+            _toolstrip.AddButton(editor.Icons.Generic_Code, ShowSourceCode).LinkTooltip("Show generated shader source code");
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/materials/index.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/graphics/materials/index.html")).LinkTooltip("See documentation to learn more");
         }
 
         private void ShowSourceCode()
         {
             var source = Editor.GetShaderSourceCode(_asset);
-            Utilities.Utils.ShowSourceCodeWindow(source, "Material Source", RootWindow.Window);
+            Utilities.EditorUtils.ShowSourceCodeWindow(source, "Material Source", RootWindow.Window);
         }
 
         /// <summary>

@@ -350,7 +350,7 @@ namespace FlaxEditor.Windows
                 else
                 {
                     var floatWin = RootWindow.GetChild<FloatWindowDockPanel>();
-                    if (floatWin != null && !floatWin.ShowDecorations && Utilities.Utils.UseCustomWindowDecorations())
+                    if (floatWin != null && !floatWin.ShowDecorations && Utilities.EditorUtils.UseCustomWindowDecorations())
                         floatWin.ShowDecorations = true;
                     IsFloating = false;
                 }
@@ -409,7 +409,7 @@ namespace FlaxEditor.Windows
         : base(editor, true, ScrollBars.None)
         {
             Title = "Game";
-            Icon = editor.Icons.Play64;
+            Icon = editor.Icons.Generic_Play;
             AutoFocus = true;
 
             var task = MainRenderTask.Instance;
@@ -509,7 +509,7 @@ namespace FlaxEditor.Windows
                     return;
                 Editor.Instance.SceneEditing.Delete();
             });
-            InputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.OutputLogWin.FocusCommand());
+            InputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.ConsoleWin.FocusCommand());
         }
 
         private void ChangeViewportRatio(UIModule.ViewportScaleOption v)

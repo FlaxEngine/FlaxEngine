@@ -97,7 +97,6 @@ namespace FlaxEditor.Windows.Assets
         private CustomEditorPresenter _knowledgePropertiesEditor;
         private BehaviorTreeSurface _surface;
         private Undo _undo;
-        private readonly ToolStripButton _saveButton;
         private readonly ToolStripButton _undoButton;
         private readonly ToolStripButton _redoButton;
         private FlaxObjectRefPickerControl _behaviorPicker;
@@ -172,9 +171,9 @@ namespace FlaxEditor.Windows.Assets
             _knowledgePropertiesEditor.Panel.Parent = _split2.Panel2;
 
             // Toolstrip
-            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _saveButton, out _undoButton, out _redoButton);
+            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _undoButton, out _redoButton);
             _toolstrip.AddSeparator();
-            _toolstrip.AddButton(editor.Icons.Docs64, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/ai/behavior-trees/index.html")).LinkTooltip("See documentation to learn more");
+            _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/ai/behavior-trees/index.html")).LinkTooltip("See documentation to learn more");
 
             // Debug behavior picker
             var behaviorPickerContainer = new ContainerControl();
@@ -301,7 +300,7 @@ namespace FlaxEditor.Windows.Assets
             if (blackboardType)
             {
                 var blackboardInstance = blackboardType.CreateInstance();
-                Utilities.Utils.InitDefaultValues(blackboardInstance);
+                Utilities.EditorUtils.InitDefaultValues(blackboardInstance);
                 _knowledgePropertiesEditor.ReadOnly = true;
                 _knowledgePropertiesEditor.Select(blackboardInstance);
             }
@@ -332,11 +331,11 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
+            base.UpdateToolstrip();
+
             _saveButton.Enabled = _canEdit && IsEdited;
             _undoButton.Enabled = _canEdit && _undo.CanUndo;
             _redoButton.Enabled = _canEdit && _undo.CanRedo;
-
-            base.UpdateToolstrip();
         }
 
         /// <inheritdoc />

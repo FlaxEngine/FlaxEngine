@@ -8,7 +8,7 @@ namespace FlaxEngine.GUI
     /// The basic GUI image control. Shows texture, sprite or render target.
     /// </summary>
     /// <seealso cref="FlaxEngine.GUI.ContainerControl" />
-    [ActorToolbox("GUI")]
+    [ActorToolbox("UI")]
     public class Image : ContainerControl
     {
         /// <summary>
@@ -119,6 +119,20 @@ namespace FlaxEngine.GUI
             if (!Enabled)
                 color *= DisabledTint;
             Brush.Draw(rect, color);
+        }
+
+        /// <inheritdoc />
+        public override bool OnMouseDown(Float2 location, MouseButton button)
+        {
+            if (base.OnMouseDown(location, button))
+                return true;
+
+            if (Clicked != null)
+            {
+                return true;
+            }
+
+            return false;
         }
 
         /// <inheritdoc />

@@ -229,6 +229,12 @@ namespace FlaxEditor.GUI.Tree
         public Color IconColor { get; set; } = Color.White;
 
         /// <summary>
+        /// If checked, arrow icon will be rotated with animation when expanding/collapsing node, instead of toggling between two images.
+        /// </summary>
+        [EditorOrder(60)]
+        public bool AnimateArrow = true;
+
+        /// <summary>
         /// Gets the arrow rectangle.
         /// </summary>
         public Rectangle ArrowRect => CustomArrowRect.HasValue ? CustomArrowRect.Value : new Rectangle(_xOffset + 2 + _margin.Left, 2, 12, 12);
@@ -292,6 +298,8 @@ namespace FlaxEditor.GUI.Tree
                 return result;
             }
         }
+
+        internal bool SelectionFill = true;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TreeNode"/> class.
@@ -593,10 +601,10 @@ namespace FlaxEditor.GUI.Tree
         }
 
         /// <summary>
-        /// Caches the color of the text for this node. Called during update before children nodes but after parent node so it can reuse parent tree node data.
+        /// Gets the text color for the node.
         /// </summary>
         /// <returns>Text color.</returns>
-        protected virtual Color CacheTextColor()
+        protected virtual Color GetTextColor()
         {
             return Enabled ? TextColor : TextColor * 0.6f;
         }
@@ -670,7 +678,7 @@ namespace FlaxEditor.GUI.Tree
                 }
                 else
                 {
-                    const float openCloseAnimationTime = 0.1f;
+                    const float openCloseAnimationTime = 0.2f;
                     _animationProgress += deltaTime / openCloseAnimationTime;
                     if (_animationProgress > 1.0f)
                         _animationProgress = 1.0f;
@@ -707,15 +715,19 @@ namespace FlaxEditor.GUI.Tree
             _margin.ShrinkRectangle(ref textRect);
 
             // Draw background
-            if (isSelected || _mouseOverHeader)
-            {
+            if (SelectionFill && (isSelected || _mouseOverHeader))
                 Render2D.FillRectangle(_headerRect, (isSelected && isFocused) ? BackgroundColorSelected : (_mouseOverHeader ? BackgroundColorHighlighted : BackgroundColorSelectedUnfocused));
-            }
+            else if (!SelectionFill && _mouseOverHeader)
+                Render2D.FillRectangle(_headerRect, BackgroundColorHighlighted);
+            if (isSelected && (!SelectionFill || !isFocused))
+                Render2D.FillRectangle(new Rectangle(_headerRect.Location, Utilities.Constants.UIAccent, _headerRect.Height), BackgroundColorSelected);
 
             // Draw arrow
             if (HasAnyVisibleChild)
             {
-                Render2D.DrawSprite(_opened ? style.ArrowDown : style.ArrowRight, ArrowRect, _mouseOverHeader ? style.Foreground : style.ForegroundGrey);
+                var arrowRect = ArrowRect;
+                var arrowColor = _mouseOverHeader ? style.Foreground : style.ForegroundGrey;
+                style.DrawArrow(ref arrowRect, ref arrowColor, _opened, _animationProgress);
             }
 
             // Draw icon
@@ -739,8 +751,7 @@ namespace FlaxEditor.GUI.Tree
             }
 
             // Draw text
-            Color textColor = CacheTextColor();
-            Render2D.DrawText(TextFont.GetFont(), _text, textRect, textColor, TextAlignment.Near, TextAlignment.Center);
+            Render2D.DrawText(TextFont.GetFont(), _text, textRect, GetTextColor(), TextAlignment.Near, TextAlignment.Center);
 
             // Draw drag and drop effect
             if (IsDragOver && _tree.DraggedOverNode == this)
@@ -770,27 +781,24 @@ namespace FlaxEditor.GUI.Tree
                 {
                     float bottomOffset = 0;
                     float topOffset = 0;
-
                     if (parent == parentNode && this == parent.Children[0])
                         topOffset = 2;
-
                     if (thisNodeIsLast && parentNode.Children.Count == 1)
                         bottomOffset = topOffset != 0 ? 4 : 2;
-
                     if (parent == parentNode && this == parent.Children[^1] && !_opened)
                     {
                         thisNodeIsLast = true;
                         bottomOffset = topOffset != 0 ? 4 : 2;
                     }
-
                     float leftOffset = 9;
+
                     // Adjust offset for icon image
                     if (_iconCollaped.IsValid)
                         leftOffset += 18;
                     var lineRect1 = new Rectangle(parentNode.TextRect.Left - leftOffset, parentNode.HeaderRect.Top + topOffset, 1, parentNode.HeaderRect.Height - bottomOffset);
                     if (HasAnyVisibleChild && CustomArrowRect.HasValue && CustomArrowRect.Value.Intersects(lineRect1))
                         lineRect1 = Rectangle.Empty; // Skip drawing line if it's overlapping the arrow rectangle
-                    Render2D.FillRectangle(lineRect1, isSelected ? style.ForegroundGrey : style.LightBackground);
+                    Render2D.FillRectangle(lineRect1, isSelected ? (isFocused && SelectionFill ? style.ForegroundGrey : style.BackgroundHighlighted) : style.LightBackground);
                     parentNode = parentNode.Parent as TreeNode;
                 }
             }

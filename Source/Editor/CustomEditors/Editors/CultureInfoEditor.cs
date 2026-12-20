@@ -32,7 +32,7 @@ namespace FlaxEditor.CustomEditors.Editors
             {
                 Width = 16.0f,
                 Text = "...",
-                TooltipText = "Edit...",
+                TooltipText = "Edit locale...",
                 Parent = _label,
             };
             button.SetAnchorPreset(AnchorPresets.MiddleRight, false, true);
@@ -89,7 +89,7 @@ namespace FlaxEditor.CustomEditors.Editors
 
         internal static ContextMenuBase CreatePicker(CultureInfo value, Action<CultureInfo> changed)
         {
-            var menu = Utilities.Utils.CreateSearchPopup(out var searchBox, out var tree);
+            var menu = Utilities.EditorUtils.CreateSearchPopup(out var searchBox, out var tree);
             tree.Margin = new Margin(-16.0f, 0.0f, -16.0f, -0.0f); // Hide root node
             var root = tree.AddChild<TreeNode>();
             var cultures = CultureInfo.GetCultures(CultureTypes.AllCultures);
@@ -123,7 +123,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 if (tree.IsLayoutLocked)
                     return;
                 tree.LockChildrenRecursive();
-                Utilities.Utils.UpdateSearchPopupFilter(root, searchBox.Text);
+                Utilities.EditorUtils.UpdateSearchPopupFilter(root, searchBox.Text);
                 tree.UnlockChildrenRecursive();
                 menu.PerformLayout();
             };

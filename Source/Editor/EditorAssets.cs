@@ -47,7 +47,7 @@ namespace FlaxEditor
         /// <summary>
         /// The icons atlas.
         /// </summary>
-        public static string IconsAtlas = "Editor/IconsAtlas";
+        public static string IconsAtlas = "Editor/Icons/EditorIcons";
 
         /// <summary>
         /// The primary font.

@@ -25,7 +25,7 @@ namespace FlaxEditor.Content
         /// <param name="typeName">The asset type name identifier.</param>
         /// <param name="type">The asset type.</param>
         /// <param name="searchFilter">The asset type search filter type.</param>
-        public BinaryAssetItem(string path, ref Guid id, string typeName, Type type, ContentItemSearchFilter searchFilter)
+        public BinaryAssetItem(string path, ref Guid id, string typeName, Type type, ContentItemSearchFilter searchFilter = ContentItemSearchFilter.Other)
         : base(path, typeName, ref id)
         {
             Type = type;
@@ -97,6 +97,12 @@ namespace FlaxEditor.Content
                 sb.Append("Mip Levels: ").Append(asset.MipLevels).AppendLine();
             }
         }
+
+        /// <inheritdoc />
+        public override void OnEditorDragStart()
+        {
+            // Don't preload textures on drag
+        }
     }
 
     /// <summary>
@@ -110,6 +116,9 @@ namespace FlaxEditor.Content
         : base(path, ref id, typeName, type, ContentItemSearchFilter.Model)
         {
         }
+
+        /// <inheritdoc />
+        public override bool EditorDropLivePreview => true;
 
         /// <inheritdoc />
         public override bool OnEditorDrag(object context)
@@ -161,6 +170,9 @@ namespace FlaxEditor.Content
         : base(path, ref id, typeName, type, ContentItemSearchFilter.Model)
         {
         }
+
+        /// <inheritdoc />
+        public override bool EditorDropLivePreview => true;
 
         /// <inheritdoc />
         public override bool OnEditorDrag(object context)

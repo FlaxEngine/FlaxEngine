@@ -271,18 +271,7 @@ namespace FlaxEditor.SceneGraph.GUI
                         if (QueryFilterHelper.Match(trimmedFilter, text, out QueryFilterHelper.Range[] ranges))
                         {
                             // Update highlights
-                            if (_highlights == null)
-                                _highlights = new List<Rectangle>(ranges.Length);
-                            else
-                                _highlights.Clear();
-                            var font = Style.Current.FontSmall;
-                            for (int i = 0; i < ranges.Length; i++)
-                            {
-                                var range = ranges[i];
-                                var start = font.GetCharPosition(text, range.StartIndex);
-                                var end = font.GetCharPosition(text, range.EndIndex);
-                                _highlights.Add(new Rectangle(start.X, 0, end.X - start.X, 0));
-                            }
+                            ranges.SetupSearchHighlights(ref _highlights, text);
                             hasFilter = true;
                         }
                     }
@@ -301,19 +290,7 @@ namespace FlaxEditor.SceneGraph.GUI
             else if (QueryFilterHelper.Match(filterText, Text, out QueryFilterHelper.Range[] ranges))
             {
                 // Update highlights
-                if (_highlights == null)
-                    _highlights = new List<Rectangle>(ranges.Length);
-                else
-                    _highlights.Clear();
-                var font = Style.Current.FontSmall;
-                var text = Text;
-                for (int i = 0; i < ranges.Length; i++)
-                {
-                    var range = ranges[i];
-                    var start = font.GetCharPosition(text, range.StartIndex);
-                    var end = font.GetCharPosition(text, range.EndIndex);
-                    _highlights.Add(new Rectangle(start.X, 0, end.X - start.X, 0));
-                }
+                ranges.SetupSearchHighlights(ref _highlights, Text);
                 isThisVisible = true;
             }
             else
@@ -384,7 +361,7 @@ namespace FlaxEditor.SceneGraph.GUI
         }
 
         /// <inheritdoc />
-        protected override Color CacheTextColor()
+        protected override Color GetTextColor()
         {
             // Update node text color (based on ActorNode.IsActiveInHierarchy but with optimized logic a little)
             if (Parent is ActorTreeNode)
@@ -396,7 +373,7 @@ namespace FlaxEditor.SceneGraph.GUI
                     if (actor.HasPrefabLink)
                     {
                         // Prefab
-                        color = Style.Current.ProgressNormal;
+                        color = Color.FromRGB(Utilities.Constants.ColorPrefab);
                     }
 
                     if (!actor.IsActiveInHierarchy)
@@ -416,7 +393,7 @@ namespace FlaxEditor.SceneGraph.GUI
                 return color;
             }
 
-            return base.CacheTextColor();
+            return base.GetTextColor();
         }
 
         /// <inheritdoc />
@@ -491,18 +468,7 @@ namespace FlaxEditor.SceneGraph.GUI
             base.Draw();
 
             // Draw all highlights
-            if (_highlights != null)
-            {
-                var style = Style.Current;
-                var color = style.ProgressNormal * 0.6f;
-                var textRect = TextRect;
-                for (int i = 0; i < _highlights.Count; i++)
-                {
-                    var rect = _highlights[i];
-                    rect = new Rectangle(rect.X + textRect.X, rect.Y + textRect.Y, rect.Width, textRect.Height);
-                    Render2D.FillRectangle(rect, color);
-                }
-            }
+            _highlights?.DrawSearchHighlights(this, TextRect);
         }
 
         /// <inheritdoc />
@@ -704,7 +670,7 @@ namespace FlaxEditor.SceneGraph.GUI
                     {
                         // Set all Actors static flags to match parents
                         List<Actor> childActors = new List<Actor>();
-                        Utilities.Utils.GetActorsTree(childActors, actor);
+                        Utilities.EditorUtils.GetActorsTree(childActors, actor);
                         foreach (var child in childActors)
                         {
                             child.StaticFlags = spawnParent.StaticFlags;

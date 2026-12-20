@@ -16,6 +16,7 @@ using FlaxEditor.Options;
 using FlaxEditor.Surface;
 using FlaxEditor.Windows;
 using FlaxEditor.Windows.Assets;
+using FlaxEditor.Utilities;
 using FlaxEngine.GUI;
 using FlaxEngine.Utilities;
 
@@ -214,7 +215,7 @@ namespace FlaxEngine.Windows.Search
         : base(editor, true, ScrollBars.Vertical)
         {
             Title = "Content Search";
-            Icon = Editor.Icons.Search64;
+            Icon = Editor.Icons.Generic_Search;
 
             // Setup UI
             var topPanel = new ContainerControl
@@ -546,7 +547,7 @@ namespace FlaxEngine.Windows.Search
                 return;
             assetTreeNode = new SearchResultTreeNode
             {
-                Text = FlaxEditor.Utilities.Utils.GetAssetNamePath(asset.Path),
+                Text = EditorUtils.GetAssetNamePath(asset.Path),
                 Tag = asset.ID,
                 Navigate = OnNavigateAsset,
             };
@@ -701,7 +702,7 @@ namespace FlaxEngine.Windows.Search
                         text = Json.JsonSerializer.GetStringID(asGuid);
                 }
                 if (value is Asset asAsset)
-                    text = FlaxEditor.Utilities.Utils.GetAssetNamePath(asAsset.Path);
+                    text = EditorUtils.GetAssetNamePath(asAsset.Path);
             }
             if (IsSearchMatch(ref text))
             {

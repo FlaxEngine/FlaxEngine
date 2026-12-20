@@ -82,7 +82,7 @@ namespace FlaxEditor.Content.Import
             if (Directory.Exists(SourceUrl))
             {
                 // Copy directory
-                Utilities.Utils.DirectoryCopy(SourceUrl, ResultUrl, true);
+                Utilities.EditorUtils.DirectoryCopy(SourceUrl, ResultUrl, true);
                 return false;
             }
 

@@ -53,7 +53,11 @@ namespace FlaxEditor.GUI
 
             // Draw size grip
             if (Root is WindowRootControl window && !window.IsMaximized)
-                Render2D.DrawSprite(style.StatusBarSizeGrip, new Rectangle(Width - 12, 10, 12, 12), style.Foreground);
+            {
+                float margin = 2, size = 12;
+                Float2 origin = Size - (size + margin);
+                Render2D.DrawSprite(style.StatusBarSizeGrip, new Rectangle(origin, size, size), style.Foreground);
+            }
 
             // Draw status text
             Render2D.DrawText(style.FontSmall, Text, new Rectangle(4, 0, Width - 20, Height), TextColor, TextAlignment.Near, TextAlignment.Center);

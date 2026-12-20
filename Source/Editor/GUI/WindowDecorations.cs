@@ -43,6 +43,11 @@ public class WindowDecorations : ContainerControl
     }
 
     /// <summary>
+    /// Gets the left edge of the native window-button group after layout.
+    /// </summary>
+    protected float ContentRight { get; private set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="WindowDecorations"/> class.
     /// </summary>
     /// <param name="window">The window.</param>
@@ -51,19 +56,16 @@ public class WindowDecorations : ContainerControl
     : base(0, 0, 0, 20)
     {
         _window = window.RootWindow.Window;
-
         AutoFocus = false;
         AnchorPreset = AnchorPresets.HorizontalStretchTop;
-        BackgroundColor = Color.Transparent;
-
-        var windowIcon = FlaxEngine.Content.LoadAsyncInternal<Texture>(EditorAssets.WindowIcon);
+        var style = Style.Current;
+        BackgroundColor = style.DarkBackground;
 
         _icon = new Image
         {
             Margin = new Margin(4, 4, 4, 4),
-            Brush = new TextureBrush(windowIcon),
-            Color = Style.Current.Foreground,
-            BackgroundColor = Style.Current.LightBackground,
+            Brush = new TextureBrush(FlaxEngine.Content.LoadAsyncInternal<Texture>(EditorAssets.WindowIcon)),
+            Color = style.Foreground,
             KeepAspectRatio = false,
             Parent = this,
         };
@@ -85,9 +87,9 @@ public class WindowDecorations : ContainerControl
                 HorizontalAlignment = TextAlignment.Center,
                 VerticalAlignment = TextAlignment.Center,
                 ClipText = true,
-                TextColor = Style.Current.ForegroundGrey,
-                TextColorHighlighted = Style.Current.ForegroundGrey,
-                BackgroundColor = Style.Current.LightBackground,
+                TextColor = style.ForegroundGrey,
+                TextColorHighlighted = style.ForegroundGrey,
+                BackgroundColor = Color.Transparent,
                 Parent = this,
             };
 
@@ -95,11 +97,11 @@ public class WindowDecorations : ContainerControl
             {
                 Text = ((char)EditorAssets.SegMDL2Icons.ChromeClose).ToString(),
                 Font = new FontReference(iconFont),
-                BackgroundColor = Style.Current.LightBackground,
+                BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
                 BorderColorHighlighted = Color.Transparent,
                 BorderColorSelected = Color.Transparent,
-                TextColor = Style.Current.Foreground,
+                TextColor = style.Foreground,
                 Width = 46,
                 BackgroundColorHighlighted = Color.Red,
                 BackgroundColorSelected = Color.Red.RGBMultiplied(1.3f),
@@ -111,13 +113,13 @@ public class WindowDecorations : ContainerControl
             {
                 Text = ((char)EditorAssets.SegMDL2Icons.ChromeMinimize).ToString(),
                 Font = new FontReference(iconFont),
-                BackgroundColor = Style.Current.LightBackground,
+                BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
                 BorderColorHighlighted = Color.Transparent,
                 BorderColorSelected = Color.Transparent,
-                TextColor = Style.Current.Foreground,
+                TextColor = style.Foreground,
                 Width = 46,
-                BackgroundColorHighlighted = Style.Current.LightBackground.RGBMultiplied(1.3f),
+                BackgroundColorHighlighted = style.LightBackground.RGBMultiplied(1.3f),
                 Parent = this,
             };
             _minimizeButton.Clicked += () => _window.Minimize();
@@ -126,13 +128,13 @@ public class WindowDecorations : ContainerControl
             {
                 Text = ((char)(_window.IsMaximized ? EditorAssets.SegMDL2Icons.ChromeRestore : EditorAssets.SegMDL2Icons.ChromeMaximize)).ToString(),
                 Font = new FontReference(iconFont),
-                BackgroundColor = Style.Current.LightBackground,
+                BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
                 BorderColorHighlighted = Color.Transparent,
                 BorderColorSelected = Color.Transparent,
-                TextColor = Style.Current.Foreground,
+                TextColor = style.Foreground,
                 Width = 46,
-                BackgroundColorHighlighted = Style.Current.LightBackground.RGBMultiplied(1.3f),
+                BackgroundColorHighlighted = style.LightBackground.RGBMultiplied(1.3f),
                 Parent = this,
             };
             _maximizeButton.Clicked += () =>
@@ -215,8 +217,8 @@ public class WindowDecorations : ContainerControl
         }
 
         pos /= dpiScale; // The position should not be DPI adjusted in control space
-        var controlUnderMouse = GetChildAt(pos, control => control != _title);
-        if (_title.Bounds.Contains(pos) && controlUnderMouse == null)
+        var controlUnderMouse = GetChildAt(pos, control => control != _title && control.AutoFocus);
+        if (_title.Bounds.Contains(ref pos) && controlUnderMouse == null)
             return WindowHitCodes.Caption;
 
         return WindowHitCodes.Client;
@@ -228,7 +230,7 @@ public class WindowDecorations : ContainerControl
         // These may not work with main window due to SDL not passing mouse events
         // when interacting with hit tests on caption area...
 
-        if (Title.Bounds.Contains(location) && button == MouseButton.Left)
+        if (Title.Bounds.Contains(ref location) && button == MouseButton.Left)
         {
             if (_window.IsMaximized)
                 _window.Restore();
@@ -236,7 +238,7 @@ public class WindowDecorations : ContainerControl
                 _window.Maximize();
             return true;
         }
-        else if (Icon.Bounds.Contains(location) && button == MouseButton.Left)
+        else if (Icon.Bounds.Contains(ref location) && button == MouseButton.Left)
         {
             _window.Close(ClosingReason.User);
             return true;
@@ -292,6 +294,7 @@ public class WindowDecorations : ContainerControl
             _minimizeButton.X = rightMostButtonX - _minimizeButton.Width;
             rightMostButtonX = _minimizeButton.X;
         }
+        ContentRight = rightMostButtonX;
 
         // Title
         if (_title != null)
@@ -305,6 +308,7 @@ public class WindowDecorations : ContainerControl
     public override void Draw()
     {
         base.Draw();
+
         DrawBorders();
     }
 

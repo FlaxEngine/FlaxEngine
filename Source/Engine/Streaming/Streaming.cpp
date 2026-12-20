@@ -47,7 +47,7 @@ public:
 
 namespace
 {
-    TaskGraphSystem* System = nullptr;
+    StreamingSystem* System = nullptr;
 }
 
 StreamingService StreamingServiceInstance;
@@ -99,6 +99,8 @@ void StreamableResource::StartStreaming(bool isDynamic)
         Resources.Add(this);
         ResourcesLock.Unlock();
     }
+    else
+        RequestStreamingUpdate();
 }
 
 void StreamableResource::StopStreaming()
@@ -325,6 +327,11 @@ GPUSampler* Streaming::GetTextureGroupSampler(int32 index)
         sampler = FallbackSampler;
     }
     return sampler;
+}
+
+void Streaming::Update()
+{
+    System->Job(0);
 }
 
 void Streaming::UpdateResource(StreamableResource* resource)
