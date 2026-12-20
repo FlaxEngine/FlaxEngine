@@ -428,10 +428,10 @@ public class Slider : ContainerControl
         // Control slider via navigation actions
         if (_isNavSliding)
         {
-            bool isHorizontal = (Direction is SliderDirection.HorizontalRight or SliderDirection.HorizontalLeft);
-            bool inputHorizontal = (direction is NavDirection.Left or NavDirection.Right);
+            bool isHorizontal = (Direction is SliderDirection.HorizontalRight or SliderDirection.HorizontalLeft) & 
+                (direction is NavDirection.Left or NavDirection.Right);
             bool inputVertical = (direction is NavDirection.Up or NavDirection.Down);
-            bool matchesAxis = (isHorizontal && inputHorizontal) || (!isHorizontal && inputVertical);
+            bool matchesAxis = isHorizontal || (!isHorizontal && inputVertical);
 
             if (matchesAxis)
             {
