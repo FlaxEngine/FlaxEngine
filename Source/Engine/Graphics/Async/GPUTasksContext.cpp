@@ -33,6 +33,7 @@ GPUTasksContext::~GPUTasksContext()
     for (int32 i = 0; i < tasks.Count(); i++)
     {
         auto task = tasks[i];
+
         // Only tasks still waiting for a sync: canceled or failed ones can be in the list until the next OnFrameBegin
         if (task->GetSyncPoint() <= _currentSyncPoint && task->IsSyncing())
         {
@@ -52,7 +53,7 @@ void GPUTasksContext::Run(GPUTask* task)
     ASSERT(task != nullptr);
 
     // A task canceled (or taken) after RequestWork picked it is skipped: the canceling thread ends it
-    if (!task->Execute(this))
+    if (task->Execute(this))
         return;
 
     // Keep only the task that waits for a sync. A task that already ended (finished, failed or canceled) is queued for deletion,

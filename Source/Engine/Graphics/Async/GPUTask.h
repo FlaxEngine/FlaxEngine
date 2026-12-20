@@ -97,7 +97,7 @@ public:
     /// Executes this task.
     /// </summary>
     /// <param name="context">The context.</param>
-    /// <returns>False if the task was skipped because it was canceled (or already taken) after it was picked for execution, otherwise true.</returns>
+    /// <returns>True if the task was skipped because it was canceled (or already taken) after it was picked for execution, otherwise false.</returns>
     bool Execute(GPUTasksContext* context);
 
     /// <summary>
