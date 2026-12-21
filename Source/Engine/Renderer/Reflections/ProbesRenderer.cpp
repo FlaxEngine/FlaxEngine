@@ -33,7 +33,7 @@
 
 struct ProbeEntry
 {
-    enum class Types
+    enum class Types : uint8
     {
         Invalid = 0,
         EnvProbe = 1,
@@ -41,6 +41,8 @@ struct ProbeEntry
     };
 
     Types Type = Types::Invalid;
+    // True if OnRegisterBake was called for this entry, so OnFinishBake has to be called for it too.
+    bool RegisteredBake = false;
     float Timeout = 0.0f;
     ScriptingObjectReference<Actor> Actor;
 
@@ -432,7 +434,10 @@ void ProbesRendererService::Bake(const ProbeEntry& e)
 
     // Fire event
     if (e.UseTextureData())
+    {
+        _probesToBake.Last().RegisteredBake = true;
         ProbesRenderer::OnRegisterBake(e.Actor);
+    }
 }
 
 static bool FixFarPlane(Actor* actor, const Vector3& position, float& farPlane)
@@ -461,6 +466,10 @@ void ProbesRendererService::OnRender(RenderTask* task, GPUContext* context)
             _task->Enabled = false;
             _updateFrameNumber = 0;
             _current.Type = ProbeEntry::Types::Invalid;
+
+            // End the bake for the listeners of OnRegisterBake (eg. the editor's bake progress)
+            if (_current.RegisteredBake)
+                ProbesRenderer::OnFinishBake(nullptr);
             return;
         }
         break;

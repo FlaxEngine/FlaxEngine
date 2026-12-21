@@ -13,14 +13,12 @@
 #include "Engine/Scripting/Internal/MainThreadManagedInvokeAction.h"
 #include "Engine/Platform/WindowsManager.h"
 #include "Engine/Content/Assets/VisualScript.h"
-#include "Engine/Content/Content.h"
 #include "Engine/Level/Actor.h"
 #include "Engine/CSG/CSGBuilder.h"
 #include "Engine/Engine/CommandLine.h"
 #include "Engine/Renderer/Reflections/ProbesRenderer.h"
 #include "Engine/Animations/Graph/AnimGraph.h"
 #include "Engine/Core/ObjectsRemovalService.h"
-#include "Engine/Level/Prefabs/Prefab.h"
 #include "Engine/Serialization/JsonTools.h"
 
 ManagedEditor::InternalOptions ManagedEditor::ManagedEditorOptions;
@@ -84,11 +82,9 @@ void OnBakeEvent(bool started, Actor* e)
         ASSERT(Internal_EnvProbeBake);
     }
 
-    MObject* probeObj = e ? e->GetManagedInstance() : nullptr;
-
     MainThreadManagedInvokeAction::ParamsBuilder params;
     params.AddParam(started);
-    params.AddParam(probeObj);
+    params.AddParam(e ? e->GetManagedInstance() : nullptr);
     MainThreadManagedInvokeAction::Invoke(Internal_EnvProbeBake, params);
 }
 
