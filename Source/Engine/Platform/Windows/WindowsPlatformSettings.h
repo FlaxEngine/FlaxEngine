@@ -62,6 +62,18 @@ API_CLASS(Sealed, Namespace="FlaxEditor.Content.Settings") class FLAXENGINE_API 
     SoftObjectReference<Texture> OverrideIcon;
 
     /// <summary>
+    /// Enables game executable file (.exe) version and description metadata writing (removes any code signatures). If disabled, the default metadata will be used (including code-signing information).
+    /// </summary>
+    API_FIELD(Attributes="EditorOrder(1035), DefaultValue(true), EditorDisplay(\"Other\")")
+    bool UpdateVersionResource = true;
+
+    /// <summary>
+    /// The executable file description (metadata for Windows executable). If empty, the project Product Name will be used.
+    /// </summary>
+    API_FIELD(Attributes="EditorOrder(1040), EditorDisplay(\"Other\")")
+    String Description;
+
+    /// <summary>
     /// Enables support for DirectX 12. Disabling it reduces compiled shaders count.
     /// </summary>
     API_FIELD(Attributes="EditorOrder(2000), DefaultValue(false), EditorDisplay(\"Graphics\", \"Support DirectX 12\")")
