@@ -399,29 +399,32 @@ void CS_UpdateProbesInitArgs()
 
 #ifdef _CS_UpdateInactiveProbes
 
+Texture2D<snorm float4> ProbesData : register(t0);
 RWTexture2D<snorm float4> RWProbesData : register(u0);
 
-void CheckNearbyProbe(inout uint3 fallbackCoords, inout uint probeState, inout float minDistance, uint3 probeCoords, int3 probeCoordsEnd, int3 offset)
+void CheckNearbyProbe(inout uint3 fallbackCoords, inout float minDistance, uint3 probeCoords, int3 probeCoordsEnd, int3 offset)
 {
     uint3 nearbyCoords = (uint3)clamp(((int3)probeCoords + offset), int3(0, 0, 0), probeCoordsEnd);
     uint nearbyIndex = GetDDGIScrollingProbeIndex(DDGI, CascadeIndex, nearbyCoords);
-    float4 nearbyData = RWProbesData[GetDDGIProbeTexelCoords(DDGI, CascadeIndex, nearbyIndex)];
+    float4 nearbyData = LoadDDGIProbeData(DDGI, ProbesData, CascadeIndex, nearbyIndex);
     float nearbyDist = distance((float3)nearbyCoords, (float3)probeCoords);
-    if (DecodeDDGIProbeState(nearbyData) != DDGI_PROBE_STATE_INACTIVE && nearbyDist < minDistance)
+    if (DecodeDDGIProbeState(nearbyData) != DDGI_PROBE_STATE_INACTIVE)
     {
-        // Use nearby probe
-        fallbackCoords = nearbyCoords;
-        probeState = DDGI_PROBE_STATE_ACTIVE;
-        minDistance = nearbyDist;
+        if (nearbyDist < minDistance)
+        {
+            fallbackCoords = nearbyCoords;
+            minDistance = nearbyDist;
+        }
         return;
     }
+    if (!DDGI_FALLBACK_COORDS_VALID(nearbyData))
+        return;
     nearbyCoords = DDGI_FALLBACK_COORDS_DECODE(nearbyData);
     nearbyDist = distance((float3)nearbyCoords, (float3)probeCoords);
-    if (DDGI_FALLBACK_COORDS_VALID(nearbyData) && nearbyDist < minDistance)
+    if (nearbyDist < minDistance)
     {
         // Use fallback probe
         fallbackCoords = nearbyCoords;
-        probeState = DDGI_PROBE_STATE_ACTIVE;
         minDistance = nearbyDist;
     }
 }
@@ -432,19 +435,20 @@ META_CS(true, FEATURE_LEVEL_SM5)
 [numthreads(DDGI_PROBE_CLASSIFY_GROUP_SIZE, 1, 1)]
 void CS_UpdateInactiveProbes(uint3 DispatchThreadId : SV_DispatchThreadID)
 {
-    uint probeIndex = min(DispatchThreadId.x, ProbesCount - 1);
-    uint3 fallbackCoords = uint3(1000, 1000, 1000);
+    uint probeIndex = DispatchThreadId.x;
+    if (probeIndex >= ProbesCount)
+        return;
 
     // Load probe data for the current thread
     uint3 probeCoords = GetDDGIProbeCoords(DDGI, probeIndex);
     probeIndex = GetDDGIScrollingProbeIndex(DDGI, CascadeIndex, probeCoords);
     int2 probeDataCoords = GetDDGIProbeTexelCoords(DDGI, CascadeIndex, probeIndex);
-    float4 probeData = RWProbesData[probeDataCoords];
-    uint probeState = DecodeDDGIProbeState(probeData);
+    float4 probeData = ProbesData.Load(int3(probeDataCoords, 0));
     BRANCH
-    if (probeState == DDGI_PROBE_STATE_INACTIVE)
+    if (DecodeDDGIProbeState(probeData) == DDGI_PROBE_STATE_INACTIVE)
     {
         // Find the closest active probe (Jump Flood)
+        uint3 fallbackCoords = uint3(1000, 1000, 1000);
         int3 probeCoordsEnd = (int3)DDGI.ProbesCounts - int3(1, 1, 1);
         float minDistance = 1e27f;
         UNROLL for (int z = -1; z <= 1; z++)
@@ -452,19 +456,13 @@ void CS_UpdateInactiveProbes(uint3 DispatchThreadId : SV_DispatchThreadID)
         UNROLL for (int x = -1; x <= 1; x++)
         {
             int3 offset = int3(x, y, z) * StepSize;
-            CheckNearbyProbe(fallbackCoords, probeState, minDistance, probeCoords, probeCoordsEnd, offset);
+            CheckNearbyProbe(fallbackCoords, minDistance, probeCoords, probeCoordsEnd, offset);
         }
+        if (fallbackCoords.x != 1000)
+            probeData = EncodeDDGIProbeData(DDGI_FALLBACK_COORDS_ENCODE(fallbackCoords), DDGI_PROBE_STATE_INACTIVE, 0.0f);
     }
 
-    // Ensure all threads (within dispatch) got proper data before writing back to the same memory
-    AllMemoryBarrierWithGroupSync();
-
-    // Write modified probe data back (remain inactive)
-    BRANCH
-    if (probeState != DDGI_PROBE_STATE_INACTIVE && DispatchThreadId.x < ProbesCount && fallbackCoords.x != 1000)
-    {
-        RWProbesData[probeDataCoords] = EncodeDDGIProbeData(DDGI_FALLBACK_COORDS_ENCODE(fallbackCoords), DDGI_PROBE_STATE_INACTIVE, 0.0f);
-    }
+    RWProbesData[probeDataCoords] = probeData;
 }
 
 #endif
@@ -888,7 +886,8 @@ void CS_UpdateProbes(uint3 GroupThreadId : SV_GroupThreadID, uint3 GroupId : SV_
 
     RWOutput[outputCoords] = result;
 #ifdef BorderOffsetsSize
-    GroupMemoryBarrierWithGroupSync();
+    // Border lanes read UAV texels written by other lanes in this workgroup.
+    AllMemoryBarrierWithGroupSync();
 #endif
 
     uint2 baseCoords = GetDDGIProbeTexelCoords(DDGI, CascadeIndex, probeIndex) * (DDGI_PROBE_RESOLUTION + 2);

@@ -131,6 +131,7 @@ public:
     Vector3 ViewOrigin = Vector3::Zero;
     GPUTexture* ProbesTrace = nullptr; // Probes ray tracing: (RGB: hit radiance, A: hit distance)
     GPUTexture* ProbesData = nullptr; // Probes data: (RGB: probe-space offset, A: state/data)
+    GPUTexture* ProbesDataScratch = nullptr; // Alternate target for inactive-probe jump flooding
     GPUTexture* ProbesIrradiance = nullptr; // Probes irradiance (RGB: sRGB color)
     GPUTexture* ProbesRadiance = nullptr; // Probes radiance (RGB: HDR color)
     GPUTexture* ProbesDistance = nullptr; // Probes distance (R: mean distance, G: mean distance^2)
@@ -152,11 +153,13 @@ public:
     {
         RenderTargetPool::Release(ProbesTrace);
         RenderTargetPool::Release(ProbesData);
+        RenderTargetPool::Release(ProbesDataScratch);
         RenderTargetPool::Release(ProbesIrradiance);
         RenderTargetPool::Release(ProbesRadiance);
         RenderTargetPool::Release(ProbesDistance);
         ProbesTrace = nullptr;
         ProbesData = nullptr;
+        ProbesDataScratch = nullptr;
         ProbesIrradiance = nullptr;
         ProbesRadiance = nullptr;
         ProbesDistance = nullptr;
@@ -546,6 +549,7 @@ bool DynamicDiffuseGlobalIlluminationPass::RenderInner(RenderContext& renderCont
         desc.Flags = GPUTextureFlags::ShaderResource | GPUTextureFlags::UnorderedAccess;
         INIT_TEXTURE(ProbesTrace, PixelFormat::R16G16B16A16_Float, probeRaysCount, Math::Min(probesCountCascade, DDGI_TRACE_RAYS_PROBES_COUNT_LIMIT));
         INIT_TEXTURE(ProbesData, PixelFormat::R8G8B8A8_SNorm, probesCountTotalX, probesCountTotalY);
+        INIT_TEXTURE(ProbesDataScratch, PixelFormat::R8G8B8A8_SNorm, probesCountTotalX, probesCountTotalY);
         // TODO: add BC6H compression to probes data (https://github.com/knarkowicz/GPURealTimeBC6H)
         INIT_TEXTURE(ProbesIrradiance, PixelFormat::R11G11B10_Float, probesCountTotalX * (DDGI_PROBE_RESOLUTION_IRRADIANCE + 2), probesCountTotalY * (DDGI_PROBE_RESOLUTION_IRRADIANCE + 2));
         if (withRadiance)
@@ -752,18 +756,26 @@ bool DynamicDiffuseGlobalIlluminationPass::RenderInner(RenderContext& renderCont
             // For inactive probes, search nearby ones to find the closest valid for quick fallback when sampling irradiance
             {
                 PROFILE_GPU_CPU_NAMED("Update Inactive Probes");
-                // TODO: this could run within GPUComputePass during Trace Rays or Update Probes to overlap compute works (just move StepSize to other Cb to avoid data overlaps)
-                context->BindUA(0, ddgiData.Result.ProbesData);
+                // Each step reads a complete snapshot; workgroup barriers cannot order
+                // reads and writes to neighboring probes in other workgroups.
+                auto* source = ddgiData.Result.ProbesData;
+                auto* target = ddgiData.ProbesDataScratch->View();
                 Data1 data;
                 data.CascadeIndex = cascadeIndex;
-                int32 iterations = Math::CeilToInt(Math::Log2((float)Math::Min(probesCounts.MaxValue(), DDGI_PROBE_EMPTY_AREA_DENSITY) + 1.0f));
-                for (int32 i = iterations - 1; i >= 0; i--)
+                const int32 iterations = Math::CeilToInt(Math::Log2((float)Math::Min(probesCounts.MaxValue(), DDGI_PROBE_EMPTY_AREA_DENSITY) + 1.0f));
+                // Repeat the finest step if needed to leave the result in ProbesData.
+                const int32 passes = iterations + (iterations & 1);
+                for (int32 i = 0; i < passes; i++)
                 {
-                    data.StepSize = Math::FloorToInt(Math::Pow(2, (float)i) + 0.5f); // Jump Flood step size
+                    data.StepSize = 1 << Math::Max(iterations - 1 - i, 0);
+                    context->BindSR(0, source);
+                    context->BindUA(0, target);
                     context->UpdateCB(_cb1, &data);
                     context->Dispatch(_csUpdateInactiveProbes, threadGroupsX, 1, 1);
+                    context->ResetSR();
+                    context->ResetUA();
+                    Swap(source, target);
                 }
-                context->ResetUA();
             }
 
             // Update probes in batches so ProbesTrace texture can be smaller
