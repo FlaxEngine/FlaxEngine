@@ -792,7 +792,7 @@ bool WindowsPlatformTools::OnDeployBinaries(CookingData& data)
         }
 
         // Apply executable version info
-        if (UpdateExeVersion(files[0], data, platformSettings))
+        if (platformSettings->UpdateVersionResource && UpdateExeVersion(files[0], data, platformSettings))
         {
             data.Error(TEXT("Failed to change output executable metadata."));
             return true;
