@@ -33,7 +33,7 @@
 
 struct ProbeEntry
 {
-    enum class Types
+    enum class Types : uint8
     {
         Invalid = 0,
         EnvProbe = 1,
@@ -41,10 +41,10 @@ struct ProbeEntry
     };
 
     Types Type = Types::Invalid;
-    float Timeout = 0.0f;
-    ScriptingObjectReference<Actor> Actor;
     // True if OnRegisterBake was called for this entry, so OnFinishBake has to be called for it too.
     bool RegisteredBake = false;
+    float Timeout = 0.0f;
+    ScriptingObjectReference<Actor> Actor;
 
     bool UseTextureData() const;
     int32 GetResolution() const;
