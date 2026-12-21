@@ -1219,7 +1219,6 @@ namespace FlaxEditor.Windows
             var platformSelector = new PlatformSelector
             {
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                BackgroundColor = Style.Current.LightBackground,
                 Parent = tab,
             };
             platformSelector.SizeChanged += OnPlatformSelectorSizeChanged;
