@@ -729,6 +729,23 @@ PxFilterFlags FilterShader(
     return PxFilterFlag::eKILL;
 }
 
+void KeepRigidDynamicActorPose(PxRigidDynamic* actorPhysX, const Transform& transform)
+{
+    // Changing the center of mass (setCMassLocalPose, also used by the mass updates in PxRigidBodyExt) keeps the actor's pose by
+    // composing it again from the body pose (getGlobalPose() * body2Actor) without normalizing it. Each change adds rounding to
+    // the pose and lets its rotation grow out of unit length, which nothing clears on a body that doesn't move (kinematic or
+    // asleep). After many changes (one per collider added, say) the actor has drifted from its place, while scene queries keep
+    // its shapes where they were, so the simulation and character controllers find them elsewhere. Put the pose back.
+    PxScene* scene = actorPhysX->getScene();
+    if (!scene)
+        return; // Not placed yet
+    PxTransform target;
+    if (actorPhysX->getKinematicTarget(target))
+        return; // Moving to a target, which sets the pose on the next step
+    const Vector3 sceneOrigin = SceneOrigins[scene];
+    actorPhysX->setGlobalPose(PxTransform(C2P(transform.Translation - sceneOrigin), C2P(transform.Orientation)), false);
+}
+
 #if WITH_VEHICLE
 
 void InitVehicleSDK()
@@ -2554,30 +2571,13 @@ Vector3 PhysicsBackend::GetRigidDynamicActorCenterOfMass(void* actor)
     return P2C(actorPhysX->getCMassLocalPose().p);
 }
 
-void PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(void* actor, const Float3& value)
+void PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(void* actor, const Float3& value, const Transform& actorTransform)
 {
     auto actorPhysX = (PxRigidDynamic*)actor;
     auto pose = actorPhysX->getCMassLocalPose();
     pose.p += C2P(value);
     actorPhysX->setCMassLocalPose(pose);
-}
-
-void PhysicsBackend::KeepRigidDynamicActorPose(void* actor, const Vector3& position, const Quaternion& orientation)
-{
-    // Changing the center of mass (setCMassLocalPose, also used by the mass updates in PxRigidBodyExt) keeps the actor's pose by
-    // composing it again from the body pose (getGlobalPose() * body2Actor) without normalizing it. Each change adds rounding to
-    // the pose and lets its rotation grow out of unit length, which nothing clears on a body that doesn't move (kinematic or
-    // asleep). After many changes (one per collider added, say) the actor has drifted from its place, while scene queries keep
-    // its shapes where they were, so the simulation and character controllers find them elsewhere. Put the pose back.
-    auto actorPhysX = (PxRigidDynamic*)actor;
-    PxTransform target;
-    if (actorPhysX->getKinematicTarget(target))
-        return; // Moving to a target, which sets the pose on the next step
-    PxScene* scene = actorPhysX->getScene();
-    if (!scene)
-        return; // Not placed yet
-    const Vector3 sceneOrigin = SceneOrigins[scene];
-    actorPhysX->setGlobalPose(PxTransform(C2P(position - sceneOrigin), C2P(orientation)), false);
+    KeepRigidDynamicActorPose(actorPhysX, actorTransform);
 }
 
 bool PhysicsBackend::GetRigidDynamicActorIsSleeping(void* actor)
@@ -2628,7 +2628,7 @@ void PhysicsBackend::SetRigidDynamicActorSolverIterationCounts(void* actor, int3
     actorPhysX->setSolverIterationCounts(Math::Clamp(minPositionIters, 1, 255), Math::Clamp(minVelocityIters, 1, 255));
 }
 
-void PhysicsBackend::UpdateRigidDynamicActorMass(void* actor, float& mass, float massScale, bool autoCalculate)
+void PhysicsBackend::UpdateRigidDynamicActorMass(void* actor, float& mass, float massScale, bool autoCalculate, const Transform& actorTransform)
 {
     auto actorPhysX = (PxRigidDynamic*)actor;
     if (autoCalculate)
@@ -2673,6 +2673,7 @@ void PhysicsBackend::UpdateRigidDynamicActorMass(void* actor, float& mass, float
         // Use fixed mass
         PxRigidBodyExt::setMassAndUpdateInertia(*actorPhysX, Math::Max(mass * massScale, 0.001f));
     }
+    KeepRigidDynamicActorPose(actorPhysX, actorTransform);
 }
 
 void PhysicsBackend::AddRigidDynamicActorForce(void* actor, const Vector3& force, ForceMode mode)
