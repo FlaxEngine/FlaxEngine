@@ -162,7 +162,7 @@ void RigidBody::SetCenterOfMassOffset(const Float3& value)
     Float3 delta = value - _centerOfMassOffset;
     _centerOfMassOffset = value;
     if (_actor)
-        PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(_actor, delta);
+        PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(_actor, delta, _transform);
 }
 
 void RigidBody::SetConstraints(const RigidbodyConstraints value)
@@ -243,7 +243,7 @@ void RigidBody::WakeUp() const
 void RigidBody::UpdateMass()
 {
     if (_actor)
-        PhysicsBackend::UpdateRigidDynamicActorMass(_actor, _mass, _massScale, _overrideMass == 0);
+        PhysicsBackend::UpdateRigidDynamicActorMass(_actor, _mass, _massScale, _overrideMass == 0, _transform);
 }
 
 void RigidBody::AddForce(const Vector3& force, ForceMode mode) const
@@ -541,7 +541,7 @@ void RigidBody::BeginPlay(SceneBeginData* data)
 
     // Apply the Center Of Mass offset
     if (!_centerOfMassOffset.IsZero())
-        PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(_actor, _centerOfMassOffset);
+        PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(_actor, _centerOfMassOffset, _transform);
 
     // Register actor
     PhysicsBackend::AddSceneActor(scene, _actor);

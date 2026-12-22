@@ -164,7 +164,7 @@ public:
     static Vector3 GetRigidDynamicActorAngularVelocity(void* actor);
     static void SetRigidDynamicActorAngularVelocity(void* actor, const Vector3& value, bool wakeUp);
     static Vector3 GetRigidDynamicActorCenterOfMass(void* actor);
-    static void AddRigidDynamicActorCenterOfMassOffset(void* actor, const Float3& value);
+    static void AddRigidDynamicActorCenterOfMassOffset(void* actor, const Float3& value, const Transform& actorTransform);
     static bool GetRigidDynamicActorIsSleeping(void* actor);
     static void RigidDynamicActorSleep(void* actor);
     static void RigidDynamicActorWakeUp(void* actor);
@@ -173,7 +173,7 @@ public:
     static float GetRigidDynamicActorMaxDepenetrationVelocity(void* actor);
     static void SetRigidDynamicActorMaxDepenetrationVelocity(void* actor, float value);
     static void SetRigidDynamicActorSolverIterationCounts(void* actor, int32 minPositionIters, int32 minVelocityIters);
-    static void UpdateRigidDynamicActorMass(void* actor, float& mass, float massScale, bool autoCalculate);
+    static void UpdateRigidDynamicActorMass(void* actor, float& mass, float massScale, bool autoCalculate, const Transform& actorTransform);
     static void AddRigidDynamicActorForce(void* actor, const Vector3& force, ForceMode mode);
     static void AddRigidDynamicActorForceAtPosition(void* actor, const Vector3& force, const Vector3& position, ForceMode mode);
     static void AddRigidDynamicActorTorque(void* actor, const Vector3& torque, ForceMode mode);

@@ -334,7 +334,7 @@ Vector3 PhysicsBackend::GetRigidDynamicActorCenterOfMass(void* actor)
     return Vector3::Zero;
 }
 
-void PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(void* actor, const Float3& value)
+void PhysicsBackend::AddRigidDynamicActorCenterOfMassOffset(void* actor, const Float3& value, const Transform& actorTransform)
 {
 }
 
@@ -373,7 +373,7 @@ void PhysicsBackend::SetRigidDynamicActorSolverIterationCounts(void* actor, int3
 {
 }
 
-void PhysicsBackend::UpdateRigidDynamicActorMass(void* actor, float& mass, float massScale, bool autoCalculate)
+void PhysicsBackend::UpdateRigidDynamicActorMass(void* actor, float& mass, float massScale, bool autoCalculate, const Transform& actorTransform)
 {
 }
 
