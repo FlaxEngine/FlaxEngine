@@ -144,7 +144,6 @@ protected:
         // Go over all collected materials
         for (auto& e : batch.Materials)
         {
-            ASSERT(e.Key);
             PSOMaterialBatchJob stolenJob;
 
             // Check if this material is already during processing (otherwise multiple task could cause multithreading issues inside GPUPipelineState or inefficient locking)
@@ -255,30 +254,34 @@ protected:
 
     void Run(Material* material, GPUPipelineCacheBatch::MaterialPSO& pso, Span<volatile int32*> handles)
     {
-        PROFILE_CPU_ASSET(material);
-        ZoneValue(handles.Length());
-
-        // Precache PSOs for all draw passes (such as Forward, GBuffer, Motion Vectors, etc.)
-        IMaterial::PrecacheParameters params;
-        GPUPipelineCacheBatch::MaterialPSO materialBatches = MoveTemp(pso);
-        DrawPass drawModes = materialBatches.DrawModes & material->GetDrawModes();
-        for (auto drawPass = DrawPassList; drawPass; drawPass = drawPass->Next)
+        // Guard against material (eg. failed to load)
+        if (material)
         {
-            GPUPipelineState::PrecacheContext context;
-            params.Pass = DrawPass::None;
-            params.Domain = (uint32)GPUPipelineCacheBatch::PassDomains::DrawCalls;
-            params.PrecacheContext = &context;
-            params.MaterialFlags = materialBatches.MaterialFlags;
-            drawPass->Callback(&params);
-            params.Pass &= drawModes;
-            if (params.Pass == DrawPass::None || params.Domain != (uint32)pso.Domain)
-                continue; // Pass is inactive (or not matching material/actors usage flags)
+            PROFILE_CPU_ASSET(material);
+            ZoneValue(handles.Length());
 
-            // For all used vertex layouts
-            for (GPUVertexLayout* vertexLayout : materialBatches.VertexLayouts)
+            // Precache PSOs for all draw passes (such as Forward, GBuffer, Motion Vectors, etc.)
+            IMaterial::PrecacheParameters params;
+            GPUPipelineCacheBatch::MaterialPSO materialBatches = MoveTemp(pso);
+            DrawPass drawModes = materialBatches.DrawModes & material->GetDrawModes();
+            for (auto drawPass = DrawPassList; drawPass; drawPass = drawPass->Next)
             {
-                context.VertexLayout = vertexLayout;
-                material->PrecachePSO(params);
+                GPUPipelineState::PrecacheContext context;
+                params.Pass = DrawPass::None;
+                params.Domain = (uint32)GPUPipelineCacheBatch::PassDomains::DrawCalls;
+                params.PrecacheContext = &context;
+                params.MaterialFlags = materialBatches.MaterialFlags;
+                drawPass->Callback(&params);
+                params.Pass &= drawModes;
+                if (params.Pass == DrawPass::None || params.Domain != (uint32)pso.Domain)
+                    continue; // Pass is inactive (or not matching material/actors usage flags)
+
+                // For all used vertex layouts
+                for (GPUVertexLayout* vertexLayout : materialBatches.VertexLayouts)
+                {
+                    context.VertexLayout = vertexLayout;
+                    material->PrecachePSO(params);
+                }
             }
         }
 
