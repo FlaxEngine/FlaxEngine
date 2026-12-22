@@ -196,16 +196,17 @@ namespace Flax.Build
         /// Logs the exception.
         /// </summary>
         /// <param name="ex">The exception.</param>
-        public static void Exception(Exception ex)
+        /// <param name="warning">True if exception is just a warning, not an error.</param>
+        public static void Exception(Exception ex, bool warning = false)
         {
-            Write(string.Format("Exception: {0}", ex.Message), ConsoleColor.Red, true);
+            Write(string.Format("Exception: {0}", ex.Message), warning ? ConsoleColor.Yellow : ConsoleColor.Red, true);
             Write("Stack trace:", ConsoleColor.Yellow, true);
             Write(ex.StackTrace, ConsoleColor.Yellow, true);
 
             if (ex.InnerException != null)
             {
                 Warning("Inner exception:");
-                Exception(ex.InnerException);
+                Exception(ex.InnerException, warning);
             }
         }
     }

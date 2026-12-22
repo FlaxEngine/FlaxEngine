@@ -262,7 +262,7 @@ namespace Flax.Build
                 catch (Exception ex)
                 {
                     _failedArchitectures |= failedMask;
-                    Log.Exception(ex);
+                    Log.Exception(ex, true);
                 }
             }
             return result;
