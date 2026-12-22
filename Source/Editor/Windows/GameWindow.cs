@@ -90,12 +90,12 @@ namespace FlaxEditor.Windows
         }
 
         /// <inheritdoc />
-        public override bool RayCast(ref Float2 location, out Control hit)
+        public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
             var p = location / ContentScale;
-            if (RayCastChildren(ref p, out hit))
+            if (RayCastChildren(ref p, out hit, predicate))
                 return true;
-            return base.RayCast(ref location, out hit);
+            return base.RayCast(ref location, out hit, predicate);
         }
 
         /// <inheritdoc />

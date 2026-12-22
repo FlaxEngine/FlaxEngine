@@ -1168,12 +1168,13 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// Performs a raycast against UI controls hierarchy to find any intersecting control content. Uses <see cref="ContainsPoint"/> with precise check (skips transparent surfaces and empty panels).
         /// </summary>
-        /// <param name="location">The position to intersect UI with.</param>
+        /// <param name="location">The position to intersect UI with (local-space of this control - Control Space).</param>
         /// <param name="hit">The result control that intersects with the raycast.</param>
+        /// <param name="predicate">The custom predicate to filter controls. Returns true if the given control matches custom rules (eg. Tag).</param>
         /// <returns>True if ray hits any matching control, otherwise false.</returns>
-        public virtual bool RayCast(ref Float2 location, out Control hit)
+        public virtual bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
-            if (ContainsPoint(ref location, true))
+            if (ContainsPoint(ref location, true) && (predicate == null || predicate(this)))
             {
                 hit = this;
                 return true;

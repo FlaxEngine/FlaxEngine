@@ -30,6 +30,7 @@ namespace FlaxEngine
                 if (prevControl != null)
                 {
                     prevControl.LocationChanged -= OnControlLocationChanged;
+                    prevControl.Tag = null;
                     prevControl.Dispose();
                 }
 
@@ -37,6 +38,7 @@ namespace FlaxEngine
                 _control = value;
                 if (_control == null)
                     return;
+                _control.Tag = this;
 
                 // Setup control
                 var isDuringPlay = IsDuringPlay;
@@ -193,8 +195,41 @@ namespace FlaxEngine
             if (_control != null)
             {
                 _control.LocationChanged -= OnControlLocationChanged;
+                _control.Tag = null;
                 _control = null;
             }
+        }
+
+        /// <summary>
+        /// Performs a raycast against UI controls hierarchy to find any intersecting control content. Uses <see cref="Control.ContainsPoint"/> with precise check (skips transparent surfaces and empty panels).
+        /// </summary>
+        /// <param name="location">The position to intersect UI with (local-space of this control - Control Space).</param>
+        /// <param name="hit">The result control that intersects with the raycast.</param>
+        /// <param name="predicate">The custom predicate to filter controls. Returns true if the given control matches custom rules (eg. Tag).</param>
+        /// <returns>True if ray hits any matching control, otherwise false.</returns>
+        public bool RayCast(Float2 location, out UIControl hit, Func<UIControl, bool> predicate = null)
+        {
+            if (_control != null)
+            {
+                Control controlHit = null;
+                if (predicate != null)
+                {
+                    if (_control.RayCast(ref location, out controlHit, c => c.Tag is UIControl cc && predicate(cc)))
+                    {
+                        hit = controlHit?.Tag as UIControl;
+                        if (hit != null)
+                            return true;
+                    }
+                }
+                else if (_control.RayCast(ref location, out controlHit, c => c.Tag is UIControl))
+                {
+                    hit = controlHit?.Tag as UIControl;
+                    if (hit != null)
+                        return true;
+                }
+            }
+            hit = null;
+            return false;
         }
 
         #region Navigation
@@ -431,7 +466,9 @@ namespace FlaxEngine
         {
             if (_control != null)
             {
+                _control.LocationChanged -= OnControlLocationChanged;
                 _control.Dispose();
+                _control = null;
                 _control = null;
             }
         }

@@ -110,10 +110,10 @@ namespace FlaxEditor
                 Parent = parent;
             }
 
-            public override bool RayCast(ref Float2 location, out Control hit)
+            public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
             {
                 // Ignore self
-                return RayCastChildren(ref location, out hit);
+                return RayCastChildren(ref location, out hit, predicate);
             }
 
             public override bool IntersectsContent(ref Float2 locationParent, out Float2 location)

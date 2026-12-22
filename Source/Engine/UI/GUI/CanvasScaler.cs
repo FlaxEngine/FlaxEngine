@@ -1,5 +1,6 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+using System;
 using System.ComponentModel;
 
 namespace FlaxEngine.GUI
@@ -448,11 +449,11 @@ namespace FlaxEngine.GUI
         }
 
         /// <inheritdoc />
-        public override bool RayCast(ref Float2 location, out Control hit)
+        public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
-            if (RayCastChildren(ref location, out hit))
+            if (RayCastChildren(ref location, out hit, predicate))
                 return true;
-            return base.RayCast(ref location, out hit);
+            return base.RayCast(ref location, out hit, predicate);
         }
 
         /// <inheritdoc />

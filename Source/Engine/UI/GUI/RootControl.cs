@@ -160,10 +160,10 @@ namespace FlaxEngine.GUI
         }
 
         /// <inheritdoc />
-        public override bool RayCast(ref Float2 location, out Control hit)
+        public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
             // Ignore self
-            return RayCastChildren(ref location, out hit);
+            return RayCastChildren(ref location, out hit, predicate);
         }
 
         /// <inheritdoc />

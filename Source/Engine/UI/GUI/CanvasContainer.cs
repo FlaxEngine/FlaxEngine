@@ -1,5 +1,7 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
+using System;
+
 namespace FlaxEngine.GUI
 {
     /// <summary>
@@ -88,17 +90,17 @@ namespace FlaxEngine.GUI
         }
 
         /// <inheritdoc />
-        public override bool RayCast(ref Float2 location, out Control hit)
+        public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
             // Ignore self and only test children
-            if (RayCastChildren(ref location, out hit))
+            if (RayCastChildren(ref location, out hit, predicate))
                 return true;
 
             // Test 3D
             if (RayCast3D(ref location, out hit, out var hitLocation))
             {
                 // Test deeper to hit actual control not the root
-                hit.RayCast(ref hitLocation, out hit);
+                hit.RayCast(ref hitLocation, out hit, predicate);
                 if (hit != null)
                     return true;
             }

@@ -2,6 +2,7 @@
 
 using FlaxEngine;
 using FlaxEngine.GUI;
+using System;
 
 namespace FlaxEditor
 {
@@ -18,9 +19,9 @@ namespace FlaxEditor
         /// </summary>
         public virtual bool EnableInputs => true;
 
-        public override bool RayCast(ref Float2 location, out Control hit)
+        public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
-            return RayCastChildren(ref location, out hit);
+            return RayCastChildren(ref location, out hit, predicate);
         }
 
         public override bool ContainsPoint(ref Float2 location, bool precise = false)

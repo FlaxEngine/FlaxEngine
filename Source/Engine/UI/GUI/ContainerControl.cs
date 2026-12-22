@@ -898,14 +898,14 @@ namespace FlaxEngine.GUI
         }
 
         /// <inheritdoc />
-        public override bool RayCast(ref Float2 location, out Control hit)
+        public override bool RayCast(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
-            if (RayCastChildren(ref location, out hit))
+            if (RayCastChildren(ref location, out hit, predicate))
                 return true;
-            return base.RayCast(ref location, out hit);
+            return base.RayCast(ref location, out hit, predicate);
         }
 
-        internal bool RayCastChildren(ref Float2 location, out Control hit)
+        internal bool RayCastChildren(ref Float2 location, out Control hit, Func<Control, bool> predicate = null)
         {
             if (_clipChildren)
             {
@@ -922,7 +922,7 @@ namespace FlaxEngine.GUI
                 if (child.Visible)
                 {
                     IntersectsChildContent(child, location, out var childLocation);
-                    if (child.RayCast(ref childLocation, out hit))
+                    if (child.RayCast(ref childLocation, out hit, predicate))
                         return true;
                 }
             }
