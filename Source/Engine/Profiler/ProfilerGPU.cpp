@@ -101,7 +101,7 @@ void ProfilerGPU::EventBuffer::Clear()
     PresentTime = 0.0f;
 }
 
-int32 ProfilerGPU::BeginEvent(const Char* name)
+int32 ProfilerGPU::BeginEvent(const Char* name, bool force)
 {
     auto context = GPUDevice::Instance->GetMainContext();
 #if GPU_ALLOW_PROFILE_EVENTS
@@ -117,7 +117,7 @@ int32 ProfilerGPU::BeginEvent(const Char* name)
         EventBegin(name, depth, ExternalCounter++, context);
     }
 
-    if (!Enabled)
+    if (!Enabled && !force)
         return -1;
 
     Event e;

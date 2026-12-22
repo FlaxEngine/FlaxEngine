@@ -102,7 +102,7 @@ namespace FlaxEditor.CustomEditors.Editors
 
                 // Update tooltip
                 if (_value is SceneObject sceneObject)
-                    TooltipText = Utilities.Utils.GetTooltip(sceneObject);
+                    TooltipText = Utilities.EditorUtils.GetTooltip(sceneObject);
                 else
                     TooltipText = string.Empty;
 
@@ -217,7 +217,7 @@ namespace FlaxEditor.CustomEditors.Editors
             {
                 // Draw info
                 Render2D.PushClip(nameRect);
-                Render2D.DrawText(style.FontMedium, Type != null ? $"Multiple Values ({Utilities.Utils.GetTypeNameUI(_type)})" : "-", nameRect, isEnabled ? style.ForegroundGrey : style.ForegroundGrey.AlphaMultiplied(0.75f), TextAlignment.Near, TextAlignment.Center);
+                Render2D.DrawText(style.FontMedium, Type != null ? $"Multiple Values ({Utilities.EditorUtils.GetTypeNameUI(_type)})" : "-", nameRect, isEnabled ? style.ForegroundGrey : style.ForegroundGrey.AlphaMultiplied(0.75f), TextAlignment.Near, TextAlignment.Center);
                 Render2D.PopClip();
             }
             else if (isSelected)
@@ -234,7 +234,7 @@ namespace FlaxEditor.CustomEditors.Editors
             {
                 // Draw info
                 Render2D.PushClip(nameRect);
-                Render2D.DrawText(style.FontMedium, Type != null ? $"None ({Utilities.Utils.GetTypeNameUI(_type)})" : "-", nameRect, isEnabled ? style.ForegroundGrey : style.ForegroundGrey.AlphaMultiplied(0.75f), TextAlignment.Near, TextAlignment.Center);
+                Render2D.DrawText(style.FontMedium, Type != null ? $"None ({Utilities.EditorUtils.GetTypeNameUI(_type)})" : "-", nameRect, isEnabled ? style.ForegroundGrey : style.ForegroundGrey.AlphaMultiplied(0.75f), TextAlignment.Near, TextAlignment.Center);
                 Render2D.PopClip();
             }
 

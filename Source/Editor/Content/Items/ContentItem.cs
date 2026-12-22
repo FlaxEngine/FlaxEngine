@@ -280,7 +280,7 @@ namespace FlaxEditor.Content
         /// <summary>
         /// Gets the asset name relative to the project root folder (without asset file extension)
         /// </summary>
-        public string NamePath => FlaxEditor.Utilities.Utils.GetAssetNamePath(Path);
+        public string NamePath => Utilities.EditorUtils.GetAssetNamePath(Path);
 
         /// <summary>
         /// Gets the content item type description (for UI).
@@ -399,8 +399,8 @@ namespace FlaxEditor.Content
         {
             sb.Append("Type: ").Append(TypeDescription).AppendLine();
             if (File.Exists(Path))
-                sb.Append("Size: ").Append(Utilities.Utils.FormatBytesCount((ulong)new FileInfo(Path).Length)).AppendLine();
-            sb.Append("Path: ").Append(Utilities.Utils.GetAssetNamePathWithExt(Path)).AppendLine();
+                sb.Append("Size: ").Append(Utilities.EditorUtils.FormatBytesCount((ulong)new FileInfo(Path).Length)).AppendLine();
+            sb.Append("Path: ").Append(Utilities.EditorUtils.GetAssetNamePathWithExt(Path)).AppendLine();
         }
 
         /// <summary>
@@ -564,6 +564,13 @@ namespace FlaxEditor.Content
         /// Called when item gets renamed or location gets changed (path modification).
         /// </summary>
         public virtual void OnPathChanged()
+        {
+        }
+
+        /// <summary>
+        /// Called when mouse drag operation starts with this item. Can be used to preload assets while user drags them to be ready on drag drop.
+        /// </summary>
+        public virtual void OnEditorDragStart()
         {
         }
 

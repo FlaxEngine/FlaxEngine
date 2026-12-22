@@ -371,9 +371,31 @@ public:
 
 public:
     /// <summary>
-    /// The action called on view rendering to collect draw calls. It allows to extend rendering pipeline and draw custom geometry non-existing in the scene or custom actors set.
+    /// Draws actor.
+    /// </summary>
+    /// <param name="actor">The actor to draw.</param>
+    /// <param name="renderContext">The rendering context (main view or shadow).</param>
+    /// <param name="hierarchy">True if draw whole actor hierarchy - children (active-only, recursive), otherwise will draw only this actor.</param>
+    API_FUNCTION() static void DrawActor(Actor* actor, RenderContext& renderContext, bool hierarchy = true);
+
+    /// <summary>
+    /// Draws actor.
+    /// </summary>
+    /// <param name="actor">The actor to draw.</param>
+    /// <param name="renderContextBatch">The rendering contexs batch.</param>
+    /// <param name="hierarchy">True if draw whole actor hierarchy - children (active-only, recursive), otherwise will draw only this actor.</param>
+    API_FUNCTION() static void DrawActor(Actor* actor, RenderContextBatch& renderContextBatch, bool hierarchy = true);
+
+public:
+    /// <summary>
+    /// The action called on view rendering to collect draw calls (for each render context). It allows to extend rendering pipeline and draw custom geometry non-existing in the scene or custom actors set. Invoked during sync scene draw (thread-safe).
     /// </summary>
     API_EVENT() Delegate<RenderContext&> CollectDrawCalls;
+
+    /// <summary>
+    /// The action called on view rendering to collect draw calls in batch for all render contexts (main view and shadow views). It allows to extend rendering pipeline and draw custom geometry non-existing in the scene or custom actors set. Invoked during sync scene draw (thread-safe).
+    /// </summary>
+    API_EVENT() Delegate<RenderContextBatch&> CollectDrawCallsBatch;
 
     /// <summary>
     /// Calls collecting postFx volumes for rendering.

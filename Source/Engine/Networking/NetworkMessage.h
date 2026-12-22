@@ -165,7 +165,9 @@ public:
     /// </summary>
     Vector2 ReadVector2()
     {
-        return Vector2(ReadSingle(), ReadSingle());
+        float x = ReadSingle();
+        float y = ReadSingle();
+        return Vector2(x, y);
     }
 
     /// <summary>
@@ -183,7 +185,10 @@ public:
     /// </summary>
     Vector3 ReadVector3()
     {
-        return Vector3(ReadSingle(), ReadSingle(), ReadSingle());
+        float x = ReadSingle();
+        float y = ReadSingle();
+        float z = ReadSingle();
+        return Vector3(x, y, z);
     }
 
     /// <summary>
@@ -202,7 +207,11 @@ public:
     /// </summary>
     Vector4 ReadVector4()
     {
-        return Vector4(ReadSingle(), ReadSingle(), ReadSingle(), ReadSingle());
+        float x = ReadSingle();
+        float y = ReadSingle();
+        float z = ReadSingle();
+        float w = ReadSingle();
+        return Vector4(x, y, z, w);
     }
 
     /// <summary>

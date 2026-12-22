@@ -944,7 +944,7 @@ namespace FlaxEditor.GUI
             var k = new Keyframe
             {
                 Time = keyframesPos.X,
-                Value = Utilities.Utils.CloneValue(DefaultValue),
+                Value = Utilities.EditorUtils.CloneValue(DefaultValue),
             };
             OnEditingStart();
             AddKeyframe(k);

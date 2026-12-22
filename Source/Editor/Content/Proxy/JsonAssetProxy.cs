@@ -215,7 +215,7 @@ namespace FlaxEditor.Content
     public class SpawnableJsonAssetProxy<T> : JsonAssetProxy where T : new()
     {
         /// <inheritdoc />
-        public override string Name { get; } = Utilities.Utils.GetPropertyNameUI(typeof(T).Name);
+        public override string Name { get; } = Utilities.EditorUtils.GetPropertyNameUI(typeof(T).Name);
 
         private SpriteHandle _thumbnail;
 

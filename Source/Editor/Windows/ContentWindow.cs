@@ -160,7 +160,7 @@ namespace FlaxEditor.Windows
             Icon = editor.Icons.General_Content;
             var style = Style.Current;
 
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Utilities.EditorUtils.SetupCommonInputActions(this);
 
             var options = Editor.Options;
             options.OptionsChanged += OnOptionsChanged;
@@ -848,12 +848,12 @@ namespace FlaxEditor.Windows
             string destinationName;
             if (item.IsFolder)
             {
-                destinationName = Utilities.Utils.IncrementNameNumber(item.ShortName, x => !Directory.Exists(StringUtils.CombinePaths(sourceFolder, x)));
+                destinationName = Utilities.EditorUtils.IncrementNameNumber(item.ShortName, x => !Directory.Exists(StringUtils.CombinePaths(sourceFolder, x)));
             }
             else
             {
                 string extension = Path.GetExtension(sourcePath);
-                destinationName = Utilities.Utils.IncrementNameNumber(item.ShortName, x => !File.Exists(StringUtils.CombinePaths(sourceFolder, x + extension))) + extension;
+                destinationName = Utilities.EditorUtils.IncrementNameNumber(item.ShortName, x => !File.Exists(StringUtils.CombinePaths(sourceFolder, x + extension))) + extension;
             }
 
             return StringUtils.NormalizePath(StringUtils.CombinePaths(sourceFolder, destinationName));
@@ -1016,7 +1016,7 @@ namespace FlaxEditor.Windows
 
             // Setup name
             string name = initialName ?? proxy.NewItemName;
-            if (!proxy.IsFileNameValid(name) || Utilities.Utils.HasInvalidPathChar(name))
+            if (!proxy.IsFileNameValid(name) || Utilities.EditorUtils.HasInvalidPathChar(name))
                 name = proxy.NewItemName;
 
             // If the proxy can not be created in the current folder, then navigate to the content folder

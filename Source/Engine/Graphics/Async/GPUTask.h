@@ -7,6 +7,7 @@
 #include "GPUTasksContext.h"
 
 class GPUResource;
+class GPUTasksManager;
 
 /// <summary>
 /// Describes GPU work object.
@@ -14,6 +15,7 @@ class GPUResource;
 class GPUTask : public Task
 {
     friend GPUTasksContext;
+    friend GPUTasksManager;
 
 public:
     /// <summary>
@@ -43,6 +45,14 @@ private:
     /// The context that performed this task, it should synchronize it.
     /// </summary>
     GPUTasksContext* _context;
+
+    /// <summary>
+    /// 1 while the tasks manager lists the task (in its queue or its buffers), 2 once its deletion came due while listed: the
+    /// manager deletes it when it drops it. A task deleted while still listed would be read after its deletion (its time to
+    /// live runs out while the queue holds it, eg. a canceled texture streaming task). Only the deletion waits: the task
+    /// ends at once (Task::OnEnd), so a continuation's lifetime is tied to it as for any task.
+    /// </summary>
+    int64 volatile _listed = 0;
 
 protected:
     /// <summary>
@@ -97,7 +107,8 @@ public:
     /// Executes this task.
     /// </summary>
     /// <param name="context">The context.</param>
-    void Execute(GPUTasksContext* context);
+    /// <returns>True if the task was skipped because it was canceled (or already taken) after it was picked for execution, otherwise false.</returns>
+    bool Execute(GPUTasksContext* context);
 
     /// <summary>
     /// Action fired when asynchronous operation has been synchronized with a GPU
@@ -149,4 +160,5 @@ protected:
     }
 
     void OnCancel() override;
+    void OnDeleteObject() override;
 };

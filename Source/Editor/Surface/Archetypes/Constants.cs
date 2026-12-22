@@ -70,7 +70,7 @@ namespace FlaxEditor.Surface.Archetypes
                 {
                     Window = window,
                     IsAdd = true,
-                    Name = Utilities.Utils.IncrementNameNumber("New parameter", OnParameterRenameValidate),
+                    Name = Utilities.EditorUtils.IncrementNameNumber("New parameter", OnParameterRenameValidate),
                     Type = _type,
                     Index = paramIndex,
                     InitValue = initValue,

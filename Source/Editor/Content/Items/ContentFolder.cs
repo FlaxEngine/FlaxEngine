@@ -156,7 +156,7 @@ namespace FlaxEditor.Content
         protected override void OnBuildTooltipText(StringBuilder sb)
         {
             sb.Append("Type: ").Append(TypeDescription).AppendLine();
-            sb.Append("Path: ").Append(Utilities.Utils.GetAssetNamePathWithExt(Path)).AppendLine();
+            sb.Append("Path: ").Append(Utilities.EditorUtils.GetAssetNamePathWithExt(Path)).AppendLine();
         }
 
         /// <inheritdoc />

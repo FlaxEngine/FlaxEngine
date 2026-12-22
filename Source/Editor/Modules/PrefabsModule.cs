@@ -159,7 +159,7 @@ namespace FlaxEditor.Modules
                 if (!actor)
                     return;
                 var actorsList = new List<Actor>();
-                Utilities.Utils.GetActorsTree(actorsList, actor);
+                Utilities.EditorUtils.GetActorsTree(actorsList, actor);
 
                 var actions = new IUndoAction[actorsList.Count];
                 for (int i = 0; i < actorsList.Count; i++)

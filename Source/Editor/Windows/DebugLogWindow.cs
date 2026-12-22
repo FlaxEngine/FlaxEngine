@@ -386,7 +386,7 @@ namespace FlaxEditor.Windows
         {
             Title = "Debug Log";
             Icon = editor.Icons.General_DebugLog;
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Utilities.EditorUtils.SetupCommonInputActions(this);
 
             // Toolstrip
             var toolstrip = new ToolStrip(22.0f)

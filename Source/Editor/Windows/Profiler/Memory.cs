@@ -54,14 +54,14 @@ namespace FlaxEditor.Windows.Profiler
             _nativeAllocationsChart = new SingleChart
             {
                 Title = "Native Memory Allocation",
-                FormatSample = v => Utilities.Utils.FormatBytesCount((ulong)v),
+                FormatSample = v => Utilities.EditorUtils.FormatBytesCount((ulong)v),
                 Parent = layout,
             };
             _nativeAllocationsChart.SelectedSampleChanged += OnSelectedSampleChanged;
             _managedAllocationsChart = new SingleChart
             {
                 Title = "Managed Memory Allocation",
-                FormatSample = v => Utilities.Utils.FormatBytesCount((ulong)v),
+                FormatSample = v => Utilities.EditorUtils.FormatBytesCount((ulong)v),
                 Parent = layout,
             };
             _managedAllocationsChart.SelectedSampleChanged += OnSelectedSampleChanged;
@@ -130,7 +130,7 @@ namespace FlaxEditor.Windows.Profiler
 
         private string FormatCellBytes(object x)
         {
-            return Utilities.Utils.FormatBytesCount(Convert.ToUInt64(x));
+            return Utilities.EditorUtils.FormatBytesCount(Convert.ToUInt64(x));
         }
 
         /// <inheritdoc />

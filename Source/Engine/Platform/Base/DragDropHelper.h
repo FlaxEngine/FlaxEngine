@@ -8,6 +8,7 @@
 #include "Engine/Scripting/ManagedCLR/MDomain.h"
 #include "Engine/Engine/Engine.h"
 #include "Engine/Platform/Platform.h"
+#include "Engine/Streaming/Streaming.h"
 #if USE_EDITOR
 #if !COMPILE_WITH_DEBUG_DRAW
 #define COMPILE_WITH_DEBUG_DRAW 1
@@ -39,8 +40,9 @@ public:
             // Flush any single-frame shapes to prevent memory leaking (eg. via terrain collision debug during scene drawing with PhysicsColliders or PhysicsDebug flag)
             DebugDraw::UpdateContext(nullptr, 0.0f);
 #endif
+            Streaming::Update();
             Engine::OnDraw();
-            Platform::Sleep(20);
+            Platform::Sleep(10);
         }
         return false;
     }

@@ -115,9 +115,8 @@ namespace Flax.Build.NativeCpp
                 var version = System.Version.Parse(Framework.Substring(10));
                 return string.Empty;
             }
-            if (Framework.StartsWith("net"))
+            if (Framework.StartsWith("net") && Framework.Contains('.') && int.TryParse(Framework.Substring(3, Framework.IndexOf('.') - 3), out int baseVersion))
             {
-                var baseVersion = int.Parse(Framework.Substring(3, Framework.IndexOf('.') - 3));
                 for (int version = baseVersion - 1; version >= 5; version--)
                 {
                     var framework = $"net{version}.0";

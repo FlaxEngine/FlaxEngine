@@ -200,7 +200,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (PropertiesProxy)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     // General properties
@@ -212,7 +212,7 @@ namespace FlaxEditor.Windows.Assets
                         group.Label("Frames: " + info.FramesCount);
                         group.Label("Channels: " + info.ChannelsCount);
                         group.Label("Keyframes: " + info.KeyframesCount);
-                        group.Label("Memory Usage: " + Utilities.Utils.FormatBytesCount((ulong)info.MemoryUsage));
+                        group.Label("Memory Usage: " + Utilities.EditorUtils.FormatBytesCount((ulong)info.MemoryUsage));
                     }
 
                     base.Initialize(layout);
@@ -231,7 +231,7 @@ namespace FlaxEditor.Windows.Assets
 
                         // Creates the import path UI
                         group = layout.Group("Import Path");
-                        Utilities.Utils.CreateImportPathUI(group, proxy.Window.Item as BinaryAssetItem);
+                        Utilities.EditorUtils.CreateImportPathUI(group, proxy.Window.Item as BinaryAssetItem);
 
                         layout.Space(5);
                         var reimportButton = layout.Button("Reimport");
@@ -248,7 +248,6 @@ namespace FlaxEditor.Windows.Assets
         private Preview _preview;
         private AnimationTimeline _timeline;
         private Undo _undo;
-        private ToolStripButton _saveButton;
         private ToolStripButton _undoButton;
         private ToolStripButton _redoButton;
         private bool _isWaitingForTimelineLoad;
@@ -305,7 +304,6 @@ namespace FlaxEditor.Windows.Assets
             _propertiesPresenter.Select(_properties);
 
             // Toolstrip
-            _saveButton = _toolstrip.AddButton(Editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
             _undoButton = _toolstrip.AddButton(Editor.Icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
             _redoButton = _toolstrip.AddButton(Editor.Icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
@@ -393,7 +391,6 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
 
@@ -523,7 +520,6 @@ namespace FlaxEditor.Windows.Assets
             _properties = null;
             _panel1 = null;
             _panel2 = null;
-            _saveButton = null;
             _undoButton = null;
             _redoButton = null;
         }

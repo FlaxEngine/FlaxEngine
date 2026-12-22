@@ -10,7 +10,7 @@ using DockWindow = FlaxEditor.GUI.Docking.DockWindow;
 namespace FlaxEditor.Windows
 {
     /// <summary>
-    ///  Base class for all windows in Editor.
+    /// Base class for all windows in Editor.
     /// </summary>
     /// <seealso cref="DockWindow" />
     public abstract class EditorWindow : DockWindow
@@ -86,10 +86,10 @@ namespace FlaxEditor.Windows
                 if (InputOptions.WindowShortcutsAvailable)
                     Editor.Windows.DebugLogWin.FocusOrShow();
             });
-            InputActions.Add(options => options.OutputLogWindow, () => 
+            InputActions.Add(options => options.ConsoleWindow, () => 
             { 
                 if (InputOptions.WindowShortcutsAvailable)
-                    Editor.Windows.OutputLogWin.FocusOrShow();
+                    Editor.Windows.ConsoleWin.FocusOrShow();
             });
             InputActions.Add(options => options.GraphicsQualityWindow, () => 
             { 

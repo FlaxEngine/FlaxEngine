@@ -29,9 +29,35 @@ namespace FlaxEditor.Modules
     {
         private class MainWindowDecorations : WindowDecorations
         {
+            private readonly TitleBarPerformanceStats _performanceStats;
+
             public MainWindowDecorations(RootControl window, bool iconOnly)
             : base(window, iconOnly)
             {
+                if (!iconOnly)
+                {
+                    _performanceStats = new TitleBarPerformanceStats
+                    {
+                        Parent = this,
+                    };
+                }
+            }
+
+            /// <inheritdoc />
+            protected override void PerformLayoutAfterChildren()
+            {
+                base.PerformLayoutAfterChildren();
+
+                if (_performanceStats == null)
+                    return;
+                var right = ContentRight;
+                var titleSize = Title.Font.GetFont().MeasureText(Title.Text);
+                var available = Mathf.Max(0.0f, right - Title.X - titleSize.X - 2 * Constants.UIMargin);
+                _performanceStats.FitToWidth(available);
+                if (!_performanceStats.Visible)
+                    return;
+                _performanceStats.Bounds = new Rectangle(Mathf.Max(Title.X, right - _performanceStats.Width), 0, _performanceStats.Width, Height);
+                Title.Width = Mathf.Max(0.0f, _performanceStats.X - Title.X);
             }
 
             /// <inheritdoc />
@@ -70,7 +96,7 @@ namespace FlaxEditor.Modules
 
         private Label _progressLabel;
         private ProgressBar _progressBar;
-        private Button _outputLogButton;
+        private Button _consoleButton;
         private List<Status> _statusMessages;
         private int _statusID = 1;
         private ContentStats _contentStats;
@@ -471,12 +497,12 @@ namespace FlaxEditor.Modules
             _progressFailed = true;
             StatusBar.StatusColor = Style.Current.Statusbar.Failed;
             StatusBar.Text = message;
-            _outputLogButton.Visible = true;
+            _consoleButton.Visible = true;
         }
 
         internal void ResetProgressFailure()
         {
-            _outputLogButton.Visible = false;
+            _consoleButton.Visible = false;
             _progressFailed = false;
             UpdateStatusBar();
         }
@@ -646,7 +672,7 @@ namespace FlaxEditor.Modules
             {
                 Parent = mainWindow
             };
-            if (Utilities.Utils.UseCustomWindowDecorations(isMainWindow: true))
+            if (Utilities.EditorUtils.UseCustomWindowDecorations(isMainWindow: true))
                 MainMenu.Height = 28;
 
             var inputOptions = Editor.Options.Options.Input;
@@ -689,7 +715,7 @@ namespace FlaxEditor.Modules
             _menuCreateParentForSelectedActors = cm.AddButton("Parent to new Actor", inputOptions.GroupSelectedActors, Editor.SceneEditing.CreateParentForSelectedActors);
             _menuEditFind = cm.AddButton("Find", inputOptions.Search, Editor.Windows.SceneWin.Search);
             cm.AddSeparator();
-            cm.AddButton("Game Settings", () => Editor.ContentEditing.Open(Editor.ContentDatabase.Find(GameSettings.GameSettingsAssetPath)));
+            cm.AddButton("Game Settings", OpenGameSettings);
             cm.AddButton("Editor Options", inputOptions.EditorOptionsWindow, () => Editor.Windows.EditorOptionsWin.Show());
 
             // Scene
@@ -762,7 +788,7 @@ namespace FlaxEditor.Modules
             cm.AddButton("Game", inputOptions.GameWindow, Editor.Windows.GameWin.FocusOrShow);
             cm.AddButton("Editor", inputOptions.EditorWindow, Editor.Windows.EditWin.FocusOrShow);
             cm.AddButton("Debug Log", inputOptions.DebugLogWindow, Editor.Windows.DebugLogWin.FocusOrShow);
-            cm.AddButton("Output Log", inputOptions.OutputLogWindow, Editor.Windows.OutputLogWin.FocusOrShow);
+            cm.AddButton("Console", inputOptions.ConsoleWindow, Editor.Windows.ConsoleWin.FocusOrShow);
             cm.AddButton("Graphics Quality", inputOptions.GraphicsQualityWindow, Editor.Windows.GraphicsQualityWin.FocusOrShow);
             cm.AddButton("Game Cooker", inputOptions.GameCookerWindow, Editor.Windows.GameCookerWin.FocusOrShow);
             cm.AddButton("Profiler", inputOptions.ProfilerWindow, Editor.Windows.ProfilerWin.FocusOrShow);
@@ -822,7 +848,7 @@ namespace FlaxEditor.Modules
                 tooltip.Append($" ({driver})");
 #endif
 
-            WindowDecorations = new MainWindowDecorations(mainWindow, !Utilities.Utils.UseCustomWindowDecorations(true))
+            WindowDecorations = new MainWindowDecorations(mainWindow, !Utilities.EditorUtils.UseCustomWindowDecorations(true))
             {
                 Parent = mainWindow,
                 IconTooltipText = tooltip.ToString(),
@@ -904,7 +930,8 @@ namespace FlaxEditor.Modules
             _toolStripBuildScenes = ToolStrip.AddButton(icons.Generic_Build, Editor.BuildScenesOrCancel).LinkTooltip("Build scenes data - CSG, navmesh, static lighting, env probes - configurable via Build Actions in editor options", ref inputOptions.BuildScenesData);
 
             // Cook and run
-            _toolStripCook = ToolStrip.AddButton(icons.Generic_ShipIt, Editor.Windows.GameCookerWin.BuildAndRun).LinkTooltip("Cook & Run - build game for the current platform and run it locally", ref inputOptions.CookAndRun);
+            _toolStripCook = ToolStrip.AddButton(icons.Generic_ShipIt, Editor.Windows.GameCookerWin.BuildAndRun);
+            _toolStripCook.LinkTooltip("Cook & Run - build game for the current platform and run it locally. Right-click to configure.", ref inputOptions.CookAndRun);
             _toolStripCook.ContextMenu = new ContextMenu();
             {
                 _toolStripCook.ContextMenu.AddButton("Run cooked game", Editor.Windows.GameCookerWin.RunCooked);
@@ -936,8 +963,20 @@ namespace FlaxEditor.Modules
                 _toolStripCookNumberOfClients.AddItemsToContextMenu(numberOfClientsMenu.ContextMenu);
             }
 
+            // Settings
+            {
+                var button = ToolStrip.AddButton(icons.Generic_Settings2);
+                button.LinkTooltip("Shows menu with list of different settings to open");
+                button.SecondaryAsPrimary = true;
+                button.ContextMenu = new ContextMenu();
+                button.ContextMenu.AddButton("Game Settings", OpenGameSettings).Icon = icons.General_Settings;
+                button.ContextMenu.AddButton("Graphics Quality", Editor.Windows.GraphicsQualityWin.FocusOrShow);
+                button.ContextMenu.AddButton("Editor Options", Editor.Windows.EditorOptionsWin.FocusOrShow);
+            }
+
             // Play
-            _toolStripPlay = ToolStrip.AddButton(icons.Generic_Play, Editor.Simulation.DelegatePlayOrStopPlayInEditor).LinkTooltip("Play In Editor", ref inputOptions.Play);
+            _toolStripPlay = ToolStrip.AddButton(icons.Generic_Play, Editor.Simulation.DelegatePlayOrStopPlayInEditor);
+            _toolStripPlay.LinkTooltip("Play game in editor. Right-click to configure.", ref inputOptions.Play);
             _toolStripPlay.ContextMenu = new ContextMenu();
             {
                 var playSubMenu = _toolStripPlay.ContextMenu.AddChildMenu("Play button action");
@@ -978,15 +1017,15 @@ namespace FlaxEditor.Modules
                 Offsets = new Margin(0, 0, -StatusBar.DefaultHeight, StatusBar.DefaultHeight),
             };
 
-            // Output Log button
-            _outputLogButton = new Button()
+            // Console button
+            _consoleButton = new Button()
             {
                 AnchorPreset = AnchorPresets.TopLeft,
                 Parent = StatusBar,
                 Visible = false,
                 Text = "",
                 Width = 200,
-                TooltipText = "Opens or shows the Output Log window.",
+                TooltipText = "Opens or shows the Console window.",
                 BackgroundColor = Color.Transparent,
                 BorderColor = Color.Transparent,
                 BackgroundColorHighlighted = Color.Transparent,
@@ -994,11 +1033,11 @@ namespace FlaxEditor.Modules
                 BorderColorHighlighted = Color.Transparent,
                 BorderColorSelected = Color.Transparent,
             };
-            _outputLogButton.LocalY -= 2;
+            _consoleButton.LocalY -= 2;
             var defaultTextColor = StatusBar.TextColor;
-            _outputLogButton.HoverBegin += () => StatusBar.TextColor = Style.Current.BackgroundSelected;
-            _outputLogButton.HoverEnd += () => StatusBar.TextColor = defaultTextColor;
-            _outputLogButton.Clicked += () => { Editor.Windows.OutputLogWin.FocusOrShow(); };
+            _consoleButton.HoverBegin += () => StatusBar.TextColor = Style.Current.BackgroundSelected;
+            _consoleButton.HoverEnd += () => StatusBar.TextColor = defaultTextColor;
+            _consoleButton.Clicked += () => { Editor.Windows.ConsoleWin.FocusOrShow(); };
 
             // Progress bar with label
             const float progressBarWidth = 120.0f;
@@ -1207,6 +1246,11 @@ namespace FlaxEditor.Modules
         private void OnApplyLayoutButtonClicked(ContextMenuButton button)
         {
             Editor.Windows.LoadLayout((string)button.Tag);
+        }
+
+        private void OpenGameSettings()
+        {
+            Editor.ContentEditing.Open(Editor.ContentDatabase.Find(GameSettings.GameSettingsAssetPath));
         }
 
         internal void AlignViewportWithActor()

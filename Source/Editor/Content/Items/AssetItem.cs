@@ -82,7 +82,7 @@ namespace FlaxEditor.Content
                 string[] typeNamespaces = typeName.Split('.');
                 if (typeNamespaces.Length != 0 && typeNamespaces[typeNamespaces.Length - 1].Length != 0)
                 {
-                    typeName = Utilities.Utils.GetPropertyNameUI(typeNamespaces[typeNamespaces.Length - 1]);
+                    typeName = Utilities.EditorUtils.GetPropertyNameUI(typeNamespaces[typeNamespaces.Length - 1]);
                 }
                 return typeName;
             }
@@ -149,6 +149,11 @@ namespace FlaxEditor.Content
             throw new NotSupportedException($"Asset {GetType()} doesn't support dropping into viewport.");
         }
 
+        /// <summary>
+        /// Enables live preview of the spawned object during drag action over the viwport to preview the object on a scene.
+        /// </summary>
+        public virtual bool EditorDropLivePreview => false;
+
         /// <inheritdoc />
         protected override bool DrawShadow => true;
 
@@ -156,6 +161,13 @@ namespace FlaxEditor.Content
         public override ContentItem Find(Guid id)
         {
             return id == ID ? this : null;
+        }
+
+        /// <inheritdoc />
+        public override void OnEditorDragStart()
+        {
+            // Preload asset
+            LoadAsync();
         }
 
         /// <inheritdoc />

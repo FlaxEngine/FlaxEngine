@@ -541,7 +541,6 @@ namespace FlaxEditor.Windows.Assets
         private VisualScriptSurface _surface;
         private FlaxObjectRefPickerControl _debugObjectPicker;
         private Undo _undo;
-        private readonly ToolStripButton _saveButton;
         private readonly ToolStripButton _undoButton;
         private readonly ToolStripButton _redoButton;
         private Control[] _debugToolstripControls;
@@ -608,7 +607,7 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _saveButton, out _undoButton, out _redoButton);
+            SurfaceUtils.PerformCommonSetup(this, _toolstrip, _surface, out _undoButton, out _redoButton);
             _toolstrip.AddSeparator();
             _toolstrip.AddButton(editor.Icons.Generic_Docs, () => Platform.OpenUrl(Utilities.Constants.DocsUrl + "manual/scripting/visual/index.html")).LinkTooltip("See documentation to learn more");
             _debugToolstripControls = new[]
@@ -720,11 +719,11 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
+            base.UpdateToolstrip();
+
             _saveButton.Enabled = _canEdit && IsEdited;
             _undoButton.Enabled = _canEdit && _undo.CanUndo;
             _redoButton.Enabled = _canEdit && _undo.CanRedo;
-
-            base.UpdateToolstrip();
         }
 
         /// <inheritdoc />

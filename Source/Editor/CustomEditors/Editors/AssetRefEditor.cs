@@ -332,7 +332,7 @@ namespace FlaxEditor.CustomEditors.Editors
 
         private void SetPickerPath(ContentItem item)
         {
-            var path = Utilities.Utils.ToPathProject(item.Path);
+            var path = Utilities.EditorUtils.ToPathProject(item.Path);
             SetPath(path);
 
             _isRefreshing = true;
@@ -353,9 +353,9 @@ namespace FlaxEditor.CustomEditors.Editors
         {
             var value = Values[0];
             if (value is AssetItem assetItem)
-                return Utilities.Utils.ToPathProject(assetItem.Path);
+                return Utilities.EditorUtils.ToPathProject(assetItem.Path);
             if (value is Asset asset)
-                return Utilities.Utils.ToPathProject(asset.Path);
+                return Utilities.EditorUtils.ToPathProject(asset.Path);
             if (value is string str)
                 return str;
             return null;
@@ -367,7 +367,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 return;
             var value = Values[0];
             if (value is AssetItem)
-                SetValue(Editor.Instance.ContentDatabase.Find(Utilities.Utils.ToPathAbsolute(path)));
+                SetValue(Editor.Instance.ContentDatabase.Find(Utilities.EditorUtils.ToPathAbsolute(path)));
             else if (value is Asset)
                 SetValue(FlaxEngine.Content.LoadAsync(path));
             else if (value is string || Values.Type == typeof(string))

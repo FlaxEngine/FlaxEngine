@@ -78,7 +78,6 @@ namespace FlaxEditor.Windows.Assets
         private Label _textPreview;
         private CustomEditorPresenter _propertiesEditor;
         private PropertiesProxy _proxy;
-        private ToolStripButton _saveButton;
 
         /// <inheritdoc />
         public FontAssetWindow(Editor editor, AssetItem item)
@@ -123,9 +122,6 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Modified += OnPropertyEdited;
             _proxy = new PropertiesProxy();
             _propertiesEditor.Select(_proxy);
-
-            // Toolstrip
-            _saveButton = (ToolStripButton)_toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save");
         }
 
         private void OnTextChanged()
@@ -166,14 +162,6 @@ namespace FlaxEditor.Windows.Assets
         }
 
         /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
-        }
-
-        /// <inheritdoc />
         public override void Save()
         {
             // Check if don't need to push any new changes to the original asset
@@ -199,7 +187,6 @@ namespace FlaxEditor.Windows.Assets
             _textPreview = null;
             _propertiesEditor = null;
             _proxy = null;
-            _saveButton = null;
         }
     }
 }

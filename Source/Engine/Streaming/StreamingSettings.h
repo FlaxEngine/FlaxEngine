@@ -17,7 +17,7 @@ public:
     /// <summary>
     /// Textures streaming configuration (per-group).
     /// </summary>
-    API_FIELD(Attributes="EditorOrder(100), EditorDisplay(\"Textures\")")
+    API_FIELD(Attributes="EditorOrder(100), EditorDisplay(\"Textures\"), ExpandGroups")
     Array<TextureGroup, InlinedAllocation<32>> TextureGroups;
 
 public:

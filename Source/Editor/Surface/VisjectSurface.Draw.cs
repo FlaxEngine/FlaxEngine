@@ -93,7 +93,7 @@ namespace FlaxEditor.Surface
         private static void DrawAxis(ContainerControl root, Color linesColor, Color labelsColor, Float2 axis, Rectangle viewRect, float min, float max, float pixelRange)
         {
             float[] gridTickStrengths = null;
-            Utilities.Utils.DrawCurveTicks((decimal tick, double step, float strength) =>
+            Utilities.EditorUtils.DrawCurveTicks((decimal tick, double step, float strength) =>
             {
                 var p = root.PointToParent(axis * (float)tick);
 
@@ -119,7 +119,7 @@ namespace FlaxEditor.Surface
                     );
                     Render2D.DrawText(FlaxEngine.GUI.Style.Current.FontSmall, label, labelRect, labelsColor.AlphaMultiplied(strength), TextAlignment.Near, TextAlignment.Center, TextWrapping.NoWrap, 1.0f, 0.7f);
                 }
-            }, Utilities.Utils.CurveTickSteps, ref gridTickStrengths, min, max, pixelRange);
+            }, Utilities.EditorUtils.CurveTickSteps, ref gridTickStrengths, min, max, pixelRange);
         }
 
         internal static void DrawBackgroundDefault(Texture background, Float2 size, Float2 offset)

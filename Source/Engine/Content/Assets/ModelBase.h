@@ -66,11 +66,11 @@ public:
     API_PROPERTY() BoundingBox GetBox() const;
 
     /// <summary>
-    /// Get model bounding box in transformed world matrix.
+    /// Gets the model bounding box for a given transformed world matrix.
     /// </summary>
     /// <param name="world">World matrix</param>
     /// <returns>Bounding box</returns>
-    BoundingBox GetBox(const Matrix& world) const;
+    API_FUNCTION() BoundingBox GetBox(API_PARAM(Ref) const Matrix& world) const;
 
     /// <summary>
     /// Get model bounding box in transformed world.

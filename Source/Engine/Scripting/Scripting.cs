@@ -313,6 +313,7 @@ namespace FlaxEngine
                 SharedTooltip = new Tooltip(),
             };
             style.SearchHighlight = style.ProgressNormal * 0.6f;
+            style.SearchHighlightBorder = style.ProgressNormal;
 
             // Use optionally bundled default font (matches Editor)
             var defaultFont = Content.LoadAsyncInternal<FontAsset>("Editor/Fonts/Roboto-Regular");

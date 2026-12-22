@@ -172,19 +172,7 @@ public class ContentFolderTreeNode : TreeNode
             if (QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
             {
                 // Update highlights
-                if (_highlights == null)
-                    _highlights = new List<Rectangle>(ranges.Length);
-                else
-                    _highlights.Clear();
-                var style = Style.Current;
-                var font = style.FontSmall;
-                var textRect = TextRect;
-                for (int i = 0; i < ranges.Length; i++)
-                {
-                    var start = font.GetCharPosition(text, ranges[i].StartIndex);
-                    var end = font.GetCharPosition(text, ranges[i].EndIndex);
-                    _highlights.Add(new Rectangle(start.X + textRect.X, textRect.Y, end.X - start.X, textRect.Height));
-                }
+                ranges.SetupSearchHighlights(ref _highlights, text);
                 isThisVisible = true;
             }
             else
@@ -239,12 +227,7 @@ public class ContentFolderTreeNode : TreeNode
         base.Draw();
 
         // Draw all highlights
-        if (_highlights != null)
-        {
-            var color = Style.Current.SearchHighlight;
-            for (int i = 0; i < _highlights.Count; i++)
-                Render2D.FillRectangle(_highlights[i], color);
-        }
+        _highlights?.DrawSearchHighlights(this, TextRect);
 
         var editor = Editor.Instance;
         var icons = editor.Icons;
@@ -259,6 +242,8 @@ public class ContentFolderTreeNode : TreeNode
     /// <inheritdoc />
     public override void OnDestroy()
     {
+        _highlights = null;
+
         // Delete folder item
         _folder.Dispose();
 

@@ -95,8 +95,8 @@ public class AssetPickerValidator : IContentItemOwner
     /// </summary>
     public string SelectedPath
     {
-        get => Utilities.Utils.ToPathProject(_selectedItem?.Path ?? _selected?.Path);
-        set => SelectedItem = string.IsNullOrEmpty(value) ? null : Editor.Instance.ContentDatabase.Find(Utilities.Utils.ToPathAbsolute(value));
+        get => Utilities.EditorUtils.ToPathProject(_selectedItem?.Path ?? _selected?.Path);
+        set => SelectedItem = string.IsNullOrEmpty(value) ? null : Editor.Instance.ContentDatabase.Find(Utilities.EditorUtils.ToPathAbsolute(value));
     }
 
     /// <summary>

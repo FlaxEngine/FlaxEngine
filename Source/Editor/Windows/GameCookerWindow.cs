@@ -604,7 +604,7 @@ namespace FlaxEditor.Windows
                             name = "Switch 2";
                             break;
                         default:
-                            name = Utilities.Utils.GetPropertyNameUI(_platform.ToString());
+                            name = Utilities.EditorUtils.GetPropertyNameUI(_platform.ToString());
                             break;
                         }
                         var group = layout.Group(name);
@@ -1229,7 +1229,6 @@ namespace FlaxEditor.Windows
             var platformSelector = new PlatformSelector
             {
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
-                BackgroundColor = Style.Current.LightBackground,
                 Parent = tab,
             };
             platformSelector.SizeChanged += OnPlatformSelectorSizeChanged;

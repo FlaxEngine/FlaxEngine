@@ -11,6 +11,21 @@ namespace FlaxEditor.GUI
     /// </summary>
     public class PlatformSelector : TilesPanel
     {
+        class Tab : Image
+        {
+            public bool IsSelected = false;
+
+            public override void DrawSelf()
+            {
+                var style = Style.Current;
+
+                base.DrawSelf();
+
+                if (IsSelected)
+                    Render2D.FillRectangle(new Rectangle(0, 0, Width, 3), style.BackgroundSelected * (EnabledInHierarchy ? 1.0f : 0.6f));
+            }
+        }
+
         private struct PlatformData
         {
             public PlatformType PlatformType;
@@ -43,9 +58,10 @@ namespace FlaxEditor.GUI
                     bool isValid = false;
                     for (int i = 0; i < _children.Count; i++)
                     {
-                        if (_children[i] is Image img)
+                        if (_children[i] is Tab img)
                         {
-                            if ((PlatformType)img.Tag == value)
+                            img.IsSelected = (PlatformType)img.Tag == value;
+                            if (img.IsSelected)
                             {
                                 isValid = true;
                                 img.Color = _selectedColor;
@@ -78,7 +94,6 @@ namespace FlaxEditor.GUI
         /// </summary>
         public PlatformSelector()
         {
-            var style = Style.Current;
             var icons = Editor.Instance.Icons;
             var platforms = new[]
             {
@@ -106,7 +121,7 @@ namespace FlaxEditor.GUI
 
             const float IconSize = 64.0f;
             TileSize = new Float2(IconSize);
-            AutoResize = true;
+            AutoSize = true;
             Offsets = new Margin(0, 0, 0, IconSize);
 
             // Ignoring style on purpose (style would make sense if the icons were white, but they are colored)
@@ -116,7 +131,7 @@ namespace FlaxEditor.GUI
 
             for (int i = 0; i < platforms.Length; i++)
             {
-                var tile = new Image
+                var tile = new Tab
                 {
                     Brush = new SpriteBrush(platforms[i].Icon),
                     MouseOverColor = _mouseOverColor,
@@ -130,8 +145,9 @@ namespace FlaxEditor.GUI
 
             // Select the first platform
             _selected = platforms[0].PlatformType;
-            ((Image)Children[0]).Color = _selectedColor;
-            ((Image)Children[0]).MouseOverColor = _selectedColor;
+            var img = (Tab)Children[0];
+            img.Color = _selectedColor;
+            img.MouseOverColor = _selectedColor;
         }
 
         private void OnTileClicked(Image image, MouseButton mouseButton)

@@ -7,10 +7,18 @@
 #include "Engine/Core/Types/String.h"
 #include "Engine/Graphics/GPUDevice.h"
 
-void GPUTask::Execute(GPUTasksContext* context)
+bool GPUTask::Execute(GPUTasksContext* context)
 {
-    ASSERT(IsQueued() && _context == nullptr);
-    SetState(TaskState::Running);
+    // The task can be canceled from another thread after RequestWork picked it as queued (eg. a texture upload canceled by streaming or content unload), so take it atomically
+    if (Platform::InterlockedCompareExchange((int64 volatile*)&_state, (int64)TaskState::Running, (int64)TaskState::Queued) != (int64)TaskState::Queued)
+        return true;
+    ASSERT(_context == nullptr);
+    if (IsCancelRequested())
+    {
+        // Cancel was requested before the task started: skip it (the canceling thread ends it)
+        SetState(TaskState::Canceled);
+        return true;
+    }
 
     // Perform an operation
     const auto result = run(context);
@@ -28,14 +36,17 @@ void GPUTask::Execute(GPUTasksContext* context)
     else
     {
         // Save task completion point (for synchronization)
-        _syncPoint = context->GetCurrentSyncPoint();
+        // Context goes first: another thread canceling the task reads it once IsSyncing() (which checks _syncPoint) is true
         _context = context;
+        Platform::MemoryBarrier();
+        _syncPoint = context->GetCurrentSyncPoint();
         if (_syncLatency == 0)
         {
             // No delay on sync
             Sync();
         }
     }
+    return false;
 }
 
 String GPUTask::ToString() const
@@ -45,7 +56,16 @@ String GPUTask::ToString() const
 
 void GPUTask::Enqueue()
 {
+    Platform::AtomicStore(&_listed, 1);
     GPUDevice::Instance->GetTasksManager()->_tasks.Add(this);
+}
+
+void GPUTask::OnDeleteObject()
+{
+    // While the tasks manager lists the task it reads the task, so the manager deletes it when it drops it (see GPUTasksManager::Unlist)
+    if (Platform::InterlockedCompareExchange(&_listed, 2, 1) == 1)
+        return;
+    Task::OnDeleteObject();
 }
 
 void GPUTask::OnCancel()
@@ -54,7 +74,9 @@ void GPUTask::OnCancel()
     if (IsSyncing())
     {
         // Task has been performed but is waiting for a CPU/GPU sync so we have to cancel that
-        _context->OnCancelSync(this);
+        GPUTasksContext* context = _context;
+        if (context)
+            context->OnCancelSync(this);
         _context = nullptr;
         SetState(TaskState::Canceled);
     }
@@ -87,11 +109,31 @@ void GPUTasksManager::Dispose()
     // Cancel all performed tasks (that are waiting for sync)
     SAFE_DELETE(_executor);
 
-    // Cleanup
+    // Cleanup (the tasks are no longer listed: a task whose deletion came due is deleted, the others are canceled)
+    for (GPUTask* task : _buffers[0])
+        Unlist(task);
+    for (GPUTask* task : _buffers[1])
+        Unlist(task);
     Task::CancelAll(_buffers[0]);
     Task::CancelAll(_buffers[1]);
     _bufferIndex = 0;
-    _tasks.CancelAll();
+    GPUTask* tasks[16];
+    std::size_t count;
+    while ((count = _tasks.try_dequeue_bulk(tasks, ARRAY_COUNT(tasks))) != 0)
+    {
+        for (std::size_t i = 0; i != count; i++)
+        {
+            Unlist(tasks[i]);
+            tasks[i]->Cancel();
+        }
+    }
+}
+
+void GPUTasksManager::Unlist(GPUTask* task)
+{
+    // A task whose deletion came due while listed is deleted now that nothing lists it
+    if (Platform::InterlockedExchange(&task->_listed, 0) == 2)
+        task->DeleteObject();
 }
 
 void GPUTasksManager::FrameBegin()
@@ -131,9 +173,11 @@ int32 GPUTasksManager::RequestWork(GPUTask** buffer, int32 maxCount)
         case TaskState::Canceled:
         case TaskState::Finished:
             // Skip task
+            Unlist(task);
             break;
         case TaskState::Queued:
             // Run queued task
+            Unlist(task);
             buffer[count++] = task;
             break;
         case TaskState::Created:

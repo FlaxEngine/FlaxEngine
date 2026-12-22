@@ -8,7 +8,6 @@ using FlaxEditor.Surface.Elements;
 using FlaxEditor.Utilities;
 using FlaxEngine;
 using FlaxEngine.Utilities;
-using Utils = FlaxEditor.Utilities.Utils;
 
 namespace FlaxEditor.Surface
 {
@@ -133,7 +132,7 @@ namespace FlaxEditor.Surface
                 var meta = _meta.GetEntry(10);
                 if (meta.Data != null)
                 {
-                    Utils.ByteArrayToStructure(meta.Data, out CachedSurfaceMeta);
+                    EditorUtils.ByteArrayToStructure(meta.Data, out CachedSurfaceMeta);
                 }
                 else
                 {
@@ -244,7 +243,7 @@ namespace FlaxEditor.Surface
             Saving?.Invoke(this);
 
             // Save surface meta
-            _meta.AddEntry(10, Utils.StructureToByteArray(ref CachedSurfaceMeta));
+            _meta.AddEntry(10, EditorUtils.StructureToByteArray(ref CachedSurfaceMeta));
 
             // Save all nodes meta
             VisjectSurface.Meta11 meta11;
@@ -254,7 +253,7 @@ namespace FlaxEditor.Surface
                 meta11.Position = node.Location;
                 meta11.Selected = false; // don't save selection to prevent stupid binary diffs on asset
                 // TODO: reuse byte[] array for all nodes to reduce dynamic memory allocations
-                node.Meta.AddEntry(11, Utils.StructureToByteArray(ref meta11));
+                node.Meta.AddEntry(11, EditorUtils.StructureToByteArray(ref meta11));
             }
 
             // Save graph
@@ -773,7 +772,7 @@ namespace FlaxEditor.Surface
             var meta = node.Meta.GetEntry(11);
             if (meta.Data != null)
             {
-                var meta11 = Utils.ByteArrayToStructure<VisjectSurface.Meta11>(meta.Data);
+                var meta11 = EditorUtils.ByteArrayToStructure<VisjectSurface.Meta11>(meta.Data);
                 node.Location = meta11.Position;
                 //node.IsSelected = meta11.Selected;
             }

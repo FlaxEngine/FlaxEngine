@@ -35,7 +35,7 @@ namespace FlaxEditor.GUI
             {
                 _actor = actor;
                 Name = actor.Name;
-                TooltipText = Utilities.Utils.GetTooltip(actor);
+                TooltipText = Utilities.EditorUtils.GetTooltip(actor);
             }
 
             /// <inheritdoc />

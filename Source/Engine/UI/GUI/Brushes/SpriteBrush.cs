@@ -13,14 +13,20 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// The sprite.
         /// </summary>
-        [ExpandGroups, EditorOrder(0), Tooltip("The sprite.")]
+        [ExpandGroups, EditorOrder(0)]
         public SpriteHandle Sprite;
 
         /// <summary>
         /// The texture sampling filter mode.
         /// </summary>
-        [ExpandGroups, EditorOrder(1), Tooltip("The texture sampling filter mode.")]
+        [EditorOrder(1)]
         public BrushFilter Filter = BrushFilter.Linear;
+
+        /// <summary>
+        /// Sprite tint color (multiplies/scales colors).
+        /// </summary>
+        [EditorOrder(5)]
+        public Color Tint = Color.White;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SpriteBrush"/> class.
@@ -44,6 +50,7 @@ namespace FlaxEngine.GUI
         /// <inheritdoc />
         public void Draw(Rectangle rect, Color color)
         {
+            color *= Tint;
             if (Filter == BrushFilter.Point)
                 Render2D.DrawSpritePoint(Sprite, rect, color);
             else
@@ -84,32 +91,38 @@ namespace FlaxEngine.GUI
         /// <summary>
         /// The sprite.
         /// </summary>
-        [ExpandGroups, EditorOrder(0), Tooltip("The sprite.")]
+        [ExpandGroups, EditorOrder(0)]
         public SpriteHandle Sprite;
 
         /// <summary>
         /// The texture sampling filter mode.
         /// </summary>
-        [ExpandGroups, EditorOrder(1), Tooltip("The texture sampling filter mode.")]
+        [EditorOrder(1)]
         public BrushFilter Filter = BrushFilter.Linear;
+
+        /// <summary>
+        /// Sprite tint color (multiplies/scales colors).
+        /// </summary>
+        [EditorOrder(5)]
+        public Color Tint = Color.White;
 
         /// <summary>
         /// The border size.
         /// </summary>
-        [ExpandGroups, EditorOrder(2), Limit(0), Tooltip("The border size.")]
+        [EditorOrder(10), Limit(0)]
         public float BorderSize = 10.0f;
 
         /// <summary>
         /// The sprite borders (in texture space, range 0-1).
         /// </summary>
-        [ExpandGroups, EditorOrder(3), Limit(0, 1), Tooltip("The sprite borders (in texture space, range 0-1).")]
+        [EditorOrder(20), Limit(0, 1)]
         public Margin Border = new Margin(0.1f);
 
 #if FLAX_EDITOR
         /// <summary>
         /// Displays borders (editor only).
         /// </summary>
-        [NoSerialize, EditorOrder(4), Tooltip("Displays borders (editor only).")]
+        [NoSerialize, EditorOrder(30)]
         public bool ShowBorders;
 #endif
 
@@ -128,6 +141,7 @@ namespace FlaxEngine.GUI
         {
             if (!Sprite.IsValid)
                 return;
+            color *= Tint;
             var border = Border;
             var borderUV = *(Float4*)&border;
             var borderSize = new Float4(BorderSize, BorderSize, BorderSize, BorderSize);

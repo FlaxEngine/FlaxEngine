@@ -53,12 +53,7 @@ namespace FlaxEditor.Windows
                 base.Draw();
 
                 // Draw all highlights
-                if (_highlights != null)
-                {
-                    var color = Style.Current.SearchHighlight;
-                    for (int i = 0; i < _highlights.Count; i++)
-                        Render2D.FillRectangle(_highlights[i], color);
-                }
+                _highlights?.DrawSearchHighlights(this, TextRect);
             }
 
             /// <inheritdoc />
@@ -144,14 +139,13 @@ namespace FlaxEditor.Windows
                 Parent = this,
             };
 
-            _groupSearch = CreateGroupWithList(_actorGroups, "Search", "Search for any actor or object type to spawn.", 26);
+            _groupSearch = CreateGroupWithList(_actorGroups, "Search", editor.Icons.Generic_Search, "Search for any actor or object type to spawn.", 26);
 
             var margin = Constants.UIMargin;
             var parent = _groupSearch.Parent.Parent;
-            _viewDropdown = new Button(margin, margin, 45.0f, TextBoxBase.DefaultHeight)
+            _viewDropdown = new GUI.ButtonIcon(margin, margin, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)
             {
                 TooltipText = "Change search filter options.",
-                Text = "Filters",
                 Parent = parent,
             };
             _viewDropdown.Clicked += OnViewButtonClicked;
@@ -246,9 +240,10 @@ namespace FlaxEditor.Windows
                 group.Dispose();
             }
 
-            // Add primitives to primtives and search tab
-            groupPrimitives = CreateGroupWithList(_actorGroups, "Primitives", "In-built primitive object types to place on a scene.");
+            var icons = Editor.Icons;
 
+            // Add primitives to primtives and search tab
+            groupPrimitives = CreateGroupWithList(_actorGroups, "Primitives", icons.Actor_Actor, "In-built primitive object types to place on a scene.");
             groupPrimitives.AddChild(CreateEditorAssetItem("Cube", "Primitives/Cube.flax"));
             _groupSearch.AddChild(CreateEditorAssetItem("Cube", "Primitives/Cube.flax"));
             groupPrimitives.AddChild(CreateEditorAssetItem("Sphere", "Primitives/Sphere.flax"));
@@ -263,18 +258,18 @@ namespace FlaxEditor.Windows
             _groupSearch.AddChild(CreateEditorAssetItem("Capsule", "Primitives/Capsule.flax"));
 
             // Created first to order specific tabs
-            CreateGroupWithList(_actorGroups, "Lights", "Different light types to add on a scene.");
-            CreateGroupWithList(_actorGroups, "Visuals", "Common visual objects to add on a scene.");
-            CreateGroupWithList(_actorGroups, "Physics", "Physics colliders and actors.");
-            CreateGroupWithList(_actorGroups, "UI", "User-Interface controls.");
-            CreateGroupWithList(_actorGroups, "Other", "Other commonly used objects to spawn.");
+            CreateGroupWithList(_actorGroups, "Lights", icons.Lighting_PointLight, "Different light types to add on a scene.");
+            CreateGroupWithList(_actorGroups, "Visuals", icons.Rendering_ParticleFX, "Common visual objects to add on a scene.");
+            CreateGroupWithList(_actorGroups, "Physics", icons.Physics_Collider, "Physics colliders and actors.");
+            CreateGroupWithList(_actorGroups, "UI", icons.UI_Button, "User-Interface controls.");
+            CreateGroupWithList(_actorGroups, "Other", icons.Misc_Spline, "Other commonly used objects to spawn.");
 
             // Add control types to tabs
             foreach (var controlType in Editor.Instance.CodeEditing.Controls.Get())
             {
                 if (controlType.IsAbstract)
                     continue;
-                _groupSearch.AddChild(CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType));
+                _groupSearch.AddChild(CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType));
                 ActorToolboxAttribute attribute = null;
                 foreach (var e in controlType.GetAttributes(false))
                 {
@@ -299,7 +294,7 @@ namespace FlaxEditor.Windows
                             var tree = tab.GetChild<Panel>().GetChild<Tree>();
                             if (tree != null)
                             {
-                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
+                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
                                 tree.SortChildren();
                             }
                             actorTabExists = true;
@@ -310,8 +305,8 @@ namespace FlaxEditor.Windows
                 if (actorTabExists)
                     continue;
 
-                var group = CreateGroupWithList(_actorGroups, groupName);
-                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
+                var group = CreateGroupWithList(_actorGroups, groupName, SpriteHandle.Invalid);
+                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType) : CreateControlItem(attribute.Name, controlType));
                 group.SortChildren();
             }
 
@@ -320,7 +315,7 @@ namespace FlaxEditor.Windows
             {
                 if (actorType.IsAbstract)
                     continue;
-                _groupSearch.AddChild(CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType));
+                _groupSearch.AddChild(CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(actorType.Name), actorType));
                 ActorToolboxAttribute attribute = null;
                 foreach (var e in actorType.GetAttributes(false))
                 {
@@ -345,7 +340,7 @@ namespace FlaxEditor.Windows
                             var tree = tab.GetChild<Panel>().GetChild<Tree>();
                             if (tree != null)
                             {
-                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
+                                tree.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
                                 tree.SortChildren();
                             }
                             actorTabExists = true;
@@ -356,8 +351,8 @@ namespace FlaxEditor.Windows
                 if (actorTabExists)
                     continue;
 
-                var group = CreateGroupWithList(_actorGroups, groupName);
-                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.Utils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
+                var group = CreateGroupWithList(_actorGroups, groupName, SpriteHandle.Invalid);
+                group.AddChild(string.IsNullOrEmpty(attribute.Name) ? CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(actorType.Name), actorType) : CreateActorItem(attribute.Name, actorType));
                 group.SortChildren();
             }
             _groupSearch.SortChildren();
@@ -391,12 +386,12 @@ namespace FlaxEditor.Windows
 
                     // Display all actors on no search
                     if (string.IsNullOrEmpty(filterText))
-                        _groupSearch.AddChild(CreateActorItem(Utilities.Utils.GetPropertyNameUI(text), actorType));
+                        _groupSearch.AddChild(CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(text), actorType));
 
                     if (!QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
                         continue;
 
-                    var item = CreateActorItem(Utilities.Utils.GetPropertyNameUI(text), actorType);
+                    var item = CreateActorItem(Utilities.EditorUtils.GetPropertyNameUI(text), actorType);
                     SearchFilterHighlights(filterText, item, text, ranges);
                 }
             }
@@ -447,12 +442,12 @@ namespace FlaxEditor.Windows
 
                     // Display all controls on no search
                     if (string.IsNullOrEmpty(filterText))
-                        _groupSearch.AddChild(CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType));
+                        _groupSearch.AddChild(CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType));
 
                     if (!QueryFilterHelper.Match(filterText, text, out QueryFilterHelper.Range[] ranges))
                         continue;
 
-                    var item = CreateControlItem(Utilities.Utils.GetPropertyNameUI(controlType.Name), controlType);
+                    var item = CreateControlItem(Utilities.EditorUtils.GetPropertyNameUI(controlType.Name), controlType);
                     SearchFilterHighlights(filterText, item, text, ranges);
                 }
             }
@@ -491,15 +486,8 @@ namespace FlaxEditor.Windows
                 ranges = fixedRanges;
             }
             _groupSearch.AddChild(item);
-            var highlights = new List<Rectangle>(ranges.Length);
-            var font = Style.Current.FontSmall;
-            var textRect = item.TextRect;
-            for (int i = 0; i < ranges.Length; i++)
-            {
-                var start = font.GetCharPosition(text, ranges[i].StartIndex);
-                var end = font.GetCharPosition(text, ranges[i].EndIndex);
-                highlights.Add(new Rectangle(start.X + textRect.X, textRect.Y, end.X - start.X, textRect.Height));
-            }
+            List<Rectangle> highlights = null;
+            ranges.SetupSearchHighlights(ref highlights, text);
             item.SetHighlights(highlights);
         }
 
@@ -521,9 +509,9 @@ namespace FlaxEditor.Windows
             return new ScriptTypeItem(name, type, GUI.Drag.DragControlType.GetDragData(type));
         }
 
-        private ContainerControl CreateGroupWithList(Tabs parentTabs, string title, string tooltip = null, float topOffset = 0)
+        private ContainerControl CreateGroupWithList(Tabs parentTabs, string title, SpriteHandle icon, string tooltip = null, float topOffset = 0)
         {
-            var tab = parentTabs.AddTab(new Tab(title));
+            var tab = parentTabs.AddTab(new Tab(title, icon));
             tab.TooltipText = tooltip;
             var panel = new Panel(ScrollBars.Both)
             {
@@ -583,7 +571,7 @@ namespace FlaxEditor.Windows
             Title = "Toolbox";
             Icon = editor.Icons.Generic_Toolbox;
 
-            FlaxEditor.Utilities.Utils.SetupCommonInputActions(this);
+            Utilities.EditorUtils.SetupCommonInputActions(this);
         }
 
         /// <inheritdoc />

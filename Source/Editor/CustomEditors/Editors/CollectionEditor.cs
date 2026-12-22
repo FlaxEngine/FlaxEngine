@@ -680,6 +680,10 @@ namespace FlaxEditor.CustomEditors.Editors
                 };
             }
 
+            // Auto-expand
+            if (attributes != null && attributes.Any(x => x is ExpandGroupsAttribute) && Layout is GroupElement group)
+                group.Panel.Open();
+
             Layout.ContainerControl.SizeChanged += OnLayoutSizeChanged;
         }
         
@@ -788,7 +792,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 newValues[i] = oldValues[i];
             }
 
-            newValues[index + 1] = Utilities.Utils.CloneValue(oldValues[index]);
+            newValues[index + 1] = Utilities.EditorUtils.CloneValue(oldValues[index]);
 
             for (int i = index + 1; i < count; i++)
             {

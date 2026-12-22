@@ -814,7 +814,7 @@ namespace FlaxEditor.Surface.Archetypes
                         for (int i = 0; i < parametersCount; i++)
                         {
                             ref var param = ref signature.Params[i];
-                            param.Name = Utilities.Utils.ReadStr(reader, 11); // Parameter name
+                            param.Name = Utilities.EditorUtils.ReadStr(reader, 11); // Parameter name
                             param.Type = VariantUtils.ReadVariantScriptType(reader); // Parameter type
                             param.IsOut = reader.ReadByte() != 0; // Is parameter out
                         }
@@ -858,7 +858,7 @@ namespace FlaxEditor.Surface.Archetypes
                     for (int i = 0; i < parameters.Length; i++)
                     {
                         ref var param = ref parameters[i];
-                        Utilities.Utils.WriteStr(writer, param.Name, 11); // Parameter name
+                        Utilities.EditorUtils.WriteStr(writer, param.Name, 11); // Parameter name
                         VariantUtils.WriteVariantType(writer, param.Type); // Parameter type
                         writer.Write((byte)(param.IsOut ? 1 : 0)); // Is parameter out
                     }
@@ -1519,7 +1519,7 @@ namespace FlaxEditor.Surface.Archetypes
                 using (var writer = new BinaryWriter(stream))
                 {
                     writer.Write((byte)1); // Version
-                    Utilities.Utils.WriteStrAnsi(writer, _signature.Name, 71); // Name
+                    Utilities.EditorUtils.WriteStrAnsi(writer, _signature.Name, 71); // Name
                     var flags = Flags.None;
                     if (_signature.IsStatic)
                         flags |= Flags.Static;
@@ -1532,7 +1532,7 @@ namespace FlaxEditor.Surface.Archetypes
                     for (int i = 0; i < parametersCount; i++)
                     {
                         ref var param = ref _signature.Parameters[i];
-                        Utilities.Utils.WriteStrAnsi(writer, param.Name, 13); // Parameter name
+                        Utilities.EditorUtils.WriteStrAnsi(writer, param.Name, 13); // Parameter name
                         VariantUtils.WriteVariantType(writer, param.Type); // Parameter type
                         writer.Write((byte)0); // Is parameter out
                         writer.Write((byte)0); // Has default value
@@ -1558,7 +1558,7 @@ namespace FlaxEditor.Surface.Archetypes
                         {
                         case 1:
                         {
-                            _signature.Name = Utilities.Utils.ReadStrAnsi(reader, 71); // Name
+                            _signature.Name = Utilities.EditorUtils.ReadStrAnsi(reader, 71); // Name
                             var flags = (Flags)reader.ReadByte(); // Flags
                             _signature.IsStatic = (flags & Flags.Static) == Flags.Static;
                             _signature.IsVirtual = (flags & Flags.Virtual) == Flags.Virtual;
@@ -1567,7 +1567,7 @@ namespace FlaxEditor.Surface.Archetypes
                             _signature.Parameters = new Parameter[parametersCount];
                             for (int i = 0; i < parametersCount; i++)
                             {
-                                var paramName = Utilities.Utils.ReadStrAnsi(reader, 13); // Parameter name
+                                var paramName = Utilities.EditorUtils.ReadStrAnsi(reader, 13); // Parameter name
                                 var paramType = VariantUtils.ReadVariantScriptType(reader); // Parameter type
                                 var isOut = reader.ReadByte() != 0; // Is parameter out
                                 var hasDefaultValue = reader.ReadByte() != 0; // Has default value

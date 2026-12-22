@@ -37,7 +37,7 @@ namespace FlaxEditor.Utilities
     /// <summary>
     /// Editor utilities and helper functions.
     /// </summary>
-    public static class Utils
+    public static class EditorUtils
     {
         private static readonly StringBuilder CachedSb = new StringBuilder(256);
         private static readonly Regex IncNameRegex1 = new Regex("(\\d+)$");
@@ -408,10 +408,19 @@ namespace FlaxEditor.Utilities
         /// </summary>
         /// <param name="parentLayout">The parent layout element.</param>
         /// <param name="assetItem">The asset item to get the import path of.</param>
-        public static void CreateImportPathUI(CustomEditors.LayoutElementsContainer parentLayout, Content.BinaryAssetItem assetItem)
+        /// <param name="reimportButton">Optional toolstrip button to link reimport path as tooltip.</param>
+        public static void CreateImportPathUI(CustomEditors.LayoutElementsContainer parentLayout, Content.BinaryAssetItem assetItem, GUI.ToolStripButton reimportButton = null)
         {
             assetItem.GetImportPath(out var path);
             CreateImportPathUI(parentLayout, path);
+            if (reimportButton != null)
+            {
+                reimportButton.TooltipText = "Reimport asset";
+                if (!string.IsNullOrEmpty(path))
+                {
+                    reimportButton.TooltipText += $"\n({path})";
+                }
+            }
         }
 
         /// <summary>
@@ -1256,7 +1265,7 @@ namespace FlaxEditor.Utilities
             inputActions.Add(options => options.OpenScriptsProject, () => Editor.Instance.CodeEditing.OpenSolution());
             inputActions.Add(options => options.GenerateScriptsProject, () => Editor.Instance.ProgressReporting.GenerateScriptsProjectFiles.RunAsync());
             inputActions.Add(options => options.RecompileScripts, ScriptsBuilder.Compile);
-            inputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.OutputLogWin.FocusCommand());
+            inputActions.Add(options => options.FocusConsoleCommand, () => Editor.Instance.Windows.ConsoleWin.FocusCommand());
         }
 
         internal static string ToPathProject(string path)
@@ -1296,6 +1305,65 @@ namespace FlaxEditor.Utilities
             while (c != null && !(c is ISceneEditingContext))
                 c = c.Parent;
             return c as ISceneEditingContext;
+        }
+
+        internal static Image AddIcon(this Button button, SpriteHandle sprite, float size, bool centerAll = false)
+        {
+            return AddIcon(button, new SpriteBrush(sprite), size, centerAll);
+        }
+
+        internal static Image AddIcon(this Button button, IBrush brush, float size, bool centerAll = false)
+        {
+            var margin = 1;
+            var x = (button.Width - button.Font.GetFont().MeasureText(button.Text).X) * 0.5f - size - margin;
+            if (centerAll)
+            {
+                // Offset both text and icon towards center point
+                x += size * 0.5f;
+                var m = button.Margin;
+                m.Left += size + margin;
+                button.Margin = m;
+            }
+            return new Image
+            {
+                Brush = brush,
+                Parent = button,
+                AnchorPreset = AnchorPresets.MiddleCenter,
+                Bounds = new Rectangle(x, (button.Height - size) * 0.5f, size, size),
+            };
+        }
+
+        internal static void SetupSearchHighlights(this QueryFilterHelper.Range[] ranges, ref List<Rectangle> highlights, string text, Font font = null)
+        {
+            if (highlights == null)
+                highlights = new List<Rectangle>(ranges.Length);
+            else
+                highlights.Clear();
+            if (font == null)
+                font = Style.Current.FontSmall;
+            for (int i = 0; i < ranges.Length; i++)
+            {
+                var range = ranges[i];
+                var start = font.GetCharPosition(text, range.StartIndex);
+                var end = font.GetCharPosition(text, range.EndIndex);
+                var rect = new Rectangle(start.X - 1, -1, end.X - start.X + 3, 2);
+                highlights.Add(rect);
+            }
+        }
+
+        internal static void DrawSearchHighlights(this List<Rectangle> highlights, Control control, Rectangle textRect)
+        {
+            var style = Style.Current;
+            var color = style.SearchHighlight;
+            var colorBorder = style.SearchHighlightBorder;
+            for (int i = 0; i < highlights.Count; i++)
+            {
+                var rect = highlights[i];
+                rect.Location += textRect.Location;
+                rect.Size.Y += textRect.Height;
+                Render2D.FillRectangle(rect, color);
+                Render2D.DrawRectangle(rect, colorBorder, 0.5f);
+            }
         }
 
         internal static bool UseCustomWindowDecorations(bool isMainWindow = false)

@@ -116,18 +116,9 @@ namespace FlaxEditor.GUI
                 if (QueryFilterHelper.Match(filterText, Name, out var ranges))
                 {
                     // Update highlights
-                    if (_highlights == null)
-                        _highlights = new List<Rectangle>(ranges.Length);
-                    else
-                        _highlights.Clear();
-                    var style = Style.Current;
-                    var font = style.FontSmall;
+                    ranges.SetupSearchHighlights(ref _highlights, Name);
                     for (int i = 0; i < ranges.Length; i++)
                     {
-                        var start = font.GetCharPosition(Name, ranges[i].StartIndex);
-                        var end = font.GetCharPosition(Name, ranges[i].EndIndex);
-                        _highlights.Add(new Rectangle(start.X, 0, end.X - start.X, Height));
-
                         if (ranges[i].StartIndex <= 0)
                         {
                             _isStartsWithMatch = true;
@@ -171,16 +162,7 @@ namespace FlaxEditor.GUI
 
                 // Draw all highlights
                 if (DrawHighlights && _highlights != null)
-                {
-                    var color = Style.Current.SearchHighlight;
-                    for (int i = 0; i < _highlights.Count; i++)
-                    {
-                        var rect = _highlights[i];
-                        rect.Location += textRect.Location;
-                        rect.Height = textRect.Height;
-                        Render2D.FillRectangle(rect, color);
-                    }
-                }
+                    _highlights.DrawSearchHighlights(this, textRect);
 
                 // Draw name
                 Render2D.DrawText(style.FontSmall, Name, textRect, TintColor * (Enabled ? style.Foreground : style.ForegroundDisabled), TextAlignment.Near, TextAlignment.Center);

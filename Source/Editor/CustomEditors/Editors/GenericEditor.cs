@@ -139,7 +139,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 ExpandGroups = attributes.FirstOrDefault(x => x is ExpandGroupsAttribute) != null;
 
                 IsReadOnly |= !info.HasSet;
-                DisplayName = Display?.Name ?? Utilities.Utils.GetPropertyNameUI(info.Name);
+                DisplayName = Display?.Name ?? Utilities.EditorUtils.GetPropertyNameUI(info.Name);
                 var editor = Editor.Instance;
                 TooltipText = editor.CodeDocs.GetTooltip(info, attributes);
                 _membersOrder = editor.Options.Options.General.ScriptMembersOrder;
@@ -749,7 +749,7 @@ namespace FlaxEditor.CustomEditors.Editors
         protected virtual int GetLabelIndex(LayoutElementsContainer itemLayout, ItemInfo item)
         {
             int labelIndex = 0;
-            if ((item.IsReadOnly || item.VisibleIfs.Length > 0) &&
+            if ((item.IsReadOnly || item.VisibleIfs.Length > 0 || item.EditIfs.Length > 0) &&
                 itemLayout.Children.Count > 0 &&
                 itemLayout.Children[itemLayout.Children.Count - 1] is PropertiesListElement propertiesListElement)
             {

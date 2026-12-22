@@ -196,18 +196,9 @@ namespace FlaxEditor.Surface.ContextMenu
             if (QueryFilterHelper.Match(filterText, _archetype.Title, out var ranges))
             {
                 // Update highlights
-                if (_highlights == null)
-                    _highlights = new List<Rectangle>(ranges.Length);
-                else
-                    _highlights.Clear();
-                var style = Style.Current;
-                var font = style.FontSmall;
+                ranges.SetupSearchHighlights(ref _highlights, _archetype.Title);
                 for (int i = 0; i < ranges.Length; i++)
                 {
-                    var start = font.GetCharPosition(_archetype.Title, ranges[i].StartIndex);
-                    var end = font.GetCharPosition(_archetype.Title, ranges[i].EndIndex);
-                    _highlights.Add(new Rectangle(start.X + textRect.X, 0, end.X - start.X, Height));
-
                     if (ranges[i].StartIndex <= 0)
                     {
                         _isStartsWithMatch = true;
@@ -231,14 +222,11 @@ namespace FlaxEditor.Surface.ContextMenu
                 var font = style.FontSmall;
                 var start = font.GetCharPosition(_archetype.Title, 0);
                 var end = font.GetCharPosition(_archetype.Title, _archetype.Title.Length - 1);
-                _highlights.Add(new Rectangle(start.X + textRect.X, 0, end.X - start.X, Height));
-
+                _highlights.Add(new Rectangle(start.X, 0, end.X - start.X, 0));
                 for (int i = 0; i < ranges.Length; i++)
                 {
                     if (ranges[i].StartIndex <= 0)
-                    {
                         _isStartsWithMatch = true;
-                    }
                 }
 
                 Visible = true;
@@ -292,12 +280,7 @@ namespace FlaxEditor.Surface.ContextMenu
             }
 
             // Draw all highlights
-            if (_highlights != null)
-            {
-                var color = style.SearchHighlight;
-                for (int i = 0; i < _highlights.Count; i++)
-                    Render2D.FillRectangle(_highlights[i], color);
-            }
+            _highlights?.DrawSearchHighlights(this, textRect);
 
             // Draw name
             Render2D.DrawText(style.FontSmall, _archetype.Title, textRect, Enabled ? style.Foreground : style.ForegroundDisabled, TextAlignment.Near, TextAlignment.Center);

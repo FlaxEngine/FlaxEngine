@@ -167,7 +167,7 @@ namespace FlaxEditor.Surface.Archetypes
                             writer.Write(fieldsLength); // Fields count
                             for (int i = 0; i < fieldsLength; i++)
                             {
-                                Utilities.Utils.WriteStr(writer, fields[i].Name, 11); // Field type
+                                Utilities.EditorUtils.WriteStr(writer, fields[i].Name, 11); // Field type
                                 VariantUtils.WriteVariantType(writer, fields[i].ValueType); // Field type
                             }
                             Values[1] = stream.ToArray();
@@ -184,7 +184,7 @@ namespace FlaxEditor.Surface.Archetypes
                         fieldsLength = reader.ReadInt32(); // Fields count
                         for (int i = 0; i < fieldsLength; i++)
                         {
-                            var fieldName = Utilities.Utils.ReadStr(reader, 11); // Field name
+                            var fieldName = Utilities.EditorUtils.ReadStr(reader, 11); // Field name
                             var fieldType = VariantUtils.ReadVariantType(reader); // Field type
                             MakeBox(i + 1, fieldName, new ScriptType(fieldType));
                         }

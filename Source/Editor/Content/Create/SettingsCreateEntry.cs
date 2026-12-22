@@ -70,11 +70,16 @@ namespace FlaxEditor.Content.Create
             var gameSettingsItem = Editor.Instance.ContentDatabase.Game.Content.Folder.FindChild(GameSettings.GameSettingsAssetPath) as JsonAssetItem;
             if (gameSettingsItem != null)
             {
-                var gameSettingsWindow = Editor.Instance.Windows.FindEditor(gameSettingsItem) as JsonAssetWindow;
-                if (gameSettingsWindow?.Instance is GameSettings)
+                var window = Editor.Instance.Windows.FindEditor(gameSettingsItem);
+                if (window is GameSettingsWindow gameSettingsWindow)
                 {
-                    if (TrySet(gameSettingsWindow.Instance as GameSettings, ResultUrl, type))
+                    if (TrySet(gameSettingsWindow.Instance, ResultUrl, type))
                         gameSettingsWindow.MarkAsEdited();
+                }
+                else if (window is JsonAssetWindow jsonAssetWindow && jsonAssetWindow.Instance is GameSettings)
+                {
+                    if (TrySet(jsonAssetWindow.Instance as GameSettings, ResultUrl, type))
+                        jsonAssetWindow.MarkAsEdited();
                 }
                 else
                 {

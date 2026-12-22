@@ -898,7 +898,7 @@ void GPUDevice::DrawEnd()
 void GPUDevice::RenderBegin()
 {
 #if COMPILE_WITH_PROFILER
-    _drawGpuEventIndex = ProfilerGPU::BeginEvent(TEXT("Draw"));
+    _drawGpuEventIndex = ProfilerGPU::BeginEvent(TEXT("Draw"), true);
 #endif
 }
 

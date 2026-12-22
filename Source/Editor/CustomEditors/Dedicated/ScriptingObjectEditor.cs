@@ -19,7 +19,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
             {
                 var group = layout.Group("Network");
                 group.Panel.Open();
-                group.Label("Role", Utilities.Utils.GetPropertyNameUI(NetworkReplicator.GetObjectRole(obj).ToString()));
+                group.Label("Role", Utilities.EditorUtils.GetPropertyNameUI(NetworkReplicator.GetObjectRole(obj).ToString()));
                 group.Label("Owner Client Id", NetworkReplicator.GetObjectOwnerClientId(obj).ToString());
             }
 

@@ -342,5 +342,15 @@ namespace FlaxEngine.GUI
 
             _layout.Bounds = TextRectangle;
         }
+
+        /// <inheritdoc />
+        public override void OnMouseEnter(Float2 location)
+        {
+            // TextBoxBase changes cursor only when editing, default TextBox does it on hover
+            if (!_isEditing && _changeCursor && TextClipRectangle.Contains(ref location))
+                Cursor = CursorType.IBeam;
+
+            base.OnMouseEnter(location);
+        }
     }
 }

@@ -315,18 +315,13 @@ namespace FlaxEditor.Windows.Assets
 
             sb.Append(@"// Copyright (c) Wojciech Figat. All rights reserved.
 
-using System.Reflection;
 using FlaxEngine;
 
 #pragma warning disable 1591
 
-namespace FlaxEditor
+namespace FlaxEditor.Modules
 {
-    /// <summary>
-    /// The editor icons atlas. Cached internally to improve performance.
-    /// </summary>
-    [HideInEditor]
-    public sealed class EditorIcons
+    partial class IconsModule
     {
 ");
             var sprites = atlas.Sprites;
@@ -346,35 +341,11 @@ namespace FlaxEditor
         // 3) Save atlas
         // 4) Click 'Export Editor Icons Binding'
         // 5) New icons will appear here, ready to be used in code
-
-        internal EditorIcons()
-        {
-            // Load atlas
-            var atlas = FlaxEngine.Content.LoadInternal<SpriteAtlas>(EditorAssets.IconsAtlas);
-            if (atlas == null)
-            {
-                Editor.LogError(""Failed to load editor icons atlas."");
-                return;
-            }
-
-            // Cache icons
-            var fields = GetType().GetFields(BindingFlags.Instance | BindingFlags.Public);
-            for (int i = 0; i < fields.Length; i++)
-            {
-                var field = fields[i];
-                var sprite = new SpriteHandle(atlas, i);
-#if BUILD_DEBUG
-                if (!sprite.IsValid)
-                    Editor.LogWarning($""Failed to load sprite icon \'{field.Name}\'."");
-#endif
-                field.SetValue(this, sprite);
-            }
-        }
     }
 }
 ");
 
-            var dstFile = Path.Combine(Globals.StartupFolder, "Source/Editor/EditorIcons.cs");
+            var dstFile = Path.Combine(Globals.StartupFolder, "Source/Editor/Modules/IconsModule.Icons.cs");
             File.WriteAllText(dstFile, sb.ToString(), Encoding.UTF8);
         }
     }

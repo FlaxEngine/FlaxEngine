@@ -464,7 +464,7 @@ namespace FlaxEditor.Surface
                     if (field.Name.Equals("value__"))
                         continue;
 
-                    var name = Utilities.Utils.GetPropertyNameUI(field.Name);
+                    var name = Utilities.EditorUtils.GetPropertyNameUI(field.Name);
                     values.Add(name);
                 }
                 return ComboBox(x, y, width, valueIndex, values.ToArray());

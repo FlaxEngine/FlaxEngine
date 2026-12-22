@@ -246,9 +246,17 @@ void GPUParticles::Sim(GPUContext* context, ParticleEmitter* emitter, ParticleEf
         else
         {
             Matrix worldMatrix;
+#if USE_LARGE_WORLDS
+            Real4x4 worldReal;
+            effect->GetLocalToWorldMatrix(worldReal);
+            if (viewTask)
+                viewTask->View.GetWorldMatrix(worldReal);
+            worldMatrix = (Matrix)worldReal;
+#else
             effect->GetLocalToWorldMatrix(worldMatrix);
             if (viewTask)
                 viewTask->View.GetWorldMatrix(worldMatrix);
+#endif
             Matrix::Transpose(worldMatrix, cbData->WorldMatrix);
             worldMatrix.Invert();
             Matrix::Transpose(worldMatrix, cbData->InvWorldMatrix);

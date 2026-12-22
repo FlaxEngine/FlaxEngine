@@ -161,7 +161,7 @@ namespace FlaxEditor.Windows
             foreach (var child in root.TreeNode.Children)
             {
                 if (child is TreeNode node)
-                    node.ExpandAll(true);
+                    node.Expand(true);
             }
 
             _tree.UnlockChildrenRecursive();
@@ -199,7 +199,7 @@ namespace FlaxEditor.Windows
                 actor.Transform = parentActor.Transform;
 
                 // Rename actor to identify it easily
-                actor.Name = Utilities.Utils.IncrementNameNumber(actor.Name, x => parentActor.GetChild(x) == null);
+                actor.Name = Utilities.EditorUtils.IncrementNameNumber(actor.Name, x => parentActor.GetChild(x) == null);
             }
 
             // Spawn it

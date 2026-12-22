@@ -57,7 +57,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
 #else
                 var name = texture.Name;
 #endif
-                _image.TooltipText = $"{name}\nType: {texture.ResourceType}\nSize: {desc.Width}x{desc.Height}\nFormat: {desc.Format}\nMemory: {Utilities.Utils.FormatBytesCount(texture.MemoryUsage)}";
+                _image.TooltipText = $"{name}\nType: {texture.ResourceType}\nSize: {desc.Width}x{desc.Height}\nFormat: {desc.Format}\nMemory: {Utilities.EditorUtils.FormatBytesCount(texture.MemoryUsage)}";
             }
             else
             {

@@ -4,6 +4,7 @@ using System;
 using FlaxEditor.Content;
 using FlaxEditor.GUI;
 using FlaxEditor.GUI.ContextMenu;
+using FlaxEditor.Options;
 using FlaxEngine;
 using FlaxEngine.GUI;
 
@@ -24,6 +25,11 @@ namespace FlaxEditor.Windows.Assets
         /// The toolstrip.
         /// </summary>
         protected readonly ToolStrip _toolstrip;
+
+        /// <summary>
+        /// The save button on a toolstrip.
+        /// </summary>
+        protected ToolStripButton _saveButton;
 
         /// <summary>
         /// Gets the item.
@@ -53,6 +59,8 @@ namespace FlaxEditor.Windows.Assets
             {
                 Parent = this
             };
+            var inputOptions = Editor.Options.Options.Input;
+            _saveButton = _toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddButton(editor.Icons.Generic_Search, ShowInContent).LinkTooltip("Show and select in Content Window.");
 
             InputActions.Add(options => options.Save, Save);
@@ -76,6 +84,7 @@ namespace FlaxEditor.Windows.Assets
         /// </summary>
         protected virtual void UpdateToolstrip()
         {
+            _saveButton.Enabled = IsEdited;
         }
 
         /// <summary>
@@ -172,6 +181,7 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         public override void OnDestroy()
         {
+            _saveButton = null;
             ScriptsBuilder.ScriptsReloadBegin -= OnScriptsReloadBegin;
 
             if (_item != null)

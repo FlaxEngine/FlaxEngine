@@ -156,6 +156,7 @@ namespace FlaxEditor.Options
         public void Apply(EditorOptions options)
         {
             Options = options;
+            Editor.Log("Editor options changed!");
             OnOptionsChanged();
             Save();
         }
@@ -188,8 +189,6 @@ namespace FlaxEditor.Options
 
         private void OnOptionsChanged()
         {
-            Editor.Log("Editor options changed!");
-
             // Sync C++ backend options
             Editor.InternalOptions internalOptions;
             internalOptions.AutoReloadScriptsOnMainWindowFocus = (byte)(Options.General.AutoReloadScriptsOnMainWindowFocus ? 1 : 0);
@@ -202,6 +201,9 @@ namespace FlaxEditor.Options
             internalOptions.AutoRebuildNavMeshTimeoutMs = Options.General.AutoRebuildNavMeshTimeoutMs;
             Editor.Internal_SetOptions(ref internalOptions);
 
+            // Sync state
+            CustomEditors.GUI.PropertyNameLabel.Alignment = Options.Interface.PropertyLabelTextAlignment;
+            CustomEditors.GUI.PropertiesList.UseAutoSize = Options.Interface.AutoSizePropertiesPanelSplitter;
             EditorAssets.Cache.OnEditorOptionsChanged(Options);
 
             // Units formatting options
@@ -247,6 +249,8 @@ namespace FlaxEditor.Options
                 // [Deprecated on 20.12.2026, expires on 20.12.2028]
                 if (style.SearchHighlight == Color.Transparent)
                     style.SearchHighlight = style.ProgressNormal * 0.6f;
+                if (style.SearchHighlightBorder == Color.Transparent)
+                    style.SearchHighlightBorder = style.ProgressNormal;
                 if (style.ProgressWarning == Color.Transparent)
                     style.ProgressWarning = Color.Yellow;
                 if (style.BackgroundTone == Color.Transparent)
@@ -391,6 +395,7 @@ namespace FlaxEditor.Options
             style.Scalar = icons.Transform_ScaleSingle;
 
             style.SearchHighlight = style.ProgressNormal * 0.6f;
+            style.SearchHighlightBorder = style.ProgressNormal;
             style.SharedTooltip = new Tooltip();
             style.SharedTooltip.HorizontalTextAlignment = Editor.Instance.Options.Options.Interface.TooltipTextAlignment;
         }

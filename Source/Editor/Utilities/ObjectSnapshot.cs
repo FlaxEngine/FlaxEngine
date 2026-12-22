@@ -120,9 +120,18 @@ namespace FlaxEditor.Utilities
             var memberValueType = TypeUtils.GetObjectType(memberValue);
             if (memberValue != null && memberValueType.IsStructure)
             {
-                var json = JsonSerializer.Serialize(memberValue);
-                var clone = JsonSerializer.Deserialize(json, memberValueType.Type);
-                values.Add(clone);
+                if (memberValue is ulong)
+                {
+                    // Boxed ulong values are immutable, so avoid JSON cloning them.
+                    // Newtonsoft.Json parses large integer tokens as Int64 in this path.
+                    values.Add(memberValue);
+                }
+                else
+                {
+                    var json = JsonSerializer.Serialize(memberValue);
+                    var clone = JsonSerializer.Deserialize(json, memberValueType.Type);
+                    values.Add(clone);
+                }
             }
             else
             {

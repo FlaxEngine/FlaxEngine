@@ -18,8 +18,16 @@ namespace FlaxEditor.Viewport.Cameras
     [HideInEditor]
     public class FPSCamera : ViewportCamera
     {
+        private const float FlyMoveInertiaResponse = 30.0f;
+        private const float FlyLookInertiaResponse = 55.0f;
+        private const float FlyInertiaStopThresholdSq = 0.000001f;
+        private const float ZoomSpeed = 20.0f;
+
         private Transform _startMove;
         private Transform _endMove;
+        private Vector3 _flyMoveDelta;
+        private Float2 _flyMouseDelta;
+        private float _zoomDelta;
         private float _moveStartTime = -1;
         private float _additionalFOV;
 
@@ -52,6 +60,8 @@ namespace FlaxEditor.Viewport.Cameras
             if (IsAnimatingMove)
                 return;
 
+            ResetDeltas();
+
             // Rotate and move
             Viewport.ViewPosition = position;
             Viewport.ViewDirection = direction;
@@ -66,6 +76,8 @@ namespace FlaxEditor.Viewport.Cameras
         {
             if (IsAnimatingMove)
                 return;
+
+            ResetDeltas();
 
             // Rotate and move
             Viewport.ViewPosition = position;
@@ -88,9 +100,44 @@ namespace FlaxEditor.Viewport.Cameras
         /// <param name="target">The target transform.</param>
         public void MoveViewport(Transform target)
         {
+            ResetDeltas();
+
             _startMove = Viewport.ViewTransform;
             _endMove = target;
             _moveStartTime = Time.UnscaledGameTime;
+        }
+
+        private static float GetInertiaAmount(float dt, float response)
+        {
+            return 1.0f - Mathf.Exp(-Mathf.Max(dt, 0.0f) * response);
+        }
+
+        private void ResetDeltas()
+        {
+            _flyMoveDelta = Vector3.Zero;
+            _flyMouseDelta = Float2.Zero;
+            _zoomDelta = 0.0f;
+        }
+
+        private bool HasFlyInertia()
+        {
+            return _flyMoveDelta.LengthSquared >= FlyInertiaStopThresholdSq || _flyMouseDelta.LengthSquared >= FlyInertiaStopThresholdSq;
+        }
+
+        private void ApplyFlyInertia(float dt, ref Vector3 moveDelta, ref Float2 mouseDelta)
+        {
+            var moveAmount = GetInertiaAmount(dt, FlyMoveInertiaResponse);
+            var lookAmount = GetInertiaAmount(dt, FlyLookInertiaResponse);
+            _flyMoveDelta = Vector3.Lerp(_flyMoveDelta, moveDelta, moveAmount);
+            _flyMouseDelta = Float2.Lerp(_flyMouseDelta, mouseDelta, lookAmount);
+
+            if (moveDelta.IsZero && _flyMoveDelta.LengthSquared < FlyInertiaStopThresholdSq)
+                _flyMoveDelta = Vector3.Zero;
+            if (mouseDelta.IsZero && _flyMouseDelta.LengthSquared < FlyInertiaStopThresholdSq)
+                _flyMouseDelta = Float2.Zero;
+
+            moveDelta = _flyMoveDelta;
+            mouseDelta = _flyMouseDelta;
         }
 
         /// <inheritdoc />
@@ -104,8 +151,8 @@ namespace FlaxEditor.Viewport.Cameras
             }
             else
             {
-                // calculate the min. distance so that the sphere fits roughly 70% in FOV
-                // clip to far plane as a disappearing big object might be confusing
+                // Calculate the distance so that the sphere fits roughly 70% in FOV.
+                // Keep tiny targets usable and clip to the far plane so large objects do not disappear.
                 var distance = Mathf.Min(1.4f * sphere.Radius / Mathf.Tan(Mathf.DegreesToRadians * Viewport.FieldOfView / 2), Viewport.FarPlane);
                 position = sphere.Center - Vector3.Forward * orientation * distance;
             }
@@ -183,11 +230,38 @@ namespace FlaxEditor.Viewport.Cameras
             var forward = Vector3.Forward * rotation;
             var up = Vector3.Up * rotation;
             var right = Vector3.Cross(forward, up);
+            var targetDistance = (float)Vector3.Dot(TargetPoint - position, forward);
+            if (targetDistance < 0.0001f)
+                targetDistance = Mathf.Max((float)Vector3.Distance(ref position, ref TargetPoint), 0.0001f);
+
+            // Update fly mode inertia
+            var flyMoveDelta = moveDelta;
+            var flyMouseDelta = mouseDelta;
+            var useFlyInertia = Viewport.UseCameraEasing && (input.IsRotating || HasFlyInertia());
+            if (useFlyInertia)
+            {
+                ApplyFlyInertia(dt, ref flyMoveDelta, ref flyMouseDelta);
+                useFlyInertia = HasFlyInertia();
+            }
+            else
+            {
+                _flyMoveDelta = Vector3.Zero;
+                _flyMouseDelta = Float2.Zero;
+            }
+
+            var useFlyMove = input.IsRotating || (useFlyInertia && !_flyMoveDelta.IsZero);
+            var useFlyLook = input.IsRotating || (useFlyInertia && !_flyMouseDelta.IsZero);
+            var updateTargetFromView = useFlyLook || (input.IsMoving && !mouseDelta.IsZero);
 
             // Dolly
-            if (input.IsPanning || input.IsMoving || input.IsRotating)
+            if (input.IsPanning || input.IsMoving)
             {
                 Vector3.Transform(ref moveDelta, ref rotation, out Vector3 move);
+                position += move;
+            }
+            if (useFlyMove)
+            {
+                Vector3.Transform(ref flyMoveDelta, ref rotation, out Vector3 move);
                 position += move;
             }
 
@@ -220,20 +294,44 @@ namespace FlaxEditor.Viewport.Cameras
             }
 
             // Rotate or orbit
-            if (input.IsRotating || (input.IsOrbiting && !isUsingGizmo && prevInput.IsOrbiting))
+            if (useFlyLook)
+            {
+                yaw += flyMouseDelta.X;
+                pitch += flyMouseDelta.Y;
+            }
+            else if (input.IsOrbiting && !isUsingGizmo && prevInput.IsOrbiting)
             {
                 yaw += mouseDelta.X;
                 pitch += mouseDelta.Y;
             }
 
-            // Zoom in/out with mouse wheel
+            // Camera translations should carry the target point, but dolly zoom should not
+            var positionBeforeZoom = position;
+
             if (input.IsZooming && !input.IsRotating)
             {
-                position += forward * (Viewport.MouseWheelZoomSpeedFactor * input.MouseWheelDelta * 25.0f);
-                if (input.IsAltDown)
+                var zoomDelta = Viewport.MouseWheelZoomSpeedFactor * input.MouseWheelDelta * 25.0f;
+                if (zoomDelta > 0.0f && Viewport is Previews.AssetPreview)
                 {
-                    position += forward * (Viewport.MouseSpeed * 40 * Viewport.MousePositionDelta.ValuesSum);
+                    // Don't zoom in too much in asset previews
+                    var distanceToTarget = (float)Vector3.Dot(TargetPoint - position, forward);
+                    if (distanceToTarget > 0.0f)
+                    {
+                        zoomDelta = Mathf.Min(zoomDelta, Mathf.Max(distanceToTarget - Utilities.Units.Meters2Units * 1.1f, 0.0f));
+                    }
                 }
+                _zoomDelta += zoomDelta;
+            }
+            if (Viewport.UseCameraEasing)
+            {
+                var zoomPrev = _zoomDelta;
+                _zoomDelta = Mathf.Lerp(_zoomDelta, 0.0f, Mathf.Saturate(dt * ZoomSpeed));
+                position += forward * (zoomPrev - _zoomDelta);
+            }
+            else
+            {
+                position += forward * _zoomDelta;
+                _zoomDelta = 0.0f;
             }
 
             // Zoom in and out by changing FOV
@@ -266,7 +364,10 @@ namespace FlaxEditor.Viewport.Cameras
             }
             else
             {
-                TargetPoint += position - Viewport.ViewPosition;
+                if (updateTargetFromView)
+                    TargetPoint = positionBeforeZoom + Viewport.ViewDirection * targetDistance;
+                else
+                    TargetPoint += positionBeforeZoom - Viewport.ViewPosition;
                 Viewport.ViewPosition = position;
             }
         }

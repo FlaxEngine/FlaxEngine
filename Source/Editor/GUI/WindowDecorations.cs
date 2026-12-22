@@ -43,6 +43,11 @@ public class WindowDecorations : ContainerControl
     }
 
     /// <summary>
+    /// Gets the left edge of the native window-button group after layout.
+    /// </summary>
+    protected float ContentRight { get; private set; }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="WindowDecorations"/> class.
     /// </summary>
     /// <param name="window">The window.</param>
@@ -212,8 +217,8 @@ public class WindowDecorations : ContainerControl
         }
 
         pos /= dpiScale; // The position should not be DPI adjusted in control space
-        var controlUnderMouse = GetChildAt(pos, control => control != _title);
-        if (_title.Bounds.Contains(pos) && controlUnderMouse == null)
+        var controlUnderMouse = GetChildAt(pos, control => control != _title && control.AutoFocus);
+        if (_title.Bounds.Contains(ref pos) && controlUnderMouse == null)
             return WindowHitCodes.Caption;
 
         return WindowHitCodes.Client;
@@ -225,7 +230,7 @@ public class WindowDecorations : ContainerControl
         // These may not work with main window due to SDL not passing mouse events
         // when interacting with hit tests on caption area...
 
-        if (Title.Bounds.Contains(location) && button == MouseButton.Left)
+        if (Title.Bounds.Contains(ref location) && button == MouseButton.Left)
         {
             if (_window.IsMaximized)
                 _window.Restore();
@@ -233,7 +238,7 @@ public class WindowDecorations : ContainerControl
                 _window.Maximize();
             return true;
         }
-        else if (Icon.Bounds.Contains(location) && button == MouseButton.Left)
+        else if (Icon.Bounds.Contains(ref location) && button == MouseButton.Left)
         {
             _window.Close(ClosingReason.User);
             return true;
@@ -289,6 +294,7 @@ public class WindowDecorations : ContainerControl
             _minimizeButton.X = rightMostButtonX - _minimizeButton.Width;
             rightMostButtonX = _minimizeButton.X;
         }
+        ContentRight = rightMostButtonX;
 
         // Title
         if (_title != null)
@@ -302,6 +308,7 @@ public class WindowDecorations : ContainerControl
     public override void Draw()
     {
         base.Draw();
+
         DrawBorders();
     }
 

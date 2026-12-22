@@ -452,12 +452,12 @@ namespace FlaxEditor.GUI
         /// <summary>
         /// The colors for the keyframe points.
         /// </summary>
-        protected Color[] Colors = Utilities.Utils.CurveKeyframesColors;
+        protected Color[] Colors = Utilities.EditorUtils.CurveKeyframesColors;
 
         /// <summary>
         /// The curve time/value axes tick steps.
         /// </summary>
-        protected double[] TickSteps = Utilities.Utils.CurveTickSteps;
+        protected double[] TickSteps = Utilities.EditorUtils.CurveTickSteps;
 
         /// <summary>
         /// The curve contents area.
@@ -1192,7 +1192,7 @@ namespace FlaxEditor.GUI
 
         private void DrawAxis(Float2 axis, Rectangle viewRect, float min, float max, float pixelRange)
         {
-            Utilities.Utils.DrawCurveTicks((decimal tick, double step, float strength) =>
+            Utilities.EditorUtils.DrawCurveTicks((decimal tick, double step, float strength) =>
             {
                 var p = PointFromKeyframes(axis * (float)tick, ref viewRect);
 
@@ -1231,8 +1231,8 @@ namespace FlaxEditor.GUI
         private Float2 GetGridSnap()
         {
             SetupGrid(out var min, out var max, out var pixelRange);
-            return new Float2(Utilities.Utils.GetCurveGridSnap(TickSteps, ref _tickStrengths, min.X, max.X, pixelRange.X),
-                              Utilities.Utils.GetCurveGridSnap(TickSteps, ref _tickStrengths, min.Y, max.Y, pixelRange.Y));
+            return new Float2(Utilities.EditorUtils.GetCurveGridSnap(TickSteps, ref _tickStrengths, min.X, max.X, pixelRange.X),
+                              Utilities.EditorUtils.GetCurveGridSnap(TickSteps, ref _tickStrengths, min.Y, max.Y, pixelRange.Y));
         }
 
         /// <summary>

@@ -59,7 +59,7 @@ namespace FlaxEditor.Windows.Assets
                 {
                     var window = ((TexturePropertiesProxy)Values[0])._window;
                     var texture = window?.Asset;
-                    if (Utilities.Utils.OnAssetProperties(layout, texture))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, texture))
                         return;
 
                     // Texture info
@@ -69,7 +69,7 @@ namespace FlaxEditor.Windows.Assets
                     general.Label(textureFormat != gpuFormat && gpuFormat != PixelFormat.Unknown ? $"Format: {textureFormat} ({gpuFormat})" : $"Format: {textureFormat}");
                     general.Label(string.Format("Size: {0}x{1}", texture.Width, texture.Height)).AddCopyContextMenu();
                     general.Label("Mip levels: " + texture.MipLevels);
-                    general.Label("Memory usage: " + Utilities.Utils.FormatBytesCount(texture.TotalMemoryUsage)).AddCopyContextMenu();
+                    general.Label("Memory usage: " + Utilities.EditorUtils.FormatBytesCount(texture.TotalMemoryUsage)).AddCopyContextMenu();
 
                     // Texture properties
                     var properties = layout.Group("Properties");
@@ -148,7 +148,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var group = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(group, proxy._window.Item as BinaryAssetItem);
+                    Utilities.EditorUtils.CreateImportPathUI(group, proxy._window.Item as BinaryAssetItem, proxy._window._reimportButton);
 
                     // Reimport
                     layout.Space(5);
@@ -229,7 +229,7 @@ namespace FlaxEditor.Windows.Assets
             }
         }
         private readonly SplitPanel _split;
-        private readonly ToolStripButton _saveButton;
+        private readonly ToolStripButton _reimportButton;
         private bool _isWaitingForLoad;
 
         /// <summary>
@@ -281,8 +281,7 @@ namespace FlaxEditor.Windows.Assets
             _tabs.AddTab(new ImportTab(this));
 
             // Toolstrip
-            _saveButton = _toolstrip.AddButton(Editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
-            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
             _toolstrip.AddButton(Editor.Icons.Generic_CenterView, _preview.CenterView).LinkTooltip("Center view", ref editor.Options.Options.Input.ShowEditorContents);
 
@@ -315,14 +314,6 @@ namespace FlaxEditor.Windows.Assets
         {
             // Invalidate data
             _isWaitingForLoad = true;
-        }
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
         }
 
         /// <inheritdoc />

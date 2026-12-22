@@ -128,8 +128,10 @@ public:
     int32 FramesSinceClear = 0;
     uint32 MemoryUsage = 0;
     Int3 ProbeCounts = Int3::Zero;
+    Vector3 ViewOrigin = Vector3::Zero;
     GPUTexture* ProbesTrace = nullptr; // Probes ray tracing: (RGB: hit radiance, A: hit distance)
     GPUTexture* ProbesData = nullptr; // Probes data: (RGB: probe-space offset, A: state/data)
+    GPUTexture* ProbesDataScratch = nullptr; // Alternate target for inactive-probe jump flooding
     GPUTexture* ProbesIrradiance = nullptr; // Probes irradiance (RGB: sRGB color)
     GPUTexture* ProbesRadiance = nullptr; // Probes radiance (RGB: HDR color)
     GPUTexture* ProbesDistance = nullptr; // Probes distance (R: mean distance, G: mean distance^2)
@@ -151,11 +153,13 @@ public:
     {
         RenderTargetPool::Release(ProbesTrace);
         RenderTargetPool::Release(ProbesData);
+        RenderTargetPool::Release(ProbesDataScratch);
         RenderTargetPool::Release(ProbesIrradiance);
         RenderTargetPool::Release(ProbesRadiance);
         RenderTargetPool::Release(ProbesDistance);
         ProbesTrace = nullptr;
         ProbesData = nullptr;
+        ProbesDataScratch = nullptr;
         ProbesIrradiance = nullptr;
         ProbesRadiance = nullptr;
         ProbesDistance = nullptr;
@@ -432,6 +436,29 @@ bool DynamicDiffuseGlobalIlluminationPass::Get(const RenderBuffers* buffers, Bin
 
 bool DynamicDiffuseGlobalIlluminationPass::RenderInner(RenderContext& renderContext, GPUContext* context, DDGICustomBuffer& ddgiData)
 {
+    // Keep the persistent probe grid and its published previous-frame constants in the
+    // current camera-relative coordinate system before rendering dependencies. The Global
+    // Surface Atlas can sample the previous DDGI result for multi-bounce lighting, so letting
+    // it observe old DDGI coordinates with the new view origin causes a one-frame light flash.
+    if (ddgiData.CascadesCount != 0 && ddgiData.ViewOrigin != renderContext.View.Origin)
+    {
+        const Float3 originDelta = (Float3)(renderContext.View.Origin - ddgiData.ViewOrigin);
+        for (int32 cascadeIndex = 0; cascadeIndex < ddgiData.CascadesCount; cascadeIndex++)
+        {
+            ddgiData.Cascades[cascadeIndex].ProbesOrigin -= originDelta;
+            auto& probesOrigin = ddgiData.Result.Constants.ProbesOriginAndSpacing[cascadeIndex];
+            probesOrigin.X -= originDelta.X;
+            probesOrigin.Y -= originDelta.Y;
+            probesOrigin.Z -= originDelta.Z;
+            auto& blendOrigin = ddgiData.Result.Constants.BlendOrigin[cascadeIndex];
+            blendOrigin.X -= originDelta.X;
+            blendOrigin.Y -= originDelta.Y;
+            blendOrigin.Z -= originDelta.Z;
+        }
+        ddgiData.Result.Constants.ViewPos -= originDelta;
+    }
+    ddgiData.ViewOrigin = renderContext.View.Origin;
+
     // Render Global SDF and Global Surface Atlas for software raytracing
     GlobalSignDistanceFieldPass::BindingData bindingDataSDF;
     if (GlobalSignDistanceFieldPass::Instance()->Render(renderContext, context, bindingDataSDF))
@@ -552,6 +579,7 @@ bool DynamicDiffuseGlobalIlluminationPass::RenderInner(RenderContext& renderCont
         desc.Flags = GPUTextureFlags::ShaderResource | GPUTextureFlags::UnorderedAccess;
         INIT_TEXTURE(ProbesTrace, PixelFormat::R16G16B16A16_Float, probeRaysCount, Math::Min(probesCountCascade, DDGI_TRACE_RAYS_PROBES_COUNT_LIMIT));
         INIT_TEXTURE(ProbesData, PixelFormat::R8G8B8A8_SNorm, probesCountTotalX, probesCountTotalY);
+        INIT_TEXTURE(ProbesDataScratch, PixelFormat::R8G8B8A8_SNorm, probesCountTotalX, probesCountTotalY);
         // TODO: add BC6H compression to probes data (https://github.com/knarkowicz/GPURealTimeBC6H)
         INIT_TEXTURE(ProbesIrradiance, PixelFormat::R11G11B10_Float, probesCountTotalX * (DDGI_PROBE_RESOLUTION_IRRADIANCE + 2), probesCountTotalY * (DDGI_PROBE_RESOLUTION_IRRADIANCE + 2));
         if (withRadiance)
@@ -758,18 +786,26 @@ bool DynamicDiffuseGlobalIlluminationPass::RenderInner(RenderContext& renderCont
             // For inactive probes, search nearby ones to find the closest valid for quick fallback when sampling irradiance
             {
                 PROFILE_GPU_CPU_NAMED("Update Inactive Probes");
-                // TODO: this could run within GPUComputePass during Trace Rays or Update Probes to overlap compute works (just move StepSize to other Cb to avoid data overlaps)
-                context->BindUA(0, ddgiData.Result.ProbesData);
+                // Each step reads a complete snapshot; workgroup barriers cannot order
+                // reads and writes to neighboring probes in other workgroups.
+                auto* source = ddgiData.Result.ProbesData;
+                auto* target = ddgiData.ProbesDataScratch->View();
                 Data1 data;
                 data.CascadeIndex = cascadeIndex;
-                int32 iterations = Math::CeilToInt(Math::Log2((float)Math::Min(probesCounts.MaxValue(), DDGI_PROBE_EMPTY_AREA_DENSITY) + 1.0f));
-                for (int32 i = iterations - 1; i >= 0; i--)
+                const int32 iterations = Math::CeilToInt(Math::Log2((float)Math::Min(probesCounts.MaxValue(), DDGI_PROBE_EMPTY_AREA_DENSITY) + 1.0f));
+                // Repeat the finest step if needed to leave the result in ProbesData.
+                const int32 passes = iterations + (iterations & 1);
+                for (int32 i = 0; i < passes; i++)
                 {
-                    data.StepSize = Math::FloorToInt(Math::Pow(2, (float)i) + 0.5f); // Jump Flood step size
+                    data.StepSize = 1 << Math::Max(iterations - 1 - i, 0);
+                    context->BindSR(0, source);
+                    context->BindUA(0, target);
                     context->UpdateCB(_cb1, &data);
                     context->Dispatch(_csUpdateInactiveProbes, threadGroupsX, 1, 1);
+                    context->ResetSR();
+                    context->ResetUA();
+                    Swap(source, target);
                 }
-                context->ResetUA();
             }
 
             // Update probes in batches so ProbesTrace texture can be smaller

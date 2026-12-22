@@ -24,6 +24,9 @@ namespace FlaxEditor.Content
         }
 
         /// <inheritdoc />
+        public override bool EditorDropLivePreview => true;
+
+        /// <inheritdoc />
         public override bool OnEditorDrag(object context)
         {
             return true;

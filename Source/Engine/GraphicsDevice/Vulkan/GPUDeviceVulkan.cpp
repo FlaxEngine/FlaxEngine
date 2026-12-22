@@ -1549,7 +1549,26 @@ bool VulkanPlatformBase::SaveCache(const String& folder, const Char* filename, c
 {
     String path = folder / filename;
     LOG(Info, "Saving Vulkan cache to file '{}' ({} kB)", path, data.Count() / 1024);
-    return File::WriteAllBytes(path, data);
+
+    // Use a temporary file to avoid broken cache when program crashes during write operation
+    String tempPath = path + TEXT(".tmp");
+    if (File::WriteAllBytes(tempPath, data))
+        return false;
+    if (FileSystem::MoveFile(path, tempPath, true))
+    {
+        LOG(Warning, "Failed to move Vulkan cache temp file into place: '{}'", tempPath);
+        return true;
+    }
+    return false;
+}
+
+bool VulkanPlatformBase::ValidatePipelineCacheBlob(const void* data, uint32 dataSize)
+{
+    if (dataSize < sizeof(VkPipelineCacheHeaderVersionOne))
+        return false;
+    const auto* header = (const VkPipelineCacheHeaderVersionOne*)data;
+    return header->headerSize == sizeof(VkPipelineCacheHeaderVersionOne) &&
+           header->headerVersion == VK_PIPELINE_CACHE_HEADER_VERSION_ONE;
 }
 
 #if VULKAN_USE_PIPELINE_CACHE
@@ -2111,11 +2130,25 @@ bool GPUDeviceVulkan::Init()
         PROFILE_CPU_NAMED("PipelineCache");
         Array<uint8> data;
         VulkanPlatform::LoadCache(GPU_CACHE_FOLDER, TEXT("VulkanPipeline.cache"), data);
+        // Only trust the blob when it carries a valid Vulkan pipeline cache header: a
+        // truncated or corrupt file can make the driver lose the device when pipelines are
+        // later compiled from it (launch-time VK_ERROR_DEVICE_LOST that repeats until the
+        // cache file is deleted by hand).
+        const bool blobValid = VulkanPlatformBase::ValidatePipelineCacheBlob(data.Get(), data.Count());
+        if (data.Count() > 0 && !blobValid)
+            LOG(Warning, "Discarding corrupt Vulkan pipeline cache (bad header)");
         VkPipelineCacheCreateInfo pipelineCacheCreateInfo;
         RenderToolsVulkan::ZeroStruct(pipelineCacheCreateInfo, VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO);
-        pipelineCacheCreateInfo.initialDataSize = data.Count();
-        pipelineCacheCreateInfo.pInitialData = data.Count() > 0 ? data.Get() : nullptr;
-        const VkResult result = vkCreatePipelineCache(Device, &pipelineCacheCreateInfo, nullptr, &PipelineCache);
+        pipelineCacheCreateInfo.initialDataSize = blobValid ? data.Count() : 0;
+        pipelineCacheCreateInfo.pInitialData = blobValid ? data.Get() : nullptr;
+        VkResult result = vkCreatePipelineCache(Device, &pipelineCacheCreateInfo, nullptr, &PipelineCache);
+        if (result != VK_SUCCESS && blobValid)
+        {
+            LOG(Warning, "Pipeline cache rejected ({}), retrying with an empty cache", (int32)result);
+            PipelineCache = VK_NULL_HANDLE;
+            RenderToolsVulkan::ZeroStruct(pipelineCacheCreateInfo, VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO);
+            result = vkCreatePipelineCache(Device, &pipelineCacheCreateInfo, nullptr, &PipelineCache);
+        }
         LOG_VULKAN_RESULT(result);
         PipelineCacheSaveTime = Platform::GetTimeSeconds();
     }
@@ -2287,6 +2320,12 @@ bool GPUDeviceVulkan::GetQueryResult(uint64 queryID, uint64& result, bool wait)
     query.Raw = queryID;
     auto pool = QueryPools[query.PoolIndex];
 
+    // Bound on the blocking wait below. A saturated GPU can leave a query unresolved for
+    // minutes; blocking forever turns a rendering hiccup into a hang (observed: editor main
+    // thread stuck in this Yield loop under an external GPU load, every other thread idle).
+    // Normal resolution is sub-millisecond, so this budget only bites in pathological cases.
+    const double blockingWaitStart = Platform::GetTimeSeconds();
+
 RETRY:
     bool hasData;
     uint64 resultSecondary;
@@ -2323,8 +2362,14 @@ RETRY:
 
     if (!hasData && wait)
     {
-        // Wait until data is ready
-        // TODO: use VK_QUERY_RESULT_WAIT_BIT maybe?
+        // Wait until data is ready, but not forever: report "no result" past the budget and
+        // leave `result` untouched so callers fail open. Occlusion culling pre-sets its result
+        // to visible for exactly this case (HardwareOcclusionCulling.cpp: "assume visible if
+        // query failed"); ModelTool and GPUTimerQuery already handle a false return. Note that
+        // VK_QUERY_RESULT_WAIT_BIT would NOT fix the hang: it blocks the caller thread too,
+        // inside the driver, with no timeout - a quieter spin, not a shorter one.
+        if (Platform::GetTimeSeconds() - blockingWaitStart > 0.01)
+            return false;
         Platform::Yield();
         goto RETRY;
     }

@@ -22,7 +22,7 @@ namespace FlaxEngine
             Default = 0,
 
             /// <summary>
-            /// The none formatting. The enum items names won't be modified.
+            /// Disables formatting. The enum items names won't be modified.
             /// </summary>
             None = 1,
         }

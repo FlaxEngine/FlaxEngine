@@ -95,8 +95,8 @@ namespace FlaxEditor.Windows.Assets
                         group.Label("Format: " + audio.Format);
                         group.Label("Length: " + (Mathf.CeilToInt(audio.Length * 100.0f) / 100.0f) + "s");
                         group.Label(string.Format("{0}kHz, channels: {1}, bit depth: {2}", info.SampleRate / 1000, info.NumChannels, info.BitDepth));
-                        group.Label("Original size: " + Utilities.Utils.FormatBytesCount((ulong)originalSize));
-                        group.Label("Imported size: " + Utilities.Utils.FormatBytesCount((ulong)importedSize));
+                        group.Label("Original size: " + Utilities.EditorUtils.FormatBytesCount((ulong)originalSize));
+                        group.Label("Imported size: " + Utilities.EditorUtils.FormatBytesCount((ulong)importedSize));
                         group.Label("Compression ratio: " + Mathf.CeilToInt((float)importedSize / originalSize * 100.0f) + "%");
                     }
 
@@ -104,7 +104,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var pathGroup = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem);
+                    Utilities.EditorUtils.CreateImportPathUI(pathGroup, window.Item as BinaryAssetItem, window._reimportButton);
 
                     layout.Space(5);
                     var reimportButton = layout.Button("Reimport");
@@ -170,6 +170,7 @@ namespace FlaxEditor.Windows.Assets
         private readonly CustomEditorPresenter _propertiesEditor;
         private readonly ToolStripButton _playButton;
         private readonly ToolStripButton _pauseButton;
+        private readonly ToolStripButton _reimportButton;
         private EditorScene _previewScene;
         private AudioSource _previewSource;
 
@@ -205,7 +206,7 @@ namespace FlaxEditor.Windows.Assets
             _propertiesEditor.Select(_properties);
 
             // Toolstrip
-            _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item)).LinkTooltip("Reimport");
+            _reimportButton = _toolstrip.AddButton(Editor.Icons.Generic_Import, () => Editor.ContentImporting.Reimport((BinaryAssetItem)Item));
             _toolstrip.AddSeparator();
             _playButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Generic_Play, OnPlay).LinkTooltip("Play/stop audio (F5)");
             _pauseButton = (ToolStripButton)_toolstrip.AddButton(Editor.Icons.Generic_Pause, OnPause).LinkTooltip("Pause audio (F6)");

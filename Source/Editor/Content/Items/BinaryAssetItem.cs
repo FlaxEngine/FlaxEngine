@@ -97,6 +97,12 @@ namespace FlaxEditor.Content
                 sb.Append("Mip Levels: ").Append(asset.MipLevels).AppendLine();
             }
         }
+
+        /// <inheritdoc />
+        public override void OnEditorDragStart()
+        {
+            // Don't preload textures on drag
+        }
     }
 
     /// <summary>
@@ -110,6 +116,9 @@ namespace FlaxEditor.Content
         : base(path, ref id, typeName, type, ContentItemSearchFilter.Model)
         {
         }
+
+        /// <inheritdoc />
+        public override bool EditorDropLivePreview => true;
 
         /// <inheritdoc />
         public override bool OnEditorDrag(object context)
@@ -161,6 +170,9 @@ namespace FlaxEditor.Content
         : base(path, ref id, typeName, type, ContentItemSearchFilter.Model)
         {
         }
+
+        /// <inheritdoc />
+        public override bool EditorDropLivePreview => true;
 
         /// <inheritdoc />
         public override bool OnEditorDrag(object context)

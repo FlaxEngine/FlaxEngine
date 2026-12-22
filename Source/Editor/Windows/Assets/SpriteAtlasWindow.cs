@@ -834,7 +834,7 @@ namespace FlaxEditor.Windows.Assets
             var atlas = (SpriteAtlas)Asset;
             var sprite = new Sprite
             {
-                Name = Utilities.Utils.IncrementNameNumber("Sprite", name => atlas.Sprites.All(s => s.Name != name)),
+                Name = Utilities.EditorUtils.IncrementNameNumber("Sprite", name => atlas.Sprites.All(s => s.Name != name)),
                 Area = new Rectangle(Float2.Zero, Float2.One),
             };
             var spritesBefore = atlas.Sprites;

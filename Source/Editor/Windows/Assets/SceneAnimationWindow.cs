@@ -611,7 +611,6 @@ namespace FlaxEditor.Windows.Assets
         }
 
         private SceneAnimationTimeline _timeline;
-        private ToolStripButton _saveButton;
         private ToolStripButton _undoButton;
         private ToolStripButton _redoButton;
         private ToolStripButton _previewButton;
@@ -664,7 +663,6 @@ namespace FlaxEditor.Windows.Assets
 
             // Toolstrip
             var icons = Editor.Icons;
-            _saveButton = _toolstrip.AddButton(icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
             _toolstrip.AddSeparator();
             _undoButton = _toolstrip.AddButton(icons.Generic_Undo, _undo.PerformUndo).LinkTooltip("Undo", ref inputOptions.Undo);
             _redoButton = _toolstrip.AddButton(icons.Generic_Redo, _undo.PerformRedo).LinkTooltip("Redo", ref inputOptions.Redo);
@@ -871,7 +869,6 @@ namespace FlaxEditor.Windows.Assets
         /// <inheritdoc />
         protected override void UpdateToolstrip()
         {
-            _saveButton.Enabled = IsEdited;
             _undoButton.Enabled = _undo.CanUndo;
             _redoButton.Enabled = _undo.CanRedo;
             _previewButton.Enabled = Level.IsAnySceneLoaded && Editor.StateMachine.IsEditMode;
@@ -1061,7 +1058,6 @@ namespace FlaxEditor.Windows.Assets
 
             _timeline = null;
             _saveButton = null;
-            _undoButton = null;
             _redoButton = null;
             _renderButton = null;
             _previewPlayerPicker = null;

@@ -228,7 +228,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (MeshesPropertiesProxyBase)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
                     proxy._materialSlotComboBoxes.Clear();
                     proxy._isolateCheckBoxes.Clear();
@@ -321,7 +321,7 @@ namespace FlaxEditor.Windows.Assets
                             lodMemory += memory;
                         }
 
-                        group.Label(string.Format($"Triangles: {{0:N0}}   Vertices: {{1:N0}}   Memory: {Utilities.Utils.FormatBytesCount(lodMemory)}", triangleCount, vertexCount)).AddCopyContextMenu();
+                        group.Label(string.Format($"Triangles: {{0:N0}}   Vertices: {{1:N0}}   Memory: {Utilities.EditorUtils.FormatBytesCount(lodMemory)}", triangleCount, vertexCount)).AddCopyContextMenu();
                         group.Label("Size: " + lod.Box.Size).AddCopyContextMenu();
                         var screenSize = group.FloatValue("Screen Size", "The screen size to switch LODs. Bottom limit of the model screen size to render this LOD.");
                         screenSize.ValueBox.MinValue = 0.0f;
@@ -337,7 +337,7 @@ namespace FlaxEditor.Windows.Assets
                         for (int meshIndex = 0; meshIndex < meshes.Length; meshIndex++)
                         {
                             var mesh = meshes[meshIndex];
-                            group.Label($"Mesh {meshIndex} (tris: {mesh.TriangleCount:N0}, vert: {mesh.VertexCount:N0}, mem: {Utilities.Utils.FormatBytesCount(meshMemory[meshIndex])})").AddCopyContextMenu();
+                            group.Label($"Mesh {meshIndex} (tris: {mesh.TriangleCount:N0}, vert: {mesh.VertexCount:N0}, mem: {Utilities.EditorUtils.FormatBytesCount(meshMemory[meshIndex])})").AddCopyContextMenu();
 
                             // Material Slot
                             var materialSlot = group.ComboBox("Material Slot", "Material slot used by this mesh during rendering");
@@ -418,7 +418,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (MaterialsPropertiesProxyBase)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     base.Initialize(layout);
@@ -479,7 +479,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (UVsPropertiesProxyBase)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     base.Initialize(layout);
@@ -731,7 +731,7 @@ namespace FlaxEditor.Windows.Assets
                 public override void Initialize(LayoutElementsContainer layout)
                 {
                     var proxy = (ImportPropertiesProxyBase)Values[0];
-                    if (Utilities.Utils.OnAssetProperties(layout, proxy.Asset))
+                    if (Utilities.EditorUtils.OnAssetProperties(layout, proxy.Asset))
                         return;
 
                     var importSettingsGroup = layout.Group("Import Settings");
@@ -742,7 +742,7 @@ namespace FlaxEditor.Windows.Assets
 
                     // Creates the import path UI
                     var group = layout.Group("Import Path");
-                    Utilities.Utils.CreateImportPathUI(group, proxy.Window.Item as BinaryAssetItem);
+                    Utilities.EditorUtils.CreateImportPathUI(group, proxy.Window.Item as BinaryAssetItem);
 
                     var reimportButton = importSettingsGroup.Button("Reimport");
                     reimportButton.Button.Clicked += () => ((ImportPropertiesProxyBase)Values[0]).Reimport();
@@ -752,15 +752,12 @@ namespace FlaxEditor.Windows.Assets
 
         protected readonly SplitPanel _split;
         protected readonly Tabs _tabs;
-        protected readonly ToolStripButton _saveButton;
-
         private MeshesPropertiesProxyBase _meshProxy;
         protected ModelImportSettings _importSettings = new ModelImportSettings();
         protected bool _refreshOnLODsLoaded;
         protected bool _skipEffectsGuiEvents;
         protected int _isolateIndex = -1;
         protected int _highlightIndex = -1;
-
         protected MeshDataCache _meshData;
 
         /// <inheritdoc />
@@ -768,9 +765,6 @@ namespace FlaxEditor.Windows.Assets
         : base(editor, item)
         {
             var inputOptions = Editor.Options.Options.Input;
-
-            // Toolstrip
-            _saveButton = _toolstrip.AddButton(editor.Icons.Generic_Save, Save).LinkTooltip("Save", ref inputOptions.Save);
 
             // Split Panel
             _split = new SplitPanel(Orientation.Horizontal, ScrollBars.None, ScrollBars.None)
@@ -797,14 +791,6 @@ namespace FlaxEditor.Windows.Assets
         /// Updates the highlight/isolate effects on a model asset.
         /// </summary>
         protected abstract void UpdateEffectsOnAsset();
-
-        /// <inheritdoc />
-        protected override void UpdateToolstrip()
-        {
-            _saveButton.Enabled = IsEdited;
-
-            base.UpdateToolstrip();
-        }
 
         /// <inheritdoc />
         protected override void UnlinkItem()

@@ -101,9 +101,9 @@ namespace FlaxEditor.Modules
         public DebugLogWindow DebugLogWin;
 
         /// <summary>
-        /// The output log window.
+        /// The console window.
         /// </summary>
-        public OutputLogWindow OutputLogWin;
+        public ConsoleWindow ConsoleWin;
 
         /// <summary>
         /// The toolbox window.
@@ -602,7 +602,7 @@ namespace FlaxEditor.Modules
                     MessageBox.Show("Cannot use the empty name.");
                     return;
                 }
-                if (Utilities.Utils.HasInvalidPathChar(name))
+                if (Utilities.EditorUtils.HasInvalidPathChar(name))
                 {
                     MessageBox.Show("Cannot use this name. It contains one or more invalid characters.");
                     return;
@@ -764,7 +764,7 @@ namespace FlaxEditor.Modules
                 settings.StartPosition = WindowStartPosition.CenterScreen;
                 settings.ShowAfterFirstPaint = true;
 
-                if (Utilities.Utils.UseCustomWindowDecorations(isMainWindow: true))
+                if (Utilities.EditorUtils.UseCustomWindowDecorations(isMainWindow: true))
                 {
                     settings.HasBorder = false;
 #if PLATFORM_WINDOWS && !PLATFORM_SDL
@@ -795,7 +795,7 @@ namespace FlaxEditor.Modules
             PropertiesWin = new PropertiesWindow(Editor);
             SceneWin = new SceneTreeWindow(Editor);
             DebugLogWin = new DebugLogWindow(Editor);
-            OutputLogWin = new OutputLogWindow(Editor);
+            ConsoleWin = new ConsoleWindow(Editor);
             ToolboxWin = new ToolboxWindow(Editor);
             GraphicsQualityWin = new GraphicsQualityWindow(Editor);
             GameCookerWin = new GameCookerWindow(Editor);

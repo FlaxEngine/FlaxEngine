@@ -54,7 +54,7 @@ namespace FlaxEditor.Windows.Profiler
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
                 Offsets = Margin.Zero,
                 Height = SingleChart.DefaultHeight,
-                FormatSample = v => Utilities.Utils.FormatBytesCount((ulong)v),
+                FormatSample = v => Utilities.EditorUtils.FormatBytesCount((ulong)v),
                 Parent = mainPanel,
             };
             _memoryUsageChart.SelectedSampleChanged += OnSelectedSampleChanged;
@@ -110,7 +110,7 @@ namespace FlaxEditor.Windows.Profiler
                         Title = "Memory Usage",
                         TitleBackgroundColor = headerColor,
                         TitleColor = textColor,
-                        FormatValue = v => Utilities.Utils.FormatBytesCount((ulong)v),
+                        FormatValue = v => Utilities.EditorUtils.FormatBytesCount((ulong)v),
                     },
                 },
                 Parent = layout,

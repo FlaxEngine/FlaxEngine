@@ -37,7 +37,7 @@ void WindowsGame::InitMainWindowSettings(CreateWindowSettings& settings)
 
     // Windowed mode
     settings.HasBorder = windowMode == GameWindowMode::Windowed || windowMode == GameWindowMode::Fullscreen;
-    settings.AllowMinimize = platformSettings->ResizableWindow;
+    settings.AllowMinimize = windowMode == GameWindowMode::Windowed || windowMode == GameWindowMode::Borderless;
 }
 
 bool WindowsGame::Init()

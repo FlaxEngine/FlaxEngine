@@ -176,7 +176,7 @@ namespace FlaxEditor.GUI.Timeline.Tracks
                 if (SubTracks.Any(x => x is IObjectTrack y && y.Object as SceneObject == script))
                     continue;
 
-                var name = Utilities.Utils.GetPropertyNameUI(script.GetType().Name);
+                var name = Utilities.EditorUtils.GetPropertyNameUI(script.GetType().Name);
                 menu.AddButton(name, OnAddScriptTrack).Tag = script;
             }
         }
@@ -200,7 +200,7 @@ namespace FlaxEditor.GUI.Timeline.Tracks
                 {
                     var b = menu.AddButton("Select " + actorNode.Actor, OnClickedSelectActor);
                     b.Tag = actorNode.Actor;
-                    b.TooltipText = Utilities.Utils.GetTooltip(actorNode.Actor);
+                    b.TooltipText = Utilities.EditorUtils.GetTooltip(actorNode.Actor);
                 }
             }
             menu.AddButton("Retarget...", OnClickedSelect).TooltipText = "Opens actor picker dialog to select the target actor for this track";
