@@ -185,7 +185,7 @@ void RenderView::SetProjector(float nearPlane, float farPlane, const Float3& pos
 
     // Create view matrix
     Direction = direction;
-    Matrix::LookAt(Position, Position + Direction, up, View);
+    Matrix::LookTo(Position, Direction, up, View);
     Matrix::Invert(View, IV);
 
     // Compute frustum matrix
