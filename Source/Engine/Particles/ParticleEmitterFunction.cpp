@@ -18,6 +18,10 @@ void InitParticleEmitterFunctionCall(const Guid& assetId, AssetReference<Asset>&
     asset = function;
     if (function)
     {
+#if USE_EDITOR
+        ScopeLock lock(function->Locker);
+#endif
+
         // Insert any used particle data into the calling graph
         for (const ParticleAttribute& e : function->Graph.Layout.Attributes)
         {
