@@ -183,7 +183,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 tree.Select(typeNode);
             if (addItems)
             {
-                var items = GenericEditor.GetItemsForType(type, type.IsClass, true, true);
+                var items = GenericEditor.GetItemsForType(this, type, type.IsClass, true, true);
                 foreach (var item in items)
                 {
                     if (typed && !typed.IsAssignableFrom(item.Info.ValueType))

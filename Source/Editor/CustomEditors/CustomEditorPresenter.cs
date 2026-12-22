@@ -42,6 +42,11 @@ namespace FlaxEditor.CustomEditors
         /// Enables using icons on group panels.
         /// </summary>
         UseIcons = 1 << 3,
+
+        /// <summary>
+        /// Enables debug mode of the properties display (eg. shows hidden properties and other debug features).
+        /// </summary>
+        Debug = 1 << 4,
     }
 
     /// <summary>

@@ -124,7 +124,8 @@ namespace FlaxEditor.CustomEditors.Editors
             /// </summary>
             /// <param name="info">The reflection information.</param>
             /// <param name="attributes">The attributes.</param>
-            public ItemInfo(ScriptMemberInfo info, object[] attributes)
+            /// <param name="isDebugMode">Enables debug mode display.</param>
+            public ItemInfo(ScriptMemberInfo info, object[] attributes, bool isDebugMode = false)
             {
                 Info = info;
                 Order = (EditorOrderAttribute)attributes.FirstOrDefault(x => x is EditorOrderAttribute);
@@ -139,7 +140,7 @@ namespace FlaxEditor.CustomEditors.Editors
                 ExpandGroups = attributes.FirstOrDefault(x => x is ExpandGroupsAttribute) != null;
 
                 IsReadOnly |= !info.HasSet;
-                DisplayName = Display?.Name ?? Utilities.EditorUtils.GetPropertyNameUI(info.Name);
+                DisplayName = isDebugMode ? info.Name : (Display?.Name ?? Utilities.EditorUtils.GetPropertyNameUI(info.Name));
                 var editor = Editor.Instance;
                 TooltipText = editor.CodeDocs.GetTooltip(info, attributes);
                 _membersOrder = editor.Options.Options.General.ScriptMembersOrder;
@@ -268,21 +269,23 @@ namespace FlaxEditor.CustomEditors.Editors
         /// <returns>The items.</returns>
         protected virtual List<ItemInfo> GetItemsForType(ScriptType type)
         {
-            return GetItemsForType(type, type.IsClass, true);
+            return GetItemsForType(this, type, type.IsClass, true);
         }
 
         /// <summary>
         /// Gets the items for the type
         /// </summary>
+        /// <param name="caller">The calling editor.</param>
         /// <param name="type">The type.</param>
         /// <param name="useProperties">True if use type properties.</param>
         /// <param name="useFields">True if use type fields.</param>
         /// <param name="usePropertiesWithoutSetter">True if use type properties that have only getter method without setter method (aka read-only).</param>
         /// <returns>The items.</returns>
-        public static List<ItemInfo> GetItemsForType(ScriptType type, bool useProperties, bool useFields, bool usePropertiesWithoutSetter = false)
+        public static List<ItemInfo> GetItemsForType(CustomEditor caller, ScriptType type, bool useProperties, bool useFields, bool usePropertiesWithoutSetter = false)
         {
             var items = new List<ItemInfo>();
             var isPlayMode = Editor.IsPlayMode;
+            var isDebugMode = caller.Presenter.Features.HasFlag(FeatureFlags.Debug);
 
             if (useProperties)
             {
@@ -298,7 +301,7 @@ namespace FlaxEditor.CustomEditors.Editors
                         continue;
 
                     var attributes = p.GetAttributes(true);
-                    var showInEditor = attributes.Any(x => x is ShowInEditorAttribute);
+                    var showInEditor = attributes.Any(x => x is ShowInEditorAttribute) || isDebugMode;
 
                     // Skip properties without getter or setter
                     if (!p.HasGet || (!p.HasSet && !showInEditor && !usePropertiesWithoutSetter))
@@ -308,7 +311,7 @@ namespace FlaxEditor.CustomEditors.Editors
                     if ((!p.IsPublic && !showInEditor) || attributes.Any(x => x is HideInEditorAttribute hide && (!isPlayMode || !hide.ShowInPlayMode)))
                         continue;
 
-                    items.Add(new ItemInfo(p, attributes));
+                    items.Add(new ItemInfo(p, attributes, isDebugMode));
                 }
             }
 
@@ -321,12 +324,13 @@ namespace FlaxEditor.CustomEditors.Editors
                 {
                     var f = fields[i];
                     var attributes = f.GetAttributes(true);
+                    var showInEditor = attributes.Any(x => x is ShowInEditorAttribute) || isDebugMode;
 
                     // Skip hidden fields, handle special attributes
-                    if ((!f.IsPublic && !attributes.Any(x => x is ShowInEditorAttribute)) || attributes.Any(x => x is HideInEditorAttribute hide && (!isPlayMode || !hide.ShowInPlayMode)))
+                    if ((!f.IsPublic && !showInEditor) || attributes.Any(x => x is HideInEditorAttribute hide && (!isPlayMode || !hide.ShowInPlayMode)))
                         continue;
 
-                    items.Add(new ItemInfo(f, attributes));
+                    items.Add(new ItemInfo(f, attributes, isDebugMode));
                 }
             }
 

@@ -24,7 +24,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         protected override List<ItemInfo> GetItemsForType(ScriptType type)
         {
             // Show structure properties
-            return GetItemsForType(type, true, true);
+            return GetItemsForType(this, type, true, true);
         }
 
         /// <inheritdoc />

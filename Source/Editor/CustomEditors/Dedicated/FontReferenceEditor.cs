@@ -18,7 +18,7 @@ namespace FlaxEditor.CustomEditors.Dedicated
         protected override List<ItemInfo> GetItemsForType(ScriptType type)
         {
             // Show properties
-            return GetItemsForType(type, true, false);
+            return GetItemsForType(this, type, true, false);
         }
     }
 }
