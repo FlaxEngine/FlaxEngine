@@ -86,7 +86,7 @@ namespace FlaxEngine
             NonJitteredProjection = Projection;
             TemporalAAJitter = Float4.Zero;
 
-            // Create view matrix (LookTo with the direction: Position + Direction would round the direction far from the origin)
+            // Create view matrix
             Direction = direction;
             Matrix.LookTo(ref Position, ref Direction, ref up, out View);
 

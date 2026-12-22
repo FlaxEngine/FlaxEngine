@@ -183,7 +183,7 @@ void RenderView::SetProjector(float nearPlane, float farPlane, const Float3& pos
     NonJitteredProjection = Projection;
     Matrix::Invert(Projection, IP);
 
-    // Create view matrix (LookTo with the direction: Position + Direction would round the direction far from the origin)
+    // Create view matrix
     Direction = direction;
     Matrix::LookTo(Position, Direction, up, View);
     Matrix::Invert(View, IV);

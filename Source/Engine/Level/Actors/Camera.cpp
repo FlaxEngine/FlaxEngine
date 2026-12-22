@@ -319,7 +319,6 @@ void Camera::GetMatrices(Matrix& view, Matrix& projection, const Viewport& viewp
     Vector3 up;
     Vector3::Transform(Vector3::Up, GetOrientation(), up);
     Real4x4 viewResult;
-    // LookTo with the direction: LookAt(position, position + direction) would round the direction to the precision of a position far from the origin
     Real4x4::LookTo(position, direction, up, viewResult);
     view = Matrix(viewResult);
 }
