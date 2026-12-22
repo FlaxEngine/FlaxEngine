@@ -272,26 +272,6 @@ float3 TransformParticleVector(float3 input)
 	return mul(float4(input, 0.0f), ToMatrix4x4(WorldMatrixInverseTransposed)).xyz;
 }
 
-@8
-
-// Get material properties function (for vertex shader)
-Material GetMaterialVS(MaterialInput input)
-{
-@5
-}
-
-// Get material properties function (for domain shader)
-Material GetMaterialDS(MaterialInput input)
-{
-@6
-}
-
-// Get material properties function (for pixel shader)
-Material GetMaterialPS(MaterialInput input)
-{
-@4
-}
-
 // Calculates the transform matrix from mesh tangent space to local space
 half3x3 CalcTangentToLocal(ModelInput input)
 {
@@ -313,7 +293,34 @@ float3 GetParticlePosition(uint particleIndex)
 	return TransformParticlePosition(GetParticleVec3(particleIndex, PositionOffset));
 }
 
+@8
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_VS)
+// Get material properties function (for vertex shader)
+Material GetMaterialVS(MaterialInput input)
+{
+@5
+}
+#endif
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_DS)
+// Get material properties function (for domain shader)
+Material GetMaterialDS(MaterialInput input)
+{
+@6
+}
+#endif
+
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+// Get material properties function (for pixel shader)
+Material GetMaterialPS(MaterialInput input)
+{
+@4
+}
+#endif
+
 // Vertex Shader function for Sprite Rendering
+#if !defined(MATERIAL_HOOK_VS_SPRITE)
 META_VS(true, FEATURE_LEVEL_ES2)
 VertexOutput VS_Sprite(SpriteInput input, uint particleIndex : SV_InstanceID)
 {
@@ -441,8 +448,10 @@ VertexOutput VS_Sprite(SpriteInput input, uint particleIndex : SV_InstanceID)
 
 	return output;
 }
+#endif
 
 // Vertex Shader function for Model Rendering
+#if !defined(MATERIAL_HOOK_VS_MODEL)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_VS_IN_ELEMENT(POSITION, 0, R32G32B32_FLOAT,   0, 0,     PER_VERTEX, 0, true)
 META_VS_IN_ELEMENT(TEXCOORD, 0, R16G16_FLOAT,      1, 0,     PER_VERTEX, 0, true)
@@ -559,8 +568,10 @@ VertexOutput VS_Model(ModelInput input, uint particleIndex : SV_InstanceID)
 
 	return output;
 }
+#endif
 
 // Vertex Shader function for Ribbon Rendering
+#if !defined(MATERIAL_HOOK_VS_RIBBON)
 META_VS(true, FEATURE_LEVEL_ES2)
 META_VS_IN_ELEMENT(TEXCOORD, 0, R32_UINT,  0, 0,     PER_VERTEX, 0, true)
 META_VS_IN_ELEMENT(TEXCOORD, 1, R32_UINT,  0, ALIGN, PER_VERTEX, 0, true)
@@ -665,14 +676,20 @@ VertexOutput VS_Ribbon(RibbonInput input, uint vertexIndex : SV_VertexID)
 
 	return output;
 }
+#endif
 
 // Pixel Shader function for Depth Pass
+#if !defined(MATERIAL_HOOK_PS_DEPTH)
 META_PS(true, FEATURE_LEVEL_ES2)
 void PS_Depth(PixelInput input)
 {
 	// Get material parameters
 	MaterialInput materialInput = GetMaterialInput(input);
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Perform per pixel clipping
 #if MATERIAL_MASKED
@@ -682,6 +699,7 @@ void PS_Depth(PixelInput input)
 	clip(material.Opacity - MATERIAL_OPACITY_THRESHOLD);
 #endif
 }
+#endif
 
 #if _PS_QuadOverdraw
 

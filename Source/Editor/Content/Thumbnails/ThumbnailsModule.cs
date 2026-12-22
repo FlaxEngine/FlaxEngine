@@ -521,7 +521,7 @@ namespace FlaxEditor.Content.Thumbnails
         private ThumbnailRequest GetReadyRequest(int maxChecks)
         {
             maxChecks = Mathf.Min(maxChecks, _requests.Count);
-            for (int i = 0; i < maxChecks; i++)
+            for (int i = 0; i < maxChecks && i < _requests.Count; i++)
             {
                 var request = _requests[i];
                 try
@@ -533,7 +533,10 @@ namespace FlaxEditor.Content.Thumbnails
                 {
                     Editor.LogWarning($"Failed to prepare thumbnail rendering for {request.Item.ShortName}.");
                     Editor.LogWarning(ex);
-                    _requests.RemoveAt(i--);
+
+                    // Drop the request and release the reference to the item (otherwise the item would keep a reference to a request that is gone - see ContentItem.AddReference)
+                    RemoveRequest(request);
+                    i--;
                 }
             }
 
@@ -641,14 +644,19 @@ namespace FlaxEditor.Content.Thumbnails
                             }
                             else if (request.State == ThumbnailRequest.States.Failed)
                             {
-                                _requests.RemoveAt(i--);
+                                // Drop the request and release the reference to the item (otherwise the item would keep a reference to a request that is gone - see ContentItem.AddReference)
+                                RemoveRequest(request);
+                                i--;
                             }
                         }
                         catch (Exception ex)
                         {
                             Editor.LogWarning($"Failed to prepare thumbnail rendering for {request.Item.ShortName}.");
                             Editor.LogWarning(ex);
-                            _requests.RemoveAt(i--);
+
+                            // Drop the request and release the reference to the item (otherwise the item would keep a reference to a request that is gone - see ContentItem.AddReference)
+                            RemoveRequest(request);
+                            i--;
                         }
                     }
 

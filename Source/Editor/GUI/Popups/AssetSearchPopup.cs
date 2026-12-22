@@ -114,8 +114,13 @@ namespace FlaxEditor.GUI
         {
         }
 
-        /// <inheritdoc />
-        protected ContentSearchPopup(IsValidDelegate isValid, Action<ContentItem> selected)
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ContentSearchPopup"/> class.
+        /// </summary>
+        /// <param name="isValid">The items validation used to filter the shown content items.</param>
+        /// <param name="selected">The event called on content item pick.</param>
+        /// <param name="includeSourceItems">If set to true it will also search the source code folders of the projects (eg. to pick a shader source code file).</param>
+        protected ContentSearchPopup(IsValidDelegate isValid, Action<ContentItem> selected, bool includeSourceItems = false)
         {
             _isValid = isValid;
             _selected = selected;
@@ -127,6 +132,8 @@ namespace FlaxEditor.GUI
             {
                 if (project.Content != null)
                     FindItems(project.Content.Folder);
+                if (includeSourceItems && project.Source != null)
+                    FindItems(project.Source.Folder);
             }
             SortItems();
         }
@@ -162,10 +169,11 @@ namespace FlaxEditor.GUI
         /// <param name="showTargetLocation">The show target location.</param>
         /// <param name="isValid">Event called to check if a given content item is valid to be used.</param>
         /// <param name="selected">Event called on content item pick.</param>
+        /// <param name="includeSourceItems">If set to true it will also search the source code folders of the projects (eg. to pick a shader source code file).</param>
         /// <returns>The dialog.</returns>
-        public static ContentSearchPopup Show(Control showTarget, Float2 showTargetLocation, IsValidDelegate isValid, Action<ContentItem> selected)
+        public static ContentSearchPopup Show(Control showTarget, Float2 showTargetLocation, IsValidDelegate isValid, Action<ContentItem> selected, bool includeSourceItems = false)
         {
-            var popup = new ContentSearchPopup(isValid, selected);
+            var popup = new ContentSearchPopup(isValid, selected, includeSourceItems);
             popup.Show(showTarget, showTargetLocation);
             return popup;
         }

@@ -710,6 +710,11 @@ void Asset::onLoaded_MainThread()
         e.Item->OnAssetLoaded(this, this);
     OnLoaded(this);
     Loaded(this);
+
+    // The global event of the Content class is sent as the last one, so a listener that tracks the assets
+    // of a given type (eg. the editor module that updates the materials that use a custom material shader
+    // source code file) sees an asset that is fully loaded and has already sent its own events.
+    Content::AssetLoaded(this);
 }
 
 void Asset::onUnload_MainThread()

@@ -8,6 +8,7 @@
 @5// Motion Vectors: Shaders
 
 // Pixel Shader function for Motion Vectors Pass
+#if !defined(MATERIAL_HOOK_PS_MOTION_VECTORS)
 META_PS(true, FEATURE_LEVEL_ES2)
 float4 PS_MotionVectors(PixelInput input) : SV_Target0
 {
@@ -21,6 +22,10 @@ float4 PS_MotionVectors(PixelInput input) : SV_Target0
 #if MATERIAL_MASKED
 	// Perform per pixel clipping if material requries it
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 	clip(material.Mask - MATERIAL_MASK_THRESHOLD);
 #endif
 
@@ -43,3 +48,4 @@ float4 PS_MotionVectors(PixelInput input) : SV_Target0
 	// Calculate per-pixel motion vector
 	return float4(vPosCur - vPosPrev, 0, 1);
 }
+#endif

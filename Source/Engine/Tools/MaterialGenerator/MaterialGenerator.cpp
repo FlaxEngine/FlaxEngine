@@ -8,6 +8,7 @@
 #include "Engine/Platform/FileSystem.h"
 #include "Engine/Graphics/Materials/MaterialShader.h"
 #include "Engine/Graphics/Materials/MaterialShaderFeatures.h"
+#include "Engine/Graphics/Materials/MaterialShaderHooks.h"
 #include "Engine/Engine/Globals.h"
 #include "Engine/Threading/Threading.h"
 
@@ -188,6 +189,72 @@ bool MaterialGenerator::Generate(WriteStream& source, MaterialInfo& materialInfo
     _graphStack.Add(&_treeLayer->Graph);
     const MaterialGraphBox* layerInputBox = baseLayer->Root->GetBox(0);
     const bool isLayered = layerInputBox->HasConnection();
+
+    // Search for the material shader hooks overridden by the custom shader source code file (if any)
+    Array<int32> hookOverrides;
+    bool overrideGetMaterialPS = false;
+    bool overrideGetMaterialVS = false;
+    bool overrideGetMaterialDS = false;
+    Array<MaterialShaderResourceInfo> customResources;
+    if (!CustomShaderSource.IsEmpty())
+    {
+        Array<int32> hookInvalid;
+        Array<String> foundSignatures;
+        String error;
+        if (MaterialShaderHooks::ScanFile(CustomShaderSource, hookOverrides, hookInvalid, foundSignatures, error))
+        {
+            OnError(nullptr, nullptr, error);
+            return true;
+        }
+
+        for (auto index : hookInvalid)
+        {
+            const auto& hook = MaterialShaderHooks::GetHookInfo(index);
+            LOG(Warning, "Material shader source code file '{0}' implements the shader hook '{1}' in a way that the engine cannot use. Expected '{2}' (found {3}). The custom file takes over that method so fix it (a matching signature, declared at file scope, outside of any preprocessor conditional) to fix the shader compilation errors.", CustomShaderSource, hook.Name, hook.Signature, foundSignatures[hookInvalid.Find(index)]);
+        }
+        for (auto index : hookOverrides)
+        {
+            const auto& hook = MaterialShaderHooks::GetHookInfo(index);
+            if (!MaterialShaderHooks::IsHookForDomain(index, baseLayer->Domain))
+                LOG(Warning, "Material shader source code file '{0}' implements the shader hook '{1}' which is not used by this material domain (it will not be called).", CustomShaderSource, hook.Name);
+        }
+
+        // Search for the material resources that the custom shader source code file declares (the engine creates a material
+        // parameter for every one of them so the game code can bind the value that the shader source code reads)
+        Array<String> resourcesWarnings;
+        String resourcesError;
+        if (MaterialShaderHooks::ScanResources(CustomShaderSource, customResources, resourcesWarnings, resourcesError))
+        {
+            OnError(nullptr, nullptr, resourcesError);
+            return true;
+        }
+        for (auto& warning : resourcesWarnings)
+            LOG(Warning, "Material shader source code file '{0}' {1}", CustomShaderSource, warning);
+
+        // The custom shader source code file is included into the generated material shader source code as-is, so it
+        // takes over every shader hook method that it implements (also those with an invalid signature). Skip the
+        // default implementation of those methods to avoid having two definitions of the same shader entry point.
+        hookOverrides.Add(hookInvalid);
+
+        // The engine enables the material features based on the material graph usage so detect the hooks that provide
+        // the material data on their own (see 'FinalizeMaterialPS' and the material usage flags handling below)
+        for (auto index : hookOverrides)
+        {
+            const auto hookName = MaterialShaderHooks::GetHookInfo(index).Name;
+            if (hookName == TEXT("GetMaterialPS"))
+                overrideGetMaterialPS = true;
+            else if (hookName == TEXT("GetMaterialVS"))
+                overrideGetMaterialVS = true;
+            else if (hookName == TEXT("GetMaterialDS"))
+                overrideGetMaterialDS = true;
+        }
+        if (isLayered && overrideGetMaterialPS)
+        {
+            // The whole material shader source code of the layered material is provided by GetMaterialPS of the engine so
+            // the material graph of its layers is not used for the pixel shader (the layers blending would be dead code).
+            LOG(Warning, "Material shader source code file '{0}' implements the shader hook 'GetMaterialPS' of a layered material so the material graph of its layers is not used for the pixel shader. Remove the shader hook implementation to use the layers blending of the material graph.", CustomShaderSource);
+        }
+    }
 
     // Initialize features
 #define ADD_FEATURE(type) \
@@ -424,6 +491,70 @@ bool MaterialGenerator::Generate(WriteStream& source, MaterialInfo& materialInfo
     // Update material usage based on material generator outputs
     materialInfo.UsageFlags = baseLayer->UsageFlags;
 
+    // The custom shader source code file provides the material data that the material graph does not use so enable
+    // the material features that the implemented hooks can write to (the engine drops the data of a disabled feature)
+    if (overrideGetMaterialPS)
+        materialInfo.UsageFlags |= MaterialUsageFlags::UseEmissive | MaterialUsageFlags::UseNormal;
+    if (overrideGetMaterialVS)
+        materialInfo.UsageFlags |= MaterialUsageFlags::UsePositionOffset;
+    if (overrideGetMaterialDS)
+        materialInfo.UsageFlags |= MaterialUsageFlags::UseDisplacement;
+    // The description of a material parameter type, for the log messages about the resources of the custom shader source code file
+    auto resourceTypeName = [](MaterialParameterType type)
+    {
+        switch (type)
+        {
+        case MaterialParameterType::Texture:
+            return TEXT("Texture (an asset referenced by the material)");
+        case MaterialParameterType::GPUTexture:
+            return TEXT("GPUTexture (a texture bound by the game code)");
+        case MaterialParameterType::Vector4:
+            return TEXT("Vector4");
+        case MaterialParameterType::Color:
+            return TEXT("Color (a float4)");
+        default:
+            return TEXT("other");
+        }
+    };
+    // Create a material parameter for every resource that the custom shader source code file declares (see MaterialShaderHooks).
+    // The game code binds the value of those parameters at runtime (see Asset.MaterialBase.SetParameterValue) and the generated
+    // material shader source code reads them by name (see the resource defines below).
+    for (auto& resource : customResources)
+    {
+        // A material parameter that the material graph already has under this name is the one that the shader reads (the game
+        // code looks the parameters up by their name too, so a name is enough to use a texture of the material graph)
+        bool exists = false;
+        for (auto& param : _parameters)
+        {
+            if (param.Name == resource.Name)
+            {
+                exists = true;
+
+                // The shader source code reads a resource by the name of the material parameter, so a parameter of the material
+                // graph under the same name is the one that it reads. A mismatching type shows up later, as a shader compile error
+                if (param.Type != resource.Type)
+                    LOG(Warning, "The material graph has a parameter '{0}' of type {1} while the custom material shader source code file declares a resource of the same name and type {2}. The shader source code reads the parameter of the material graph, which might fail to compile the shader.", resource.Name, resourceTypeName(resource.Type), resourceTypeName(param.Type));
+                break;
+            }
+        }
+        if (exists)
+            continue;
+
+        SerializedMaterialParam& param = _parameters.AddOne();
+        Platform::MemoryClear(&param.AsData, sizeof(param.AsData));
+        param.Type = resource.Type;
+        param.IsPublic = true;
+        param.Override = true;
+        param.Name = resource.Name;
+        param.ShaderName = getParamName(_parameters.Count());
+        // A stable identifier so that the parameter of a resource stays the same parameter every time that the material is generated
+        param.ID = Guid(0x4D535243, StringUtils::GetHashCode(resource.Name.Get()), MaterialShaderHooks::GetResourceTypeId(resource.Type), 0);
+        if (resource.IsTexture())
+            param.AsGuid = Guid::Empty;
+        else
+            *(Float4*)&param.AsData = resource.Value;
+    }
+
     // Find all Custom Global Code nodes
     Array<const MaterialGraph::Node*, InlinedAllocation<8>> customGlobalCodeNodes;
     Array<Graph*, InlinedAllocation<8>> graphs;
@@ -456,6 +587,21 @@ bool MaterialGenerator::Generate(WriteStream& source, MaterialInfo& materialInfo
             auto sceneColorTexture = findOrAddSceneTexture(MaterialSceneTextures::SceneColor);
             _writer.Write(TEXT("#define MATERIAL_REFLECTIONS_SSR_DEPTH ({0})\n"), sceneDepthTexture.ShaderName);
             _writer.Write(TEXT("#define MATERIAL_REFLECTIONS_SSR_COLOR ({0})\n"), sceneColorTexture.ShaderName);
+        }
+        // Define the material shader hooks that are overridden by the custom shader source code file (the material shader templates use them to skip the default implementation)
+        for (auto index : hookOverrides)
+        {
+            const MaterialShaderHookInfo& hook = MaterialShaderHooks::GetHookInfo(index);
+
+            // A hook that the material shader template declares only under a preprocessor conditional (see the Guard of a
+            // hooks table entry) gets its macro defined under that conditional, so that the default implementation of the
+            // hook is skipped exactly when the implementation of the shader source code file is compiled
+            const bool guarded = !hook.Guard.IsEmpty();
+            if (guarded)
+                _writer.Write(TEXT("{0}\n"), hook.Guard);
+            _writer.Write(TEXT("#define {0}\n"), hook.Define);
+            if (guarded)
+                _writer.Write(TEXT("#endif\n"));
         }
         WRITE_FEATURES(Defines);
         WriteCustomGlobalCode(customGlobalCodeNodes, In_Defines);
@@ -548,6 +694,90 @@ bool MaterialGenerator::Generate(WriteStream& source, MaterialInfo& materialInfo
     {
         WRITE_FEATURES(Utilities);
         WriteCustomGlobalCode(customGlobalCodeNodes, In_Utilities);
+
+        // The custom shader source code file (see MaterialShaderHooks) reads the material resources that it declares through
+        // the macros written here; it is included at the end of the utilities of the shader (below), after everything that a
+        // hook method of that file can call (see the material shader hooks prototypes and FinalizeMaterialPS).
+        if (!CustomShaderSource.IsEmpty())
+        {
+            if (customResources.HasItems())
+            {
+                _writer.Write(TEXT("\n// Material resources declared by the custom material shader source code file (their values\n"
+                                    "// are bound by the game code or the editor, see Asset.MaterialBase.SetParameterValue)\n"));
+                for (auto& resource : customResources)
+                {
+                    for (auto& param : _parameters)
+                    {
+                        if (param.Name == resource.Name)
+                        {
+                            // The shader source code reads the resource through its macros (a color resource has two of them)
+                            Array<String> defines;
+                            MaterialShaderHooks::GetResourceDefines(resource, defines);
+                            for (auto& define : defines)
+                                _writer.Write(TEXT("#define {0} {1}\n"), define, param.ShaderName);
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // The material functions of the material graph come after this stage (the material shader template writes them
+            // under the utilities of the shader), so declare them in front of the file: a hook method of the custom shader
+            // source code file can call them, and the default implementation of an entry point of the hooks template does it
+            // (it reads the material properties with GetMaterialPS; see MaterialShaderHooks and the Hooks template).
+            _writer.Write(TEXT("\n// Material shader hooks of this material (their implementation comes after the custom\n"
+                                "// material shader source code file, written by the material shader template)\n"));
+            for (int32 hook = 0; hook < MaterialShaderHooks::GetHooksCount(); hook++)
+            {
+                const auto& hookInfo = MaterialShaderHooks::GetHookInfo(hook);
+                if (hookInfo.Name != TEXT("GetMaterialVS") && hookInfo.Name != TEXT("GetMaterialDS") && hookInfo.Name != TEXT("GetMaterialPS"))
+                    continue;
+
+                // Only the hooks of the material domain of the material, because the material shader template of the domain
+                // implements those (the other ones have no definition to declare)
+                if (!MaterialShaderHooks::IsHookForDomain(hook, materialInfo.Domain))
+                    continue;
+
+                _writer.Write(TEXT("{0};\n"), hookInfo.Signature);
+            }
+        }
+
+        // The material pixel shader function implemented by the custom shader source code file returns the raw material
+        // properties so emit the engine post-processing of them (the generated implementation does it on its own), before
+        // the file that calls it (see the default implementation of the entry points of the hooks template)
+        // properties so emit the engine post-processing of them (the generated implementation does it on its own)
+        if (overrideGetMaterialPS)
+        {
+            _writer.Write(TEXT("\n// Post-processes the material properties returned by the material pixel shader function\nvoid FinalizeMaterialPS(in MaterialInput input, inout Material material)\n{\n"));
+            _writer.Write(TEXT("\t// Use the world-space normal when the material shader hook provides one, otherwise use the\n"
+                              "\t// tangent-space normal (the flat mesh normal if the hook does not change the normal)\n"
+                              "\tfloat tangentNormalLengthSq = dot(material.TangentNormal, material.TangentNormal);\n"
+                              "\tfloat worldNormalLengthSq = dot(material.WorldNormal, material.WorldNormal);\n"
+                              "\tif (worldNormalLengthSq > 0.0f)\n"
+                              "\t{\n"
+                              "\t\tmaterial.WorldNormal *= rsqrt(worldNormalLengthSq);\n"
+                              "\t\tmaterial.TangentNormal = TransformWorldVectorToTangent(input, material.WorldNormal);\n"
+                              "\t}\n"
+                              "\telse\n"
+                              "\t{\n"
+                              "\t\tmaterial.TangentNormal = tangentNormalLengthSq > 0.0f ? material.TangentNormal * rsqrt(tangentNormalLengthSq) : float3(0.0f, 0.0f, 1.0f);\n"
+                              "\t\tmaterial.WorldNormal = TransformTangentVectorToWorld(input, material.TangentNormal);\n"
+                              "\t}\n"
+                              "\tmaterial.TangentNormal *= input.TwoSidedSign;\n"
+                              "\tmaterial.WorldNormal *= input.TwoSidedSign;\n"));
+            _writer.Write(TEXT("\tmaterial.Metalness = saturate(material.Metalness);\n"));
+            _writer.Write(TEXT("\tmaterial.Roughness = max(0.04, material.Roughness);\n"));
+            _writer.Write(TEXT("\tmaterial.AO = saturate(material.AO);\n"));
+            _writer.Write(TEXT("\tmaterial.Opacity = saturate(material.Opacity);\n"));
+            _writer.Write(TEXT("}\n"));
+        }
+
+        // Include the custom shader source code file only here, once everything that a hook method of that file can call is
+        // written (the material functions of the material graph, declared above, and the engine post-processing of the
+        // material properties, just above) - the material shader template writes those methods after its utilities.
+        if (!CustomShaderSource.IsEmpty())
+            _writer.Write(TEXT("\n// Custom material shader source code (material shader hooks overrides)\n#include \"{0}\"\n"), MaterialShaderHooks::GetIncludePath(CustomShaderSource));
+
         inputs[In_Utilities] = _writer.ToString();
         _writer.Clear();
     }

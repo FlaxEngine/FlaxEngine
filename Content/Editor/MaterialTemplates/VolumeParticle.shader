@@ -182,25 +182,32 @@ float3 TransformParticleVector(float3 input)
 
 @8
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_VS)
 // Get material properties function (for vertex shader)
 Material GetMaterialVS(MaterialInput input)
 {
 @5
 }
+#endif
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_DS)
 // Get material properties function (for domain shader)
 Material GetMaterialDS(MaterialInput input)
 {
 @6
 }
+#endif
 
+#if !defined(MATERIAL_HOOK_GET_MATERIAL_PS)
 // Get material properties function (for pixel shader)
 Material GetMaterialPS(MaterialInput input)
 {
 @4
 }
+#endif
 
 // Pixel Shader function for Volumetric Fog material injection (local fog)
+#if !defined(MATERIAL_HOOK_PS_VOLUMETRIC_FOG)
 META_PS(true, FEATURE_LEVEL_SM5)
 void PS_VolumetricFog(Quad_GS2PS input, out float4 VBufferA : SV_Target0, out float4 VBufferB : SV_Target1)
 {
@@ -225,6 +232,10 @@ void PS_VolumetricFog(Quad_GS2PS input, out float4 VBufferA : SV_Target0, out fl
 	materialInput.InstanceParams = PerInstanceRandom;
 	materialInput.SvPosition = clipPos;
 	Material material = GetMaterialPS(materialInput);
+#if defined(MATERIAL_HOOK_GET_MATERIAL_PS)
+	// Apply the engine post-processing of the material properties (the material shader hook provides only the raw material data)
+	FinalizeMaterialPS(materialInput, material);
+#endif
 
 	// Compute fog properties
 	material.Opacity *= material.Mask;
@@ -238,5 +249,6 @@ void PS_VolumetricFog(Quad_GS2PS input, out float4 VBufferA : SV_Target0, out fl
 	VBufferA = float4(scattering, absorption);
 	VBufferB = float4(emission, 0);
 }
+#endif
 
 @9

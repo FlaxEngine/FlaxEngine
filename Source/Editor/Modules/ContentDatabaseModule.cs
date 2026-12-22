@@ -1164,6 +1164,15 @@ namespace FlaxEditor.Modules
             Proxy.Add(new ShaderProxy());
             Proxy.Add(new ShaderSourceProxy());
             Proxy.Add(new ShaderHeaderProxy());
+            Proxy.Add(new MaterialShaderTemplateProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateSurfaceProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateDeformableProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateTerrainProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateParticleProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateGUIProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateDecalProxy());
+            Proxy.Add(new MaterialShaderHooksTemplatePostProcessProxy());
+            Proxy.Add(new MaterialShaderHooksTemplateVolumeParticleProxy());
             Proxy.Add(new ParticleEmitterProxy());
             Proxy.Add(new ParticleEmitterFunctionProxy());
             Proxy.Add(new ParticleSystemProxy());
