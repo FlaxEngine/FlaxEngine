@@ -70,7 +70,26 @@ namespace Flax.Build
                 {
                     var projectFiles = Directory.GetFiles(Globals.Root, "*.flaxproj", SearchOption.TopDirectoryOnly);
                     if (projectFiles.Length == 1)
+                    {
                         Globals.Project = ProjectInfo.Load(projectFiles[0]);
+                        var resolution = ProjectInfo.ResolveReferences(Globals.Project);
+
+                        // Pin plugins versions (if requested) and update or verify the plugins lock file (skip for engine itself)
+                        static bool IsEngineProject(ProjectInfo project) => string.Equals(Path.GetFullPath(project.ProjectFolderPath).TrimEnd('\\', '/'), Path.GetFullPath(Globals.EngineRoot).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+                        if (!IsEngineProject(Globals.Project))
+                        {
+                            if (Configuration.PinPluginVersions != null)
+                            {
+                                if (!PluginVersionsPinning.TryParseMode(Configuration.PinPluginVersions, out var pinRange))
+                                    throw new Exception($"Invalid value '{Configuration.PinPluginVersions}' of -pinPluginVersions option. Use 'minimum' or 'range'.");
+                                PluginVersionsPinning.Pin(Globals.Project, IsEngineProject, pinRange);
+                            }
+                            var lockedPlugins = Configuration.LockedPlugins;
+                            if (!lockedPlugins && Globals.Project.Configuration != null && Globals.Project.Configuration.TryGetValue("LockedPlugins", out var lockedValue))
+                                bool.TryParse(lockedValue, out lockedPlugins);
+                            PluginsLock.Process(Globals.Project, resolution, lockedPlugins, IsEngineProject);
+                        }
+                    }
                     else if (projectFiles.Length > 1)
                         throw new Exception("Too many project files. Don't know which to pick.");
                     else if (!Configuration.LogMessagesOnly)

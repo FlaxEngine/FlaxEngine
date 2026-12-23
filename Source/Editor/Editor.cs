@@ -270,6 +270,7 @@ namespace FlaxEditor
             Profiler.BeginEvent("Projects");
             EngineProject = ProjectInfo.Load(StringUtils.CombinePaths(Globals.StartupFolder, "Flax.flaxproj"));
             GameProject = ProjectInfo.Load(Internal_GetProjectPath());
+            ProjectInfo.ResolveReferences(GameProject);
             Profiler.EndEvent();
 
             Profiler.BeginEvent("Icons");
