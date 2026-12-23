@@ -1413,6 +1413,7 @@ bool FlaxStorage::LoadAssetHeader(const Entry& e, AssetInitData& data)
     if (e.ID != data.Header.ID)
     {
         LOG(Error, "Loading asset header data mismatch! Expected ID: {0}, loaded header: {1}.\nSource: {2}", e.ID, data.Header.ToString(), ToString());
+        return true;
     }
     if (e.TypeName != data.Header.TypeName)
     {
