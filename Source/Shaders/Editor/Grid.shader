@@ -1,9 +1,20 @@
-// Implementation based on:
+// Adaptive editor grid.
+// The cell size is picked per pixel from the screen-space density of the world position (powers of ten, from 1 unit = 1 cm),
+// so the grid stays useful at any scale: fine around small objects up close, coarse from far away.
+// Lines are a constant width in pixels and anti-aliased with screen-space derivatives
+// Approach based on:
 // "The Best Darn Grid Shader (Yet)", Medium, Oct 2023
 // Ben Golus
 // https://bgolus.medium.com/the-best-darn-grid-shader-yet-727f9278b9d8#3e73
 
 #define MIN_DERIV 0.00001f
+// The smallest cell size in world units (1 cm)
+#define MIN_CELL_SIZE 1.0f
+// The smallest spacing between lines on screen (in pixels) before a level fades out
+#define MIN_CELL_PIXELS 10.0f
+// Line opacity of the finest visible level and of the levels above it
+#define MINOR_ALPHA 0.3f
+#define MAJOR_ALPHA 0.75f
 
 #include "./Flax/Common.hlsl"
 
@@ -49,90 +60,55 @@ VertexOutput VS_Grid(ModelInput input)
     return output;
 }
 
-float invLerp(float from, float to, float value)
+// Coverage of the lines of a grid level. coord: position in cells, deriv: cells per pixel, widthPx: line width in pixels.
+float GridLines(float2 coord, float2 deriv, float widthPx)
 {
-    return (value - from) / (to - from);
+    // Distance to the nearest line in pixels
+    float2 dist = abs(frac(coord + 0.5f) - 0.5f) / deriv;
+    float2 lines = saturate(widthPx * 0.5f + 0.5f - dist);
+    return max(lines.x, lines.y);
 }
 
-float remap(float origFrom, float origTo, float targetFrom, float targetTo, float value)
+// Coverage of a single line at coord = 0 (world axis). coord: position in world units, deriv: world units per pixel.
+float AxisLine(float coord, float deriv, float widthPx)
 {
-    float rel = invLerp(origFrom, origTo, value);
-    return lerp(targetFrom, targetTo, rel);
+    return saturate(widthPx * 0.5f + 0.5f - abs(coord) / deriv);
 }
 
-float GetLine(float pos, float scale, float thickness)
+float4 GetColor(float3 pos)
 {
-    float lineWidth = thickness;
-    float coord = (pos * 0.01) * scale;
+    float2 p = pos.xz;
 
-    float2 uvDDXY = float2(ddx(coord), ddy(coord));
+    // World units per pixel along each axis (anisotropic at grazing angles, the larger one picks the level)
+    float2 deriv = max(float2(length(float2(ddx(p.x), ddy(p.x))), length(float2(ddx(p.y), ddy(p.y)))), MIN_DERIV);
+    float worldPerPixel = max(deriv.x, deriv.y);
 
-    float deriv = max(float(length(uvDDXY.xy)), MIN_DERIV);
-    float drawWidth = clamp(lineWidth, deriv, 0.5);
-    float lineAA = deriv * 1.5;
-    float gridUV = abs(coord);
-    float grid2 = smoothstep(drawWidth + lineAA, drawWidth - lineAA, gridUV);
-    grid2 *= saturate(lineWidth / drawWidth);
-    grid2 = lerp(grid2, lineWidth, saturate(deriv * 2.0 - 1.0));
+    // Level of detail: 0 when 1 cm cells are MIN_CELL_PIXELS apart, +1 for each power of ten
+    float lod = max(log10(worldPerPixel * MIN_CELL_PIXELS / MIN_CELL_SIZE), 0.0f);
+    float lodFade = frac(lod);
+    float cell0 = MIN_CELL_SIZE * pow(10.0f, floor(lod));
+    float cell1 = cell0 * 10.0f;
+    float cell2 = cell1 * 10.0f;
 
-    float grid = lerp(grid2, 1.0, grid2);
-    return grid; 
-}
+    // The finest level fades out as the next one takes over, the middle level fades from major to minor
+    float g0 = GridLines(p / cell0, deriv / cell0, 1.0f) * MINOR_ALPHA * (1.0f - lodFade);
+    float g1 = GridLines(p / cell1, deriv / cell1, 1.0f) * lerp(MAJOR_ALPHA, MINOR_ALPHA, lodFade);
+    float g2 = GridLines(p / cell2, deriv / cell2, 1.0f) * MAJOR_ALPHA;
+    float grid = max(g0, max(g1, g2));
+    float4 color = GridColor * grid;
 
-float GetGrid(float3 pos, float scale, float thickness)
-{
-    float lineWidth = thickness;
-    float2 coord = (pos.xz * 0.01) * scale;
+    // World axes: X axis along z = 0, Z axis along x = 0 (2px)
+    float axisX = AxisLine(p.y, deriv.y, 2.0f);
+    float axisZ = AxisLine(p.x, deriv.x, 2.0f);
+    color = lerp(color, float4(1, 0, 0, 1), axisX);
+    color = lerp(color, float4(0, 0, 1, 1), axisZ);
 
-    float4 uvDDXY = float4(ddx(coord), ddy(coord));
-
-    float2 deriv = max(float2(length(uvDDXY.xz), length(uvDDXY.yw)), float2(MIN_DERIV, MIN_DERIV));
-    float2 drawWidth = clamp(lineWidth, deriv, 0.5);
-    float2 lineAA = deriv * 1.5;
-    float2 gridUV = 1.0 - abs(frac(coord) * 2.0 - 1.0);
-    float2 grid2 = smoothstep(drawWidth + lineAA, drawWidth - lineAA, gridUV);
-    grid2 *= saturate(lineWidth / drawWidth);
-    grid2 = lerp(grid2, lineWidth, saturate(deriv * 2.0 - 1.0));
-    
-    float grid = lerp(grid2.x, 1.0, grid2.y);
-    return grid;
-}
-
-float4 GetColor(float3 pos, float scale)
-{
-    float dist = 1 - saturate(distance(float3(ViewPos.x, 0, ViewPos.z), pos) / GridSize);
-    
-    // Line width
-    float g1LW = 0.01;
-    // Major line Z
-    float l1 = GetLine(pos.x, 1, g1LW * 2);
-    // Major line X
-    float l2 = GetLine(pos.z, 1, g1LW);
-    
-    // Main grid
-    float g1 = GetGrid(pos, 1, g1LW * 0.8);
-    float g2 = GetGrid(pos, 2, g1LW * 0.4);
-    float g3 = GetGrid(pos, 0.1, g1LW * 2);
-
-    float camFadeLarge = clamp(invLerp(2500, 4000, abs(ViewPos.y)),0, g3);
-    g3 *= camFadeLarge;
-
-    float g4 = GetGrid(pos, 10, g1LW);
-    float camFadeTiny = clamp(invLerp(150, 100, abs(ViewPos.y)), 0, g4);
-    g4 *= camFadeTiny;
-
-    float grid = 0;
-    grid = max(l1, l2);
-    grid = max(grid, g1);
-    grid = max(grid, g2);
-    grid = max(grid, g3);
-    grid = max(grid, g4);
-    
-    float4 color = grid * GridColor;
-    color = lerp(color, float4(1,0,0,1), l2);
-    color = lerp(color, float4(0,0,1,1), l1);
-    color *= dist;
-    color *= 1 - saturate(length(pos) - 600000); // Fade out when far from origin (60km)
+    // Fade with distance from the camera; the fade distance grows with the camera height so the grid stays visible from above
+    float height = abs(ViewPos.y - pos.y);
+    float fadeDistance = max(GridSize, height * 20.0f);
+    float dist = distance(float2(ViewPos.x, ViewPos.z), p);
+    color *= 1.0f - smoothstep(fadeDistance * 0.5f, fadeDistance, dist);
+    color *= 1.0f - saturate(length(pos) - 600000); // Fade out when far from origin (60km)
     return color;
 }
 
@@ -140,6 +116,6 @@ float4 GetColor(float3 pos, float scale)
 META_PS(true, FEATURE_LEVEL_ES2)
 float4 PS_Grid(PixelInput input) : SV_Target
 { 
-    float4 color = GetColor(input.WorldPosition, 1);
+    float4 color = GetColor(input.WorldPosition);
     return color;
 }

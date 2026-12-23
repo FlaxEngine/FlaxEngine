@@ -95,7 +95,8 @@ namespace FlaxEditor.Gizmo
 
                 // Update vertices of the plane
                 // TODO: perf this operation in a Vertex Shader
-                float y = 1.5f; // Add small bias to reduce Z-fighting with geometry at scene origin
+                // Add small bias to reduce Z-fighting with geometry at scene origin (scaled by the camera height so it stays invisible next to small objects)
+                float y = Mathf.Clamp(Mathf.Abs((float)renderContext.View.WorldPosition.Y) * 0.001f, 0.01f, 1.5f);
                 var vertices = new Float3[]
                 {
                     new Float3(-gridSize, y, -gridSize),
