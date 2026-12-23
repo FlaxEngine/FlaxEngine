@@ -266,6 +266,55 @@ public:
     API_FUNCTION() static void DrawRectangle(const Rectangle& rect, const Color& color1, const Color& color2, const Color& color3, const Color& color4, float thickness = 1.0f);
 
     /// <summary>
+    /// Fills a rectangle area with rounded corners (anti-aliased).
+    /// </summary>
+    /// <param name="rect">The rectangle to fill.</param>
+    /// <param name="color">The color to use.</param>
+    /// <param name="radius">The corner radius. Clamped to half of the smaller rectangle side.</param>
+    API_FUNCTION() FORCE_INLINE static void FillRoundedRectangle(const Rectangle& rect, const Color& color, float radius)
+    {
+        FillRoundedRectangle(rect, color, Float4(radius));
+    }
+
+    /// <summary>
+    /// Fills a rectangle area with rounded corners (anti-aliased).
+    /// </summary>
+    /// <param name="rect">The rectangle to fill.</param>
+    /// <param name="color">The color to use.</param>
+    /// <param name="radii">The corner radii: upper left (X), upper right (Y), bottom right (Z) and bottom left (W). Each is clamped to half of the smaller rectangle side.</param>
+    API_FUNCTION() static void FillRoundedRectangle(const Rectangle& rect, const Color& color, const Float4& radii);
+
+    /// <summary>
+    /// Draws a rectangle border with rounded corners (anti-aliased). The border is drawn inside the rectangle.
+    /// </summary>
+    /// <param name="rect">The rectangle to draw.</param>
+    /// <param name="color">The color to use.</param>
+    /// <param name="radius">The corner radius. Clamped to half of the smaller rectangle side.</param>
+    /// <param name="thickness">The border thickness.</param>
+    API_FUNCTION() FORCE_INLINE static void DrawRoundedRectangle(const Rectangle& rect, const Color& color, float radius, float thickness = 1.0f)
+    {
+        DrawRoundedRectangle(rect, color, Float4(radius), thickness);
+    }
+
+    /// <summary>
+    /// Draws a rectangle border with rounded corners (anti-aliased). The border is drawn inside the rectangle.
+    /// </summary>
+    /// <param name="rect">The rectangle to draw.</param>
+    /// <param name="color">The color to use.</param>
+    /// <param name="radii">The corner radii: upper left (X), upper right (Y), bottom right (Z) and bottom left (W). Each is clamped to half of the smaller rectangle side.</param>
+    /// <param name="thickness">The border thickness.</param>
+    API_FUNCTION() static void DrawRoundedRectangle(const Rectangle& rect, const Color& color, const Float4& radii, float thickness = 1.0f);
+
+    /// <summary>
+    /// Draws a soft drop shadow of a rounded rectangle, similar to CSS box-shadow. Offset the rectangle to move the shadow.
+    /// </summary>
+    /// <param name="rect">The rectangle that casts the shadow.</param>
+    /// <param name="color">The shadow color at its darkest point.</param>
+    /// <param name="radius">The corner radius of the casting rectangle.</param>
+    /// <param name="blur">The blur radius. The shadow fades out over this distance on both sides of the rectangle edge.</param>
+    API_FUNCTION() static void DrawShadow(const Rectangle& rect, const Color& color, float radius, float blur);
+
+    /// <summary>
     /// Draws the render target.
     /// </summary>
     /// <param name="rt">The render target handle to draw.</param>

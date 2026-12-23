@@ -50,6 +50,7 @@
 #define RENDER2D_INITIAL_DRAW_CALL_CAPACITY (512)
 
 #define RENDER2D_BLUR_MAX_SAMPLES 64
+#define RENDER2D_ROUNDED_RECT_FAR -1024.0f
 
 #define RENDER2D_REMOVE_GAMMA_BEGIN(t, getFormat) const bool removeGamma = IsRemoveGammaEnabled && t && PixelFormatExtensions::IsSRGB(t->getFormat()); if (removeGamma) Features |= RenderingFeatures::RemoveGamma
 #define RENDER2D_REMOVE_GAMMA_END() if (removeGamma) Features &= ~RenderingFeatures::RemoveGamma
@@ -87,6 +88,7 @@ enum class DrawCallType : byte
     Blur,
     ClipScissors,
     LineAA,
+    RoundedRect,
 
     MAX
 };
@@ -178,6 +180,8 @@ struct CachedPSO
     GPUPipelineState* PS_Downscale;
 
     GPUPipelineState* PS_LineAA;
+
+    GPUPipelineState* PS_RoundedRect;
 
     bool Init(GPUShader* shader, bool useDepth);
     void Dispose();
@@ -420,6 +424,100 @@ void Write9SlicingRect(const Rectangle& rect, const Color& color, const Float4& 
     WriteRect(Rectangle(upperLeft.GetBottomRight(), bottomRight.GetUpperLeft() - upperLeft.GetBottomRight()), color, upperRightUV, bottomRightUV);
 }
 
+// Rounded rectangles are written as up to 9 patches: 4 corners, 4 edges and the center.
+// Each patch stores the rounded-box distance terms in its texture coordinates. The values are small and linear
+// within a patch, so half precision is enough. CustomData.x stores the packed corner radius, border thickness
+// and blur, which PS_RoundedRect decodes (the encoding must match the shader).
+float PackRoundedRect(float radius, float thickness, float blur)
+{
+    const int32 r = Math::Clamp(Math::RoundToInt(radius * 4.0f), 0, 1023);
+    const int32 t = Math::Clamp(Math::RoundToInt(thickness * 4.0f), 0, 63);
+    const int32 b = Math::Clamp(Math::RoundToInt(blur * 2.0f), 0, 255);
+    return (float)(r + t * 1024 + b * 65536);
+}
+
+void WriteRoundedRectPatch(float x0, float y0, float x1, float y1, const Float2& uv0, const Float2& uv1, float packed, const Color& color)
+{
+    if (x1 - x0 <= ZeroTolerance || y1 - y0 <= ZeroTolerance)
+        return;
+    Render2DVertex quad[4];
+    quad[0] = MakeVertex(Float2(x1, y1), uv1, color);
+    quad[1] = MakeVertex(Float2(x0, y1), Float2(uv0.X, uv1.Y), color);
+    quad[2] = MakeVertex(Float2(x0, y0), uv0, color);
+    quad[3] = MakeVertex(Float2(x1, y0), Float2(uv1.X, uv0.Y), color);
+    for (auto& v : quad)
+        v.CustomData.X = packed;
+    VB.Write(quad, sizeof(quad));
+
+    uint32 indices[6];
+    RENDER2D_WRITE_IB_QUAD(indices);
+
+    VBIndex += 4;
+    IBIndex += 6;
+}
+
+void WriteRoundedRect(const Rectangle& rect, const Color& color, const Float4& radii, float thickness, float blur)
+{
+    const float halfX = rect.Size.X * 0.5f;
+    const float halfY = rect.Size.Y * 0.5f;
+    const float maxRadius = Math::Min(halfX, halfY);
+    const float r0 = Math::Clamp(radii.X, 0.0f, maxRadius); // Upper left
+    const float r1 = Math::Clamp(radii.Y, 0.0f, maxRadius); // Upper right
+    const float r2 = Math::Clamp(radii.Z, 0.0f, maxRadius); // Bottom right
+    const float r3 = Math::Clamp(radii.W, 0.0f, maxRadius); // Bottom left
+
+    // Patches extend outwards by the blur plus one pixel for anti-aliasing, and inwards far enough to hold the
+    // corner curves, the border and the inner half of the blur. Whole pixels keep vertices aligned with vertex snapping.
+    const float outer = Math::Ceil(blur) + 1.0f;
+    const float inner = Math::Ceil(Math::Max(Math::Max(Math::Max(r0, r1), Math::Max(r2, r3)), Math::Max(thickness, blur)) + 1.0f);
+    const float innerX = Math::Min(inner, halfX);
+    const float innerY = Math::Min(inner, halfY);
+
+    const float left = rect.GetLeft();
+    const float top = rect.GetTop();
+    const float right = rect.GetRight();
+    const float bottom = rect.GetBottom();
+    const float lo = left - outer;
+    const float to = top - outer;
+    const float ro = right + outer;
+    const float bo = bottom + outer;
+    const float li = left + innerX;
+    const float ti = top + innerY;
+    const float ri = right - innerX;
+    const float bi = bottom - innerY;
+    const float farInside = RENDER2D_ROUNDED_RECT_FAR;
+
+    // Corners: distance past the corner circle center along each axis (positive points outwards)
+    WriteRoundedRectPatch(lo, to, li, ti, Float2(left + r0 - lo, top + r0 - to), Float2(left + r0 - li, top + r0 - ti), PackRoundedRect(r0, thickness, blur), color);
+    WriteRoundedRectPatch(ri, to, ro, ti, Float2(ri - right + r1, top + r1 - to), Float2(ro - right + r1, top + r1 - ti), PackRoundedRect(r1, thickness, blur), color);
+    WriteRoundedRectPatch(ri, bi, ro, bo, Float2(ri - right + r2, bi - bottom + r2), Float2(ro - right + r2, bo - bottom + r2), PackRoundedRect(r2, thickness, blur), color);
+    WriteRoundedRectPatch(lo, bi, li, bo, Float2(left + r3 - lo, bi - bottom + r3), Float2(left + r3 - li, bo - bottom + r3), PackRoundedRect(r3, thickness, blur), color);
+
+    // Edges: distance past the edge, with the other axis far inside
+    const float edge = PackRoundedRect(0.0f, thickness, blur);
+    WriteRoundedRectPatch(li, to, ri, ti, Float2(farInside, top - to), Float2(farInside, top - ti), edge, color);
+    WriteRoundedRectPatch(li, bi, ri, bo, Float2(farInside, bi - bottom), Float2(farInside, bo - bottom), edge, color);
+    WriteRoundedRectPatch(lo, ti, li, bi, Float2(left - lo, farInside), Float2(left - li, farInside), edge, color);
+    WriteRoundedRectPatch(ri, ti, ro, bi, Float2(ri - right, farInside), Float2(ro - right, farInside), edge, color);
+
+    // Center (fully covered, not part of a border)
+    if (thickness <= 0.0f)
+        WriteRoundedRectPatch(li, ti, ri, bi, Float2(farInside), Float2(farInside), edge, color);
+}
+
+void AddRoundedRect(const Rectangle& rect, const Color& color, const Float4& radii, float thickness, float blur)
+{
+    if (rect.Size.X <= 0.0f || rect.Size.Y <= 0.0f || color.A <= 0.0f)
+        return;
+    Render2DDrawCall& drawCall = DrawCalls.AddOne();
+    drawCall.Type = DrawCallType::RoundedRect;
+    drawCall.StartIB = IBIndex;
+    WriteRoundedRect(rect, color, radii, thickness, blur);
+    drawCall.CountIB = IBIndex - drawCall.StartIB;
+    if (drawCall.CountIB == 0)
+        DrawCalls.RemoveLast();
+}
+
 typedef bool (*CanDrawCallCallback)(const Render2DDrawCall&, const Render2DDrawCall&);
 
 bool CanDrawCallCallbackTrue(const Render2DDrawCall& d1, const Render2DDrawCall& d2)
@@ -478,6 +576,7 @@ CanDrawCallCallback CanDrawCallBatch[] =
     CanDrawCallCallbackFalse, // Blur,
     CanDrawCallCallbackFalse, // ClipScissors,
     CanDrawCallCallbackTrue, // LineAA,
+    CanDrawCallCallbackTrue, // RoundedRect,
 };
 static_assert(ARRAY_COUNT(CanDrawCallBatch) == (int32)DrawCallType::MAX, "Invalid draw calls batching descriptor.");
 // @formatter:on
@@ -545,6 +644,11 @@ bool CachedPSO::Init(GPUShader* shader, bool useDepth)
     if (PS_LineAA->Init(desc))
         return true;
     //
+    desc.PS = shader->GetPS("PS_RoundedRect");
+    PS_RoundedRect = GPUDevice::Instance->CreatePipelineState();
+    if (PS_RoundedRect->Init(desc))
+        return true;
+    //
     desc.VS = GPUPipelineState::Description::DefaultFullscreenTriangle.VS;
     desc.PS = shader->GetPS("PS_Blur");
     desc.BlendMode = BlendingMode::Opaque;
@@ -581,6 +685,7 @@ void CachedPSO::Dispose()
     SAFE_DELETE_GPU_RESOURCE(PS_BlurV);
     SAFE_DELETE_GPU_RESOURCE(PS_Downscale);
     SAFE_DELETE_GPU_RESOURCE(PS_LineAA);
+    SAFE_DELETE_GPU_RESOURCE(PS_RoundedRect);
 
     Inited = false;
 }
@@ -1175,6 +1280,9 @@ void DrawBatch(int32 startIndex, int32 count)
     case DrawCallType::LineAA:
         Context->SetState(CurrentPso->PS_LineAA);
         break;
+    case DrawCallType::RoundedRect:
+        Context->SetState(CurrentPso->PS_RoundedRect);
+        break;
 #if !BUILD_RELEASE
     default:
         CRASH;
@@ -1467,6 +1575,26 @@ void Render2D::FillRectangle(const Rectangle& rect, const Color& color1, const C
     drawCall.StartIB = IBIndex;
     drawCall.CountIB = 6;
     WriteRect(rect, color1, color2, color3, color4);
+}
+
+void Render2D::FillRoundedRectangle(const Rectangle& rect, const Color& color, const Float4& radii)
+{
+    RENDER2D_CHECK_RENDERING_STATE;
+    AddRoundedRect(rect, color, radii, 0.0f, 0.0f);
+}
+
+void Render2D::DrawRoundedRectangle(const Rectangle& rect, const Color& color, const Float4& radii, float thickness)
+{
+    RENDER2D_CHECK_RENDERING_STATE;
+    if (thickness <= 0.0f)
+        return;
+    AddRoundedRect(rect, color, radii, thickness, 0.0f);
+}
+
+void Render2D::DrawShadow(const Rectangle& rect, const Color& color, float radius, float blur)
+{
+    RENDER2D_CHECK_RENDERING_STATE;
+    AddRoundedRect(rect, color, Float4(radius), 0.0f, Math::Max(blur, 0.0f));
 }
 
 void Render2D::DrawRectangle(const Rectangle& rect, const Color& color1, const Color& color2, const Color& color3, const Color& color4, float thickness)
