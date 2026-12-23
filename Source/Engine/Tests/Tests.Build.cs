@@ -25,6 +25,7 @@ public class Tests : EngineModule
         options.PrivateDependencies.Add("ShadersCompilation");
         options.PrivateDependencies.Add("ContentImporters");
         options.PrivateDependencies.Add("Particles");
+        options.PrivateDependencies.Add("msdfgen");
     }
 
     /// <inheritdoc />

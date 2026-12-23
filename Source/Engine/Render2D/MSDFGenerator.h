@@ -4,6 +4,7 @@
 
 #include "Engine/Core/Collections/Array.h"
 #include "Engine/Core/Math/Math.h"
+#include "MSDFOverlapResolver.h"
 #include <ThirdParty/freetype/ftoutln.h>
 #include <ThirdParty/msdfgen/msdfgen.h>
 #include <ThirdParty/msdfgen/msdfgen/core/ShapeDistanceFinder.h>
@@ -103,6 +104,9 @@ public:
         ftFunctions.delta = 0;
         FT_Outline_Decompose(&glyph->outline, &ftFunctions, &context);
 
+        // Fonts made from variable fonts often have overlapping and self-intersecting contours (eg. the 'e' in Roboto 3) which show up as seams
+        const MSDFOverlapResolver::Result overlaps = MSDFOverlapResolver::Resolve(shape);
+
         shape.normalize();
         edgeColoringSimple(shape, 3.0);
 
@@ -119,7 +123,23 @@ public:
         
         msdfgen::SDFTransformation t(msdfgen::Projection(1.0, transform), msdfgen::Range(pxRange));
         correctWinding(shape, bounds);
-        generateMTSDF(msdf, shape, t);
+
+        if (overlaps != MSDFOverlapResolver::Result::Failed)
+        {
+            generateMTSDF(msdf, shape, t);
+        }
+        else
+        {
+            // The overlaps could not be removed: at least fix the distance signs with a scanline pass (nonzero fill rule, as font rasterizers do),
+            // then run the error correction afterwards (same as msdfgen's -scanline option). Hidden edges can still leave faint seams.
+            msdfgen::MSDFGeneratorConfig config;
+            config.errorCorrection.mode = msdfgen::ErrorCorrectionConfig::DISABLED;
+            generateMTSDF(msdf, shape, t, config);
+            msdfgen::distanceSignCorrection(msdf, shape, t, 0.5f, msdfgen::FILL_NONZERO);
+            config.errorCorrection.mode = msdfgen::ErrorCorrectionConfig::EDGE_PRIORITY;
+            config.errorCorrection.distanceCheckMode = msdfgen::ErrorCorrectionConfig::DO_NOT_CHECK_DISTANCE;
+            msdfgen::msdfErrorCorrection(msdf, shape, t, config);
+        }
 
         output.Resize(width * height * 4);
 
