@@ -7,6 +7,7 @@
 #include "Engine/Core/Math/Color32.h"
 #include "Engine/Platform/File.h"
 #include "Engine/Platform/FileSystem.h"
+#include "Engine/Threading/JobSystem.h"
 #include "Engine/Engine/Globals.h"
 #include <ThirdParty/catch2/catch.hpp>
 
@@ -80,5 +81,37 @@ TEST_CASE("TextureTool")
         CHECK(plainLinear == 128);
         CHECK(taggedLinear == plainLinear);
         CHECK(taggedGamma == plainGamma);
+    }
+    SECTION("Test import from many threads")
+    {
+        constexpr int32 count = 20000;
+        JobSystem::Execute([](int32 i)
+        {
+            TextureTool::Options options;
+            options.Compress = false;
+            options.GenerateMipMaps = false;
+            options.InternalLoad.Bind([](TextureData& data)
+            {
+                const Color32 pixel(255, 255, 255, 128);
+                data.Width = data.Height = data.Depth = 1;
+                data.Format = PixelFormat::R8G8B8A8_UNorm;
+                data.Items.Resize(1);
+                data.Items[0].Mips.Resize(1);
+                TextureMipData& mip = data.Items[0].Mips[0];
+                mip.RowPitch = mip.DepthPitch = sizeof(pixel);
+                mip.Lines = 1;
+                mip.Data.Copy((const byte*)&pixel, sizeof(pixel));
+                return false;
+            });
+            TextureData data;
+            String errorMsg;
+            TextureTool::ImportTexture(String::Format(TEXT("Texture{0}"), i), data, options, errorMsg);
+        }, count);
+
+        // Every import has to be in the alpha cache (there are no files to import again)
+        int32 cached = 0;
+        for (int32 i = 0; i < count; i++)
+            cached += TextureTool::HasAlpha(String::Format(TEXT("Texture{0}"), i)) ? 1 : 0;
+        CHECK(cached == count);
     }
 }

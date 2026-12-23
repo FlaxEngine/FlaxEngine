@@ -25,8 +25,10 @@
 
 #if USE_EDITOR
 #include "Engine/Core/Collections/Dictionary.h"
+#include "Engine/Threading/Threading.h"
 namespace
 {
+    CriticalSection TexturesHasAlphaCacheLocker;
     Dictionary<String, bool> TexturesHasAlphaCache;
 }
 #endif
@@ -204,12 +206,16 @@ void TextureTool::Options::Deserialize(DeserializeStream& stream, ISerializeModi
 bool TextureTool::HasAlpha(const StringView& path)
 {
     // Try to hit the cache (eg. if texture was already imported before)
-    if (!TexturesHasAlphaCache.ContainsKey(path))
+    TexturesHasAlphaCacheLocker.Lock();
+    const bool isCached = TexturesHasAlphaCache.ContainsKey(path);
+    TexturesHasAlphaCacheLocker.Unlock();
+    if (!isCached)
     {
         TextureData textureData;
         if (ImportTexture(path, textureData))
             return false;
     }
+    ScopeLock lock(TexturesHasAlphaCacheLocker);
     return TexturesHasAlphaCache[path];
 }
 
@@ -253,6 +259,7 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
     else
     {
 #if USE_EDITOR
+        ScopeLock lock(TexturesHasAlphaCacheLocker);
         TexturesHasAlphaCache[path] = hasAlpha;
 #endif
         LOG(Info, "Texture imported in {0} ms", static_cast<int32>((DateTime::NowUTC() - startTime).GetTotalMilliseconds()));
@@ -311,6 +318,7 @@ bool TextureTool::ImportTexture(const StringView& path, TextureData& textureData
     else
     {
 #if USE_EDITOR
+        ScopeLock lock(TexturesHasAlphaCacheLocker);
         TexturesHasAlphaCache[path] = hasAlpha;
 #endif
         LOG(Info, "Texture imported in {0} ms", static_cast<int32>((DateTime::NowUTC() - startTime).GetTotalMilliseconds()));
