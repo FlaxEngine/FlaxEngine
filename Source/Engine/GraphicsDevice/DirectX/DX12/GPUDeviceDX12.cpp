@@ -1243,30 +1243,38 @@ void GPUDeviceDX12::AddResourceToLateRelease(IGraphicsUnknown* resource, D3D12MA
 
 void GPUDeviceDX12::updateRes2Dispose()
 {
-    uint64 currentFrame = Engine::FrameCount;
-    if (_state == DeviceState::Disposing)
-    {
-        // During device disposing we want to remove all resources
-        currentFrame = MAX_uint32;
-    }
+    PROFILE_CPU_NAMED("Release Resources");
 
-    _res2DisposeLock.Lock();
-    for (int32 i = _res2Dispose.Count() - 1; i >= 0 && i < _res2Dispose.Count(); i--)
+    // During device disposing we want to remove all resources
+    const bool releaseAll = _state == DeviceState::Disposing;
+    const uint64 currentFrame = Engine::FrameCount;
+
+    // Releasing a resource with its own memory is slow (around 0.1 ms), so limit the time spent on it in a single frame and leave the rest for the next frames (eg. after unloading many assets at once)
+    const double timeLimit = Platform::GetTimeSeconds() + 0.001;
+
+    // Release the oldest resources first and keep the order of the others
+    ScopeLock lock(_res2DisposeLock);
+    int32 minReleases = _res2Dispose.Count() / DX12_RESOURCE_DELETE_SAFE_FRAMES_COUNT; // Always release a part of the list so it cannot grow without a limit
+    int32 left = 0;
+    bool hasTime = true;
+    for (int32 i = 0; i < _res2Dispose.Count(); i++)
     {
-        const DisposeResourceEntry& entry = _res2Dispose[i];
-        if (entry.TargetFrame <= currentFrame)
+        const DisposeResourceEntry entry = _res2Dispose[i];
+        if (!releaseAll && (!hasTime || entry.TargetFrame > currentFrame))
         {
-            if (entry.Allocation)
-                entry.Allocation->Release();
-            auto refs = entry.Resource->Release();
-            if (refs != 0)
-            {
-                LOG(Error, "Late release resource has not been fully released. References left: {0}", refs);
-            }
-            _res2Dispose.RemoveAt(i);
+            _res2Dispose[left++] = entry;
+            continue;
         }
+        if (entry.Allocation)
+            entry.Allocation->Release();
+        auto refs = entry.Resource->Release();
+        if (refs != 0)
+        {
+            LOG(Error, "Late release resource has not been fully released. References left: {0}", refs);
+        }
+        hasTime = --minReleases > 0 || Platform::GetTimeSeconds() < timeLimit;
     }
-    _res2DisposeLock.Unlock();
+    _res2Dispose.Resize(left);
 }
 
 #if PLATFORM_XBOX_SCARLETT || PLATFORM_XBOX_ONE
