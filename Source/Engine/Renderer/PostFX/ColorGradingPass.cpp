@@ -217,14 +217,16 @@ GPUTexture* ColorGradingPass::RenderLUT(RenderContext& renderContext)
         RenderTargetPool::Release(colorGradingBuffer.LUT);
         colorGradingBuffer.LUT = nullptr;
     }
-    if (!colorGradingBuffer.LUT)
+    const bool isNewLUT = !colorGradingBuffer.LUT;
+    if (isNewLUT)
     {
         colorGradingBuffer.LUT = RenderTargetPool::Get(lutDesc);
         RENDER_TARGET_POOL_SET_NAME(colorGradingBuffer.LUT, "ColorGrading.LUT");
     }
 
     // Check if LUT parameter hasn't been changed since the last time
-    if (Platform::MemoryCompare(&colorGradingBuffer.CachedData, &data, sizeof(Data)) == 0 &&
+    if (!isNewLUT &&
+        Platform::MemoryCompare(&colorGradingBuffer.CachedData, &data, sizeof(Data)) == 0 &&
         colorGradingBuffer.Mode == toneMapping.Mode &&
 #if COMPILE_WITH_DEV_ENV
         colorGradingBuffer.FrameRendered > _reloadedFrame &&

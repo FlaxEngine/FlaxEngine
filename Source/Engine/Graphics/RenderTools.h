@@ -175,7 +175,8 @@ public:
     static float GetDepthBounds(const RenderView& view, float viewDistance, bool near);
     // Skip background/sky pixels from shading
 #if REVERSE_Z
-    static constexpr float DepthBoundMaxBackground = 0.0000001f;
+    // Background is cleared to exactly 0 with reversed-Z, so anything drawn (out to the far plane) is above it
+    static constexpr float DepthBoundMaxBackground = 1e-30f;
 #else
     static constexpr float DepthBoundMaxBackground = 1.0f - 0.0000001f;
 #endif
