@@ -115,6 +115,7 @@ private:
 
     GPUBufferViewDX12 _view;
     GPUBufferDX12* _counter = nullptr;
+    SmallBuffersDX12::Allocation _shared;
     GPUResourceMapMode _lastMapMode = (GPUResourceMapMode)255;
 
 public:
@@ -160,6 +161,22 @@ public:
     /// Gets buffer location in a GPU memory.
     /// </summary>
     D3D12_GPU_VIRTUAL_ADDRESS GetLocation() const;
+
+    /// <summary>
+    /// Gets the offset of the buffer data in the resource (in bytes). Small buffers can be a part of the larger resource.
+    /// </summary>
+    FORCE_INLINE uint64 GetOffset() const
+    {
+        return _shared.Offset;
+    }
+
+    /// <summary>
+    /// Checks if the buffer is a part of the resource shared with other buffers.
+    /// </summary>
+    FORCE_INLINE bool IsShared() const
+    {
+        return _shared.Block != nullptr;
+    }
 
     /// <summary>
     /// Gets the counter resource.

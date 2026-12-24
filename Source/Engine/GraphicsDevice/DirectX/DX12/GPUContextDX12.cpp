@@ -247,6 +247,8 @@ void GPUContextDX12::SetResourceState(ResourceOwnerDX12* resource, D3D12_RESOURC
     auto nativeResource = resource->GetResource();
     if (nativeResource == nullptr)
         return;
+    if (resource->_stateOwner)
+        resource = resource->_stateOwner;
     auto& state = resource->State;
     if (subresourceIndex == -1)
     {
@@ -699,6 +701,9 @@ void GPUContextDX12::flushPS()
 
 void GPUContextDX12::OnDrawCall()
 {
+    // Buffers created on other threads during rendering can be already in use
+    _device->SmallBuffers.FlushUploads(this);
+
     // Ensure state of the vertex and index buffers
     for (int32 i = 0; i < _vbCount; i++)
     {
@@ -711,6 +716,11 @@ void GPUContextDX12::OnDrawCall()
     if (_ibHandle)
     {
         SetResourceState(_ibHandle, D3D12_RESOURCE_STATE_INDEX_BUFFER);
+    }
+    if (_device->DummyVB)
+    {
+        // Always bound but its memory can be shared with other small buffers (uploading to them changes the state)
+        SetResourceState((GPUBufferDX12*)_device->DummyVB, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER);
     }
 
     if (_currentState)
@@ -1437,11 +1447,62 @@ void GPUContextDX12::UpdateBuffer(GPUBuffer* buffer, const void* data, uint32 si
 
     auto bufferDX12 = (GPUBufferDX12*)buffer;
 
+    // Initial data goes first
+    if (bufferDX12->IsShared())
+        _device->SmallBuffers.FlushUploads(this);
+
     SetResourceState(bufferDX12, D3D12_RESOURCE_STATE_COPY_DEST);
     flushRBs();
 
-    _device->UploadBuffer.UploadBuffer(GetCommandList(), bufferDX12->GetResource(), offset, data, size);
+    _device->UploadBuffer.UploadBuffer(GetCommandList(), bufferDX12->GetResource(), (uint32)bufferDX12->GetOffset() + offset, data, size);
     RENDER_STAT_DATA_UPLOAD(size);
+}
+
+void GPUContextDX12::copyBuffer(GPUBufferDX12* dstBuffer, uint64 dstOffset, GPUBufferDX12* srcBuffer, uint64 srcOffset, uint64 size)
+{
+    ID3D12Resource* dst = dstBuffer->GetResource();
+    ID3D12Resource* src = srcBuffer->GetResource();
+    dstOffset += dstBuffer->GetOffset();
+    srcOffset += srcBuffer->GetOffset();
+
+    // Initial data goes first
+    if (dstBuffer->IsShared() || srcBuffer->IsShared())
+        _device->SmallBuffers.FlushUploads(this);
+
+    if (dst == src)
+    {
+        // The same resource cannot be both a source and a destination (its state is shared) so copy via temporary buffer
+        D3D12_RESOURCE_DESC desc = src->GetDesc();
+        desc.Width = size;
+        D3D12_HEAP_PROPERTIES heapProperties = {};
+        heapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
+        ID3D12Resource* temp;
+        const HRESULT result = _device->GetDevice()->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&temp));
+        LOG_DIRECTX_RESULT(result);
+        if (FAILED(result))
+            return;
+        SetResourceState(srcBuffer, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        flushRBs();
+        _commandList->CopyBufferRegion(temp, 0, src, srcOffset, size); // Buffers in a common state are promoted to the copy destination
+        SetResourceState(dstBuffer, D3D12_RESOURCE_STATE_COPY_DEST);
+        flushRBs();
+        D3D12_RESOURCE_BARRIER barrier;
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Flags = D3D12_RESOURCE_BARRIER_FLAG_NONE;
+        barrier.Transition.pResource = temp;
+        barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+        barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+        barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        _commandList->ResourceBarrier(1, &barrier);
+        _commandList->CopyBufferRegion(dst, dstOffset, temp, 0, size);
+        _device->AddResourceToLateRelease(temp);
+        return;
+    }
+
+    SetResourceState(dstBuffer, D3D12_RESOURCE_STATE_COPY_DEST);
+    SetResourceState(srcBuffer, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    flushRBs();
+    _commandList->CopyBufferRegion(dst, dstOffset, src, srcOffset, size);
 }
 
 void GPUContextDX12::CopyBuffer(GPUBuffer* dstBuffer, GPUBuffer* srcBuffer, uint32 size, uint32 dstOffset, uint32 srcOffset)
@@ -1451,11 +1512,7 @@ void GPUContextDX12::CopyBuffer(GPUBuffer* dstBuffer, GPUBuffer* srcBuffer, uint
     auto dstBufferDX12 = static_cast<GPUBufferDX12*>(dstBuffer);
     auto srcBufferDX12 = static_cast<GPUBufferDX12*>(srcBuffer);
 
-    SetResourceState(dstBufferDX12, D3D12_RESOURCE_STATE_COPY_DEST);
-    SetResourceState(srcBufferDX12, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    flushRBs();
-
-    _commandList->CopyBufferRegion(dstBufferDX12->GetResource(), dstOffset, srcBufferDX12->GetResource(), srcOffset, size);
+    copyBuffer(dstBufferDX12, dstOffset, srcBufferDX12, srcOffset, size);
 }
 
 void GPUContextDX12::UpdateTexture(GPUTexture* texture, int32 arrayIndex, int32 mipIndex, const void* data, uint32 rowPitch, uint32 slicePitch)
@@ -1542,7 +1599,7 @@ void GPUContextDX12::CopyCounter(GPUBuffer* dstBuffer, uint32 dstOffset, GPUBuff
     SetResourceState(counter, D3D12_RESOURCE_STATE_COPY_SOURCE);
     flushRBs();
 
-    _commandList->CopyBufferRegion(dstBufferDX12->GetResource(), dstOffset, counter->GetResource(), 0, 4);
+    _commandList->CopyBufferRegion(dstBufferDX12->GetResource(), dstBufferDX12->GetOffset() + dstOffset, counter->GetResource(), 0, 4);
 }
 
 void GPUContextDX12::CopyResource(GPUResource* dstResource, GPUResource* srcResource)
@@ -1555,6 +1612,14 @@ void GPUContextDX12::CopyResource(GPUResource* dstResource, GPUResource* srcReso
     auto srcBufferDX12 = dynamic_cast<GPUBufferDX12*>(srcResource);
     auto dstTextureDX12 = dynamic_cast<GPUTextureDX12*>(dstResource);
     auto srcTextureDX12 = dynamic_cast<GPUTextureDX12*>(srcResource);
+
+    // Buffer -> Buffer (small buffers can be a part of the larger resource)
+    if (srcBufferDX12 && dstBufferDX12 && (srcBufferDX12->IsShared() || dstBufferDX12->IsShared()))
+    {
+        ASSERT(dstBufferDX12->GetSize() == srcBufferDX12->GetSize());
+        copyBuffer(dstBufferDX12, 0, srcBufferDX12, 0, srcBufferDX12->GetSize());
+        return;
+    }
 
     SetResourceState(dstResourceDX12, D3D12_RESOURCE_STATE_COPY_DEST);
     SetResourceState(srcResourceDX12, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -1645,18 +1710,19 @@ void GPUContextDX12::CopySubresource(GPUResource* dstResource, uint32 dstSubreso
     auto dstTextureDX12 = dynamic_cast<GPUTextureDX12*>(dstResource);
     auto srcTextureDX12 = dynamic_cast<GPUTextureDX12*>(srcResource);
 
+    // Buffer -> Buffer
+    if (srcBufferDX12 && dstBufferDX12)
+    {
+        copyBuffer(dstBufferDX12, 0, srcBufferDX12, 0, srcResource->GetMemoryUsage());
+        return;
+    }
+
     SetResourceState(dstResourceDX12, D3D12_RESOURCE_STATE_COPY_DEST);
     SetResourceState(srcResourceDX12, D3D12_RESOURCE_STATE_COPY_SOURCE);
     flushRBs();
 
-    // Buffer -> Buffer
-    if (srcBufferDX12 && dstBufferDX12)
-    {
-        uint64 bytesCount = srcResource->GetMemoryUsage();
-        _commandList->CopyBufferRegion(dstBufferDX12->GetResource(), 0, srcBufferDX12->GetResource(), 0, bytesCount);
-    }
     // Texture -> Texture
-    else if (srcTextureDX12 && dstTextureDX12)
+    if (srcTextureDX12 && dstTextureDX12)
     {
         if (srcTextureDX12->IsStaging() || dstTextureDX12->IsStaging())
         {

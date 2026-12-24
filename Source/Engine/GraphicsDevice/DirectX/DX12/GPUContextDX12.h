@@ -160,6 +160,7 @@ private:
     void flushSamplers();
     void flushRBs();
     void flushPS();
+    void copyBuffer(GPUBufferDX12* dstBuffer, uint64 dstOffset, GPUBufferDX12* srcBuffer, uint64 srcOffset, uint64 size);
     void OnDrawCall();
 
 public:
