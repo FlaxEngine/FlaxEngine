@@ -174,8 +174,9 @@ void PluginManagerService::InvokeDeinitialize(Plugin* plugin)
 
     PluginManager::PluginUnloading(plugin);
 
-    plugin->Deinitialize();
+    // Clear flag before the callback so plugin won't be deinitialized again if it exits the engine
     plugin->_initialized = false;
+    plugin->Deinitialize();
 
     PluginManager::PluginUnloaded(plugin);
 }

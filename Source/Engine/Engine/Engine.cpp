@@ -46,6 +46,7 @@
 namespace EngineImpl
 {
     bool IsReady = false;
+    bool IsExiting = false;
     String CommandLine = nullptr;
     int32 Fps = 0, FpsAccumulatedFrames = 0;
     double FpsAccumulated = 0.0;
@@ -268,6 +269,14 @@ void Engine::Exit(int32 exitCode, FatalErrorType error)
 {
     ASSERT(IsInMainThread());
     FatalError = error;
+
+    // Skip cleanup if engine is already exiting (eg. fatal error during plugin deinitialization), engine state is partially destroyed so end the process now
+    if (EngineImpl::IsExiting)
+    {
+        LOG_FLUSH();
+        fflush(stdout);
+        _Exit(exitCode);
+    }
 
     // Call on exit event
     OnExit();
@@ -527,6 +536,7 @@ void Engine::OnUnpause()
 
 void Engine::OnExit()
 {
+    EngineImpl::IsExiting = true;
     LOG_FLUSH();
 
     // Start disposing process
