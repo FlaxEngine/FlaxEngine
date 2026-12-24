@@ -18,11 +18,12 @@ ShadowSample GetShadow(LightData lightData, GBufferSample gBuffer, float4 shadow
     return shadow;
 }
 
-LightSample StandardShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N)
+// NoL is the light's own N dot L that the result gets multiplied with, not the one of L, which AreaLightSpecular bends towards the reflection vector.
+// Specular visibility divides by it, so when they differ on a surface at a grazing angle to both the light and the view (bent L below the horizon) the highlight explodes.
+LightSample StandardShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N, float NoL)
 {
     float3 diffuseColor = GetDiffuseColor(gBuffer);
     float3 H = normalize(V + L);
-    float NoL = saturate(dot(N, L));
     float NoV = max(dot(N, V), 1e-5);
     float NoH = saturate(dot(N, H));
     float VoH = saturate(dot(V, H));
@@ -44,9 +45,9 @@ LightSample StandardShading(GBufferSample gBuffer, float energy, float3 L, float
     return lighting;
 }
 
-LightSample SubsurfaceShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N)
+LightSample SubsurfaceShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N, float NoL)
 {
-    LightSample lighting = StandardShading(gBuffer, energy, L, V, N);
+    LightSample lighting = StandardShading(gBuffer, energy, L, V, N, NoL);
 #if defined(USE_GBUFFER_CUSTOM_DATA)
     // Fake effect of the light going through the material
     float3 subsurfaceColor = gBuffer.CustomData.rgb;
@@ -60,9 +61,9 @@ LightSample SubsurfaceShading(GBufferSample gBuffer, float energy, float3 L, flo
     return lighting;
 }
 
-LightSample FoliageShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N)
+LightSample FoliageShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N, float NoL)
 {
-    LightSample lighting = StandardShading(gBuffer, energy, L, V, N);
+    LightSample lighting = StandardShading(gBuffer, energy, L, V, N, NoL);
 #if defined(USE_GBUFFER_CUSTOM_DATA)
     // Fake effect of the light going through the thin foliage
     float3 subsurfaceColor = gBuffer.CustomData.rgb;
@@ -74,17 +75,17 @@ LightSample FoliageShading(GBufferSample gBuffer, float energy, float3 L, float3
     return lighting;
 }
 
-LightSample SurfaceShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N)
+LightSample SurfaceShading(GBufferSample gBuffer, float energy, float3 L, float3 V, half3 N, float NoL)
 {
     switch (gBuffer.ShadingModel)
     {
     case SHADING_MODEL_UNLIT:
     case SHADING_MODEL_LIT:
-        return StandardShading(gBuffer, energy, L, V, N);
+        return StandardShading(gBuffer, energy, L, V, N, NoL);
     case SHADING_MODEL_SUBSURFACE:
-        return SubsurfaceShading(gBuffer, energy, L, V, N);
+        return SubsurfaceShading(gBuffer, energy, L, V, N, NoL);
     case SHADING_MODEL_FOLIAGE:
-        return FoliageShading(gBuffer, energy, L, V, N);
+        return FoliageShading(gBuffer, energy, L, V, N, NoL);
     default:
         return (LightSample)0;
     }
@@ -154,7 +155,7 @@ float4 GetLighting(float3 viewPos, LightData lightData, GBufferSample gBuffer, f
         float energy = AreaLightSpecular(lightData, gBuffer.Roughness, toLight, L, V, N);
 
         // Calculate direct lighting
-        LightSample lighting = SurfaceShading(gBuffer, energy, L, V, N);
+        LightSample lighting = SurfaceShading(gBuffer, energy, L, V, N, NoL);
 
         // Calculate final light color
         float3 surfaceLight = (lighting.Diffuse + lighting.Specular) * shadow.SurfaceShadow;
