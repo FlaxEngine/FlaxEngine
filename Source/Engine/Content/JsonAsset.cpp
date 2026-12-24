@@ -64,8 +64,11 @@ void JsonAssetBase::SetData(const StringView& value)
 bool JsonAssetBase::Init(const StringView& dataTypeName, const StringAnsiView& dataJson)
 {
     PROFILE_MEM(ContentAssets);
+
+    // Copied first: the view may point into DataTypeName itself (SetData passes it), which unload frees
+    String typeName(dataTypeName);
     unload(true);
-    DataTypeName = dataTypeName;
+    DataTypeName = MoveTemp(typeName);
     DataEngineBuild = FLAXENGINE_VERSION_BUILD;
 
     // Parse json document
