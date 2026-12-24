@@ -352,6 +352,7 @@ struct GPUDevice::PrivateData
     GPUPipelineState* PS_DecodeYUY2 = nullptr;
     GPUPipelineState* PS_DecodeNV12 = nullptr;
     GPUBuffer* FullscreenTriangleVB = nullptr;
+    bool FullscreenTriangleUploaded = false;
     AssetReference<Material> DefaultMaterial;
     SoftAssetReference<Material> DefaultDeformableMaterial;
     AssetReference<Texture> DefaultNormalMap;
@@ -441,23 +442,15 @@ bool GPUDevice::LoadContent()
 
     // Create fullscreen triangle vertex buffer
     {
-        // Create vertex buffer
-        // @formatter:off
-        static float vb[] =
-        {
-            //   XY            UV
-            -1.0f, -1.0f,  0.0f,  1.0f,
-            -1.0f,  3.0f,  0.0f, -1.0f,
-             3.0f, -1.0f,  2.0f,  1.0f,
-        };
-        // @formatter:on
+        // Create vertex buffer (the data is uploaded at the start of the first frame, see Draw)
         _res->FullscreenTriangleVB = CreateBuffer(TEXT("QuadVB"));
         auto layout = GPUVertexLayout::Get({
             { VertexElement::Types::Position, 0, 0, 0, PixelFormat::R32G32_Float },
             { VertexElement::Types::TexCoord, 0, 8, 0, PixelFormat::R32G32_Float },
         });
-        if (_res->FullscreenTriangleVB->Init(GPUBufferDescription::Vertex(layout, 16, 3, vb)))
+        if (_res->FullscreenTriangleVB->Init(GPUBufferDescription::Vertex(layout, 16, 3)))
             return true;
+        _res->FullscreenTriangleUploaded = false;
     }
 
     // Load default material
@@ -832,6 +825,21 @@ void GPUDevice::Draw()
     // Begin frame
     context->FrameBegin();
     RenderBegin();
+    if (!_res->FullscreenTriangleUploaded && _res->FullscreenTriangleVB)
+    {
+        // Upload fullscreen triangle before any drawing (an async upload task could wait many frames in the queue during startup, but passes that draw once and cache the result need it right away)
+        // @formatter:off
+        static const float vb[] =
+        {
+            //   XY            UV
+            -1.0f, -1.0f,  0.0f,  1.0f,
+            -1.0f,  3.0f,  0.0f, -1.0f,
+             3.0f, -1.0f,  2.0f,  1.0f,
+        };
+        // @formatter:on
+        context->UpdateBuffer(_res->FullscreenTriangleVB, vb, sizeof(vb));
+        _res->FullscreenTriangleUploaded = true;
+    }
     _res->TasksManager.FrameBegin();
     Render2D::BeginFrame();
 
