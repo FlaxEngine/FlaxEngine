@@ -27,7 +27,7 @@ uint64 GPUBufferDX12::GetSizeInBytes() const
 
 D3D12_GPU_VIRTUAL_ADDRESS GPUBufferDX12::GetLocation() const
 {
-    return _resource->GetGPUVirtualAddress();
+    return _resource->GetGPUVirtualAddress() + _shared.Offset;
 }
 
 GPUBufferView* GPUBufferDX12::View() const
@@ -93,6 +93,24 @@ bool GPUBufferDX12::OnInit()
 {
     const bool useSRV = IsShaderResource();
     const bool useUAV = IsUnorderedAccess();
+
+    // Small vertex and index buffers share the resource
+    if (SmallBuffersDX12::CanUse(_desc) && !_device->SmallBuffers.Allocate(_desc.Size, _shared))
+    {
+        _resource = _shared.Block->GetResource();
+        _subresourcesCount = 1;
+        _stateOwner = _shared.Block;
+        _memoryUsage = _desc.Size;
+        if (_desc.InitData)
+        {
+            if (_device->IsRendering() && IsInRenderThread())
+                _device->GetMainContext()->UpdateBuffer(this, _desc.InitData, _desc.Size);
+            else
+                _device->SmallBuffers.Upload(_shared, _desc.InitData, _desc.Size);
+        }
+        _view.Init(_device, this, this);
+        return false;
+    }
 
     // Create description
     D3D12_RESOURCE_DESC resourceDesc;
@@ -246,7 +264,18 @@ bool GPUBufferDX12::OnInit()
 void GPUBufferDX12::OnReleaseGPU()
 {
     _view.Release();
-    releaseResource();
+    if (_shared.Block)
+    {
+        _device->SmallBuffers.Free(_shared);
+        _shared = SmallBuffersDX12::Allocation();
+        _resource = nullptr;
+        _subresourcesCount = 0;
+        _stateOwner = nullptr;
+    }
+    else
+    {
+        releaseResource();
+    }
     SAFE_DELETE_GPU_RESOURCE(_counter);
 
     // Base

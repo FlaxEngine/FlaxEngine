@@ -577,6 +577,7 @@ GPUDeviceDX12::GPUDeviceDX12(IDXGIFactory4* dxgiFactory, GPUAdapterDX* adapter)
     , _commandQueue(nullptr)
     , _mainContext(nullptr)
     , UploadBuffer(this)
+    , SmallBuffers(this)
     , Heap_CBV_SRV_UAV(this, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 4 * 1024, false)
     , Heap_RTV(this, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 1 * 1024, false)
     , Heap_DSV(this, D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 64, false)
@@ -871,7 +872,8 @@ bool GPUDeviceDX12::Init()
     D3D12MA::ALLOCATOR_DESC allocatorDesc = {};
     allocatorDesc.pDevice = _device;
     allocatorDesc.pAdapter = dxgiAdapter;
-    allocatorDesc.Flags = D3D12MA_RECOMMENDED_ALLOCATOR_FLAGS;
+    // Place small buffers in shared heaps too: each one with its own memory takes around 0.4 ms to create (with stalls up to 20 ms) and 0.2 ms to release. It costs 64 kB per buffer, but the most common small buffers (vertex and index) use SmallBuffersDX12.
+    allocatorDesc.Flags = (D3D12MA::ALLOCATOR_FLAGS)(D3D12MA_RECOMMENDED_ALLOCATOR_FLAGS | D3D12MA::ALLOCATOR_FLAG_DONT_PREFER_SMALL_BUFFERS_COMMITTED);
     allocatorDesc.pAllocationCallbacks = &allocationCallbacks;
     hr = D3D12MA::CreateAllocator(&allocatorDesc, &Allocator);
     LOG_DIRECTX_RESULT_WITH_RETURN(hr, true);
@@ -999,6 +1001,14 @@ void GPUDeviceDX12::DrawBegin()
 
     updateRes2Dispose();
     UploadBuffer.BeginGeneration(Engine::FrameCount);
+}
+
+void GPUDeviceDX12::RenderBegin()
+{
+    // Base
+    GPUDeviceDX::RenderBegin();
+
+    SmallBuffers.RenderBegin(_mainContext);
 }
 
 void GPUDeviceDX12::RenderEnd()
@@ -1129,6 +1139,7 @@ void GPUDeviceDX12::Dispose()
     Heap_Sampler.ReleaseGPU();
     RingHeap_CBV_SRV_UAV.ReleaseGPU();
     RingHeap_Sampler.ReleaseGPU();
+    SmallBuffers.ReleaseGPU();
     UploadBuffer.ReleaseGPU();
     SAFE_DELETE(DrawIndirectCommandSignature);
     SAFE_DELETE(DrawIndexedIndirectCommandSignature);

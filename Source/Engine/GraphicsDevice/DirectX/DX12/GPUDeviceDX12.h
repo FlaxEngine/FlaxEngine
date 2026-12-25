@@ -9,6 +9,7 @@
 #include "../IncludeDirectXHeaders.h"
 #include "ResourceOwnerDX12.h"
 #include "UploadBufferDX12.h"
+#include "SmallBuffersDX12.h"
 #include "QueryHeapDX12.h"
 #include "DescriptorHeapDX12.h"
 
@@ -87,6 +88,7 @@ public:
 public:
     D3D12MA::Allocator* Allocator = nullptr;
     UploadBufferDX12 UploadBuffer;
+    SmallBuffersDX12 SmallBuffers;
     bool AllowTearing = false;
     CommandSignatureDX12* DispatchIndirectCommandSignature = nullptr;
     CommandSignatureDX12* DrawIndexedIndirectCommandSignature = nullptr;
@@ -205,6 +207,7 @@ public:
     GPUMemoryStats GetMemoryStats() override;
     bool Init() override;
     void DrawBegin() override;
+    void RenderBegin() override;
     void RenderEnd() override;
     void OnCrash() override;
     void Dispose() final override;

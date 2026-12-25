@@ -63,6 +63,7 @@ protected:
     D3D12MA::Allocation* _allocation = nullptr;
     ID3D12Resource* _resource = nullptr;
     uint32 _subresourcesCount = 0;
+    ResourceOwnerDX12* _stateOwner = nullptr; // Set when the resource is shared with others and that object tracks the state
 
 public:
     /// <summary>
