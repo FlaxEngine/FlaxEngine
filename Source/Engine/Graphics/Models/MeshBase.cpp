@@ -868,6 +868,13 @@ bool MeshBase::DownloadData(Span<MeshBufferType> types, Array<BytesContainer, Fi
 
     if (forceGpu)
     {
+        // Ensure not running on main thread (GPU tasks are executed by the main thread so waiting for them there would never end)
+        if (IsInMainThread())
+        {
+            model->Locker.Unlock();
+            LOG(Error, "Cannot download mesh data from GPU on a main thread. Invoke it from another thread.");
+            return true;
+        }
         if (!IsInitialized())
         {
             model->Locker.Unlock();
