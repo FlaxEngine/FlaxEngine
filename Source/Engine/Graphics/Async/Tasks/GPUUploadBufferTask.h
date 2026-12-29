@@ -39,6 +39,14 @@ public:
             _data.Link(data);
     }
 
+    /// <summary>
+    /// Gets the size of the data to upload (in bytes).
+    /// </summary>
+    FORCE_INLINE int32 GetDataSize() const
+    {
+        return _data.Length();
+    }
+
 private:
     void OnResourceReleased()
     {
