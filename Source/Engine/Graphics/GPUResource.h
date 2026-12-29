@@ -46,6 +46,9 @@ API_ENUM() enum class GPUResourceType
 API_CLASS(Abstract, NoSpawn) class FLAXENGINE_API GPUResource : public ScriptingObject
 {
     DECLARE_SCRIPTING_TYPE_NO_SPAWN(GPUResource);
+    friend class GPUDevice;
+private:
+    int32 _deviceIndex = -1; // Index in the device resources list
 protected:
     uint64 _memoryUsage = 0;
 #if GPU_ENABLE_RESOURCE_NAMING
