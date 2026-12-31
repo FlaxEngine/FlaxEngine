@@ -252,7 +252,10 @@ namespace FlaxEditor.GUI.Tree
                     return CustomArrowRect.Value;
 
                 const float arrowSize = 13.0f;
-                float rectY = Mathf.Max(2.0f, PaddedHeaderHeight * 0.5f - arrowSize * 0.5f);
+                // Limit margin to prevent it from moving the arrow out of the node
+                float centeredY = (HeaderHeight - arrowSize) * 0.5f;
+                float maxY = Mathf.Max(0.0f, HeaderHeight - arrowSize);
+                float rectY = Mathf.Clamp(centeredY, 0.0f, maxY);
                 return new Rectangle(_xOffset + 2 + _margin.Left, rectY, arrowSize, arrowSize);
             }
         }
