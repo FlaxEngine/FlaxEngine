@@ -40,7 +40,7 @@ namespace FlaxEditor.GUI.Tree
         private float _xOffset, _textWidth;
         private float _headerHeight = 16.0f;
         private Rectangle _headerRect;
-        private SpriteHandle _iconCollaped, _iconOpened;
+        private SpriteHandle _iconCollapsed, _iconOpened;
         private Margin _margin = new Margin(2.0f);
         private string _text;
         private bool _textChanged;
@@ -181,7 +181,7 @@ namespace FlaxEditor.GUI.Tree
                 UpdateTextWidth();
 
                 float minWidth = _xOffset + _textWidth + 6 + 16;
-                if (_iconCollaped.IsValid)
+                if (_iconCollapsed.IsValid)
                     minWidth += 16;
 
                 if (_opened || _animationProgress < 1.0f)
@@ -258,7 +258,7 @@ namespace FlaxEditor.GUI.Tree
                 _margin.ShrinkRectangle(ref textRect);
 
                 // Icon
-                if (_iconCollaped.IsValid)
+                if (_iconCollapsed.IsValid)
                 {
                     textRect.X += 18.0f;
                     textRect.Width -= 18.0f;
@@ -332,7 +332,7 @@ namespace FlaxEditor.GUI.Tree
             _canChangeOrder = canChangeOrder;
             _animationProgress = 1.0f;
             _cachedHeight = _headerHeight;
-            _iconCollaped = iconCollapsed;
+            _iconCollapsed = iconCollapsed;
             _iconOpened = iconOpened;
             _mouseDownTime = -1;
 
@@ -731,9 +731,9 @@ namespace FlaxEditor.GUI.Tree
             }
 
             // Draw icon
-            if (_iconCollaped.IsValid)
+            if (_iconCollapsed.IsValid)
             {
-                Render2D.DrawSprite(_opened ? _iconOpened : _iconCollaped, new Rectangle(textRect.Left, 0, 16, 16), IconColor);
+                Render2D.DrawSprite(_opened ? _iconOpened : _iconCollapsed, new Rectangle(textRect.Left, 0, 16, 16), IconColor);
                 textRect.X += 18.0f;
                 textRect.Width -= 18.0f;
             }
@@ -793,7 +793,7 @@ namespace FlaxEditor.GUI.Tree
                     float leftOffset = 9;
 
                     // Adjust offset for icon image
-                    if (_iconCollaped.IsValid)
+                    if (_iconCollapsed.IsValid)
                         leftOffset += 18;
                     var lineRect1 = new Rectangle(parentNode.TextRect.Left - leftOffset, parentNode.HeaderRect.Top + topOffset, 1, parentNode.HeaderRect.Height - bottomOffset);
                     if (HasAnyVisibleChild && CustomArrowRect.HasValue && CustomArrowRect.Value.Intersects(lineRect1))
