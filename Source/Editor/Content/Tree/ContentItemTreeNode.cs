@@ -95,7 +95,7 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
             var scale = contentWindow != null && contentWindow.IsTreeOnlyMode ? contentWindow.View.ViewScale : 1.0f;
             var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
             var textRect = TextRect;
-            var iconRect = new Rectangle(textRect.Left - iconSize - 2.0f, (HeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
+            var iconRect = new Rectangle(textRect.Left - iconSize - 2.0f, (PaddedHeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
             if (brush != null)
                 brush.Draw(iconRect, Color.White);
             else

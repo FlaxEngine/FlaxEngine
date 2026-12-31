@@ -235,7 +235,7 @@ public class ContentFolderTreeNode : TreeNode
         var scale = contentWindow != null && contentWindow.IsTreeOnlyMode ? contentWindow.View.ViewScale : 1.0f;
         var icon = IsExpanded ? icons.General_ContentOpenFull : icons.Files_Folder;
         var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
-        var iconRect = new Rectangle(TextRect.Left - iconSize - 2.0f, (HeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
+        var iconRect = new Rectangle(TextRect.Left - iconSize - 2.0f, (PaddedHeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
         Render2D.DrawSprite(icon, iconRect, _folder.IconColor);
     }
 

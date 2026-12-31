@@ -341,13 +341,6 @@ namespace FlaxEditor.Options
         public bool AutoSizePropertiesPanelSplitter { get; set; }
 
         /// <summary>
-        /// Gets or sets tree line visibility.
-        /// </summary>
-        [DefaultValue(true)]
-        [EditorDisplay("Interface"), EditorOrder(320), Tooltip("Toggles tree line visibility in places like the Scene or Content Panel.")]
-        public bool ShowTreeLines { get; set; } = true;
-
-        /// <summary>
         /// Gets or sets tooltip text alignment.
         /// </summary>
         [DefaultValue(TextAlignment.Center)]
@@ -659,6 +652,20 @@ namespace FlaxEditor.Options
         [DefaultValue(DisabledHidden.Hidden)]
         [EditorDisplay("Content"), EditorOrder(600)]
         public DisabledHidden UnavailableContentCreateOptions { get; set; } = DisabledHidden.Hidden;
+
+        /// <summary>
+        /// Gets or sets tree line visibility.
+        /// </summary>
+        [DefaultValue(true)]
+        [EditorDisplay("Tree"), EditorOrder(650), Tooltip("Toggles tree line visibility in places like the Scene or Content Panel.")]
+        public bool ShowTreeLines { get; set; } = true;
+
+        /// <summary>
+        /// Gets or sets the additional vertical padding for each tree element.
+        /// </summary>
+        [DefaultValue(0.0f), Limit(0.0f, 10.0f)]
+        [EditorDisplay("Tree"), EditorOrder(651), Tooltip("The additional vertical padding applied to each tree element.")]
+        public float TreeVerticalSpacing { get; set; } = 0.0f;
 
         private static FontAsset DefaultFont => FlaxEngine.Content.LoadAsyncInternal<FontAsset>(EditorAssets.PrimaryFont);
         private static FontAsset ConsoleFont => FlaxEngine.Content.LoadAsyncInternal<FontAsset>(EditorAssets.InconsolataRegularFont);

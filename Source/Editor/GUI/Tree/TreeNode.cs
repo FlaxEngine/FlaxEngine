@@ -1,6 +1,7 @@
 // Copyright (c) Wojciech Figat. All rights reserved.
 
 using System;
+using FlaxEditor.Options;
 using FlaxEngine;
 using FlaxEngine.GUI;
 
@@ -30,7 +31,7 @@ namespace FlaxEditor.GUI.Tree
 
         private bool _opened, _canChangeOrder;
         private float _animationProgress, _cachedHeight;
-        private bool _isHightlighted;
+        private bool _isHighlighted;
         private float _targetHighlightTimeSec;
         private float _currentHighlightTimeSec;
         // Used to prevent showing highlight on double mouse click
@@ -39,6 +40,7 @@ namespace FlaxEditor.GUI.Tree
         private bool _mouseOverArrow, _mouseOverHeader;
         private float _xOffset, _textWidth;
         private float _headerHeight = 16.0f;
+        private float _nodeHeaderVerticalPadding;
         private Rectangle _headerRect;
         private SpriteHandle _iconCollapsed, _iconOpened;
         private Margin _margin = new Margin(2.0f);
@@ -206,7 +208,12 @@ namespace FlaxEditor.GUI.Tree
         public float ChildrenIndent { get; set; } = 12.0f;
 
         /// <summary>
-        /// The height of the tree node header area.
+        /// Height of the vertical padding for each node. Padding is set by <see cref="InterfaceOptions.TreeVerticalSpacing" />.
+        /// </summary>
+        public float PaddedHeaderHeight => _headerHeight + _nodeHeaderVerticalPadding;
+
+        /// <summary>
+        /// The height of the tree node header area (without padding set by <see cref="InterfaceOptions.TreeVerticalSpacing" />).
         /// </summary>
         [EditorOrder(40), Limit(1, 10000, 0.1f), Tooltip("The height of the tree node header area.")]
         public float HeaderHeight
@@ -235,9 +242,25 @@ namespace FlaxEditor.GUI.Tree
         public bool AnimateArrow = true;
 
         /// <summary>
-        /// Gets the arrow rectangle.
+        /// Gets the rectangle used to draw the arrow. Can be overridden by <see cref="CustomArrowRect"/>.
         /// </summary>
-        public Rectangle ArrowRect => CustomArrowRect.HasValue ? CustomArrowRect.Value : new Rectangle(_xOffset + 2 + _margin.Left, 2, 12, 12);
+        public Rectangle ArrowRect
+        {
+            get
+            {
+                if (CustomArrowRect.HasValue)
+                    return CustomArrowRect.Value;
+
+                const float arrowSize = 13.0f;
+                float rectY = Mathf.Max(2.0f, PaddedHeaderHeight * 0.5f - arrowSize * 0.5f);
+                return new Rectangle(_xOffset + 2 + _margin.Left, rectY, arrowSize, arrowSize);
+            }
+        }
+
+        /// <summary>
+        /// Gets the rectangle used to determine if the arrow was clicked or is hovered. Can be overridden by <see cref="CustomArrowClickRect"/>.
+        /// </summary> 
+        public Rectangle ArrowClickRect => CustomArrowClickRect.HasValue ? CustomArrowClickRect.Value : ArrowRect with { Height = PaddedHeaderHeight };
 
         /// <summary>
         /// Gets the header rectangle.
@@ -252,7 +275,7 @@ namespace FlaxEditor.GUI.Tree
             get
             {
                 var left = _xOffset + 16; // offset + arrow
-                var textRect = new Rectangle(left, 0, Width - left, _headerHeight);
+                var textRect = new Rectangle(left, 0, Width - left, PaddedHeaderHeight);
 
                 // Margin
                 _margin.ShrinkRectangle(ref textRect);
@@ -273,6 +296,12 @@ namespace FlaxEditor.GUI.Tree
         /// </summary>
         [HideInEditor, NoSerialize]
         public Rectangle? CustomArrowRect;
+
+        /// <summary>
+        /// Custom arrow rectangle within node.
+        /// </summary>
+        [HideInEditor, NoSerialize]
+        public Rectangle? CustomArrowClickRect;
 
         /// <summary>
         /// Gets the drag over action type.
@@ -342,6 +371,16 @@ namespace FlaxEditor.GUI.Tree
             BackgroundColorHighlighted = style.BackgroundHighlighted;
             BackgroundColorSelectedUnfocused = style.LightBackground;
             TextFont = new FontReference(style.FontSmall);
+
+            var options = Editor.Instance.Options;
+            options.OptionsChanged += OnEditorOptionsChanged;
+            OnEditorOptionsChanged(options.Options);
+        }
+
+        private void OnEditorOptionsChanged(EditorOptions options)
+        {
+            _nodeHeaderVerticalPadding = options.Interface.TreeVerticalSpacing * 0.5f;
+            PerformLayout();
         }
 
         /// <summary>
@@ -631,7 +670,7 @@ namespace FlaxEditor.GUI.Tree
         /// <param name="durationSec">The duration of the highlight in seconds.</param>
         public void StartHighlight(float durationSec = 3)
         {
-            _isHightlighted = true;
+            _isHighlighted = true;
             _targetHighlightTimeSec = durationSec;
             _currentHighlightTimeSec = 0;
             _debounceHighlightTime = 0;
@@ -643,7 +682,7 @@ namespace FlaxEditor.GUI.Tree
         /// </summary>
         public void StopHighlight()
         {
-            _isHightlighted = false;
+            _isHighlighted = false;
             _targetHighlightTimeSec = 0;
             _currentHighlightTimeSec = 0;
             _debounceHighlightTime = 0;
@@ -653,7 +692,7 @@ namespace FlaxEditor.GUI.Tree
         public override void Update(float deltaTime)
         {
             // Highlight animations
-            if (_isHightlighted)
+            if (_isHighlighted)
             {
                 _debounceHighlightTime += deltaTime;
                 _currentHighlightTimeSec += deltaTime;
@@ -663,7 +702,7 @@ namespace FlaxEditor.GUI.Tree
                     _highlightScale = Mathf.Lerp(_highlightScale, _targetHighlightScale, _currentHighlightTimeSec);
 
                 if (_currentHighlightTimeSec >= _targetHighlightTimeSec)
-                    _isHightlighted = false;
+                    _isHighlighted = false;
             }
 
             // Drop/down animation
@@ -711,7 +750,7 @@ namespace FlaxEditor.GUI.Tree
             bool isSelected = tree.Selection.Contains(this);
             bool isFocused = tree.ContainsFocus;
             var left = _xOffset + 16; // offset + arrow
-            var textRect = new Rectangle(left, 0, Width - left, _headerHeight);
+            var textRect = new Rectangle(left, 0, Width - left, PaddedHeaderHeight);
             _margin.ShrinkRectangle(ref textRect);
 
             // Draw background
@@ -726,7 +765,7 @@ namespace FlaxEditor.GUI.Tree
             if (HasAnyVisibleChild)
             {
                 var arrowRect = ArrowRect;
-                var arrowColor = _mouseOverHeader ? style.Foreground : style.ForegroundGrey;
+                var arrowColor = _mouseOverArrow ? style.Foreground : style.ForegroundGrey;
                 style.DrawArrow(ref arrowRect, ref arrowColor, _opened, _animationProgress);
             }
 
@@ -743,7 +782,7 @@ namespace FlaxEditor.GUI.Tree
             trueTextRect.Width = textWidth;
             trueTextRect.Scale(_highlightScale);
 
-            if (_isHightlighted && _debounceHighlightTime > 0.1f)
+            if (_isHighlighted && _debounceHighlightTime > 0.1f)
             {
                 Color highlightBackgroundColor = Editor.Instance.Options.Options.Visual.HighlightColor;
                 highlightBackgroundColor = highlightBackgroundColor.AlphaMultiplied(0.3f);
@@ -803,7 +842,7 @@ namespace FlaxEditor.GUI.Tree
                 }
             }
 
-            if (_isHightlighted && _debounceHighlightTime > 0.1f)
+            if (_isHighlighted && _debounceHighlightTime > 0.1f)
             {
                 // Draw highlights
                 Render2D.DrawRectangle(trueTextRect, Editor.Instance.Options.Options.Visual.HighlightColor, 3);
@@ -814,7 +853,7 @@ namespace FlaxEditor.GUI.Tree
             {
                 if (ClipChildren)
                 {
-                    Render2D.PushClip(new Rectangle(0, _headerHeight, Width, Height - _headerHeight));
+                    Render2D.PushClip(new Rectangle(0, PaddedHeaderHeight, Width, Height - PaddedHeaderHeight));
                     base.Draw();
                     Render2D.PopClip();
                 }
@@ -841,7 +880,7 @@ namespace FlaxEditor.GUI.Tree
 
                 // Try to estimate the rough location of the first and the last nodes, assuming the node height is constant
                 var firstChildGlobalRect = GetChildGlobalRectangle(children[0], ref globalTransform);
-                var firstVisibleChild = Math.Clamp((int)Math.Floor((globalClipping.Top - firstChildGlobalRect.Top) / _headerHeight) + 1, 0, last);
+                var firstVisibleChild = Math.Clamp((int)Math.Floor((globalClipping.Top - firstChildGlobalRect.Top) / PaddedHeaderHeight) + 1, 0, last);
                 if (GetChildGlobalRectangle(children[firstVisibleChild], ref globalTransform).Top > globalClipping.Top || !children[firstVisibleChild].Visible)
                 {
                     // Estimate overshoot, either it's partially visible or hidden in the tree
@@ -854,7 +893,7 @@ namespace FlaxEditor.GUI.Tree
                             break;
                     }
                 }
-                var lastVisibleChild = Math.Clamp((int)Math.Ceiling((globalClipping.Bottom - firstChildGlobalRect.Top) / _headerHeight) + 1, firstVisibleChild, last);
+                var lastVisibleChild = Math.Clamp((int)Math.Ceiling((globalClipping.Bottom - firstChildGlobalRect.Top) / PaddedHeaderHeight) + 1, firstVisibleChild, last);
                 if (GetChildGlobalRectangle(children[lastVisibleChild], ref globalTransform).Top < globalClipping.Bottom || !children[lastVisibleChild].Visible)
                 {
                     // Estimate overshoot, either it's partially visible or hidden in the tree
@@ -1063,8 +1102,8 @@ namespace FlaxEditor.GUI.Tree
         private void UpdateMouseOverFlags(Vector2 location)
         {
             // Cache flags
-            _mouseOverArrow = HasAnyVisibleChild && ArrowRect.Contains(location);
-            _mouseOverHeader = new Rectangle(0, 0, Width, _headerHeight - 1).Contains(location);
+            _mouseOverArrow = HasAnyVisibleChild && ArrowClickRect.Contains(location);
+            _mouseOverHeader = new Rectangle(0, 0, Width, PaddedHeaderHeight - 1).Contains(location);
             if (_mouseOverHeader)
             {
                 // Allow non-scrollable controls to stay on top of the header and override the mouse behaviour
@@ -1267,7 +1306,7 @@ namespace FlaxEditor.GUI.Tree
         {
             base.OnSizeChanged();
 
-            _headerRect = new Rectangle(0, 0, Width, _headerHeight);
+            _headerRect = new Rectangle(0, 0, Width, PaddedHeaderHeight);
         }
 
         /// <inheritdoc />
@@ -1296,8 +1335,8 @@ namespace FlaxEditor.GUI.Tree
             else
             {
                 // TODO: perform layout for any non-TreeNode controls
-                _cachedHeight = _headerHeight;
-                Size = new Float2(width, _headerHeight);
+                _cachedHeight = PaddedHeaderHeight;
+                Size = new Float2(width, PaddedHeaderHeight);
             }
 
             if (!wasLocked)
@@ -1324,8 +1363,8 @@ namespace FlaxEditor.GUI.Tree
         /// <inheritdoc />
         protected override void PerformLayoutAfterChildren()
         {
-            float y = _headerHeight;
-            float height = _headerHeight;
+            float y = PaddedHeaderHeight;
+            float height = PaddedHeaderHeight;
             float xOffset = _xOffset + ChildrenIndent;
 
             // Skip full layout if it's fully collapsed
@@ -1358,7 +1397,7 @@ namespace FlaxEditor.GUI.Tree
             }
 
             _cachedHeight = height;
-            Height = Mathf.Max(_headerHeight, y);
+            Height = Mathf.Max(PaddedHeaderHeight, y);
         }
 
         /// <inheritdoc />
@@ -1392,6 +1431,8 @@ namespace FlaxEditor.GUI.Tree
         public override void OnDestroy()
         {
             ParentTree?.Selection.Remove(this);
+
+            Editor.Instance.Options.OptionsChanged -= OnEditorOptionsChanged;
 
             base.OnDestroy();
         }
