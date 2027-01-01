@@ -71,8 +71,8 @@ namespace FlaxEditor.Content
         private static void GetPreviewText(ThumbnailRequest request, out string text, out FlaxEngine.Font font)
         {
             var asset = FlaxEngine.Content.Load<FontAsset>(request.Item.ID);
-            text = asset.FamilyName.Replace(' ', '\n');
-            font = asset.CreateFont(12);
+            text = "Aa";
+            font = asset.CreateFont(350);
         }
     }
 }
