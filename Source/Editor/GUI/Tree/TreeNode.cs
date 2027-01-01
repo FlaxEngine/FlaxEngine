@@ -134,6 +134,12 @@ namespace FlaxEditor.GUI.Tree
         public FontReference TextFont { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether to automatically adjust the font size to fit the node vertically.
+        /// </summary>
+        [EditorDisplay("Style"), EditorOrder(2000)]
+        public bool FitTextVertically { get; set; }
+
+        /// <summary>
         /// Gets or sets the color of the background when tree node is selected.
         /// </summary>
         [EditorDisplay("Style"), EditorOrder(2000)]
@@ -371,7 +377,9 @@ namespace FlaxEditor.GUI.Tree
         /// <param name="iconCollapsed">The sprite shown when the node is collapsed.</param>
         /// <param name="iconOpen">The sprite shown when the node is opened.</param>
         public TreeNode(bool canChangeOrder, SpriteHandle iconCollapsed, SpriteHandle iconOpen)
-        : this(canChangeOrder, new SpriteBrush(iconCollapsed), new SpriteBrush(iconOpen))
+        : this(canChangeOrder, 
+              iconCollapsed == SpriteHandle.Invalid ? null : new SpriteBrush(iconCollapsed),
+              iconOpen == SpriteHandle.Invalid ? null : new SpriteBrush(iconOpen))
         {
         }
 
@@ -774,11 +782,12 @@ namespace FlaxEditor.GUI.Tree
         {
             // Cache data
             var style = Style.Current;
+            var uiMargin = Utilities.Constants.UIMargin;
             var tree = ParentTree;
             bool isSelected = tree.Selection.Contains(this);
             bool isFocused = tree.ContainsFocus;
             var left = _xOffset + 16; // offset + arrow
-            var textRect = new Rectangle(left, 0, Width - left, PaddedHeaderHeight);
+            var textRect = new Rectangle(left, _nodeHeaderVerticalPadding * 0.5f, Width - left, HeaderHeight);
             _margin.ShrinkRectangle(ref textRect);
 
             // Draw background
@@ -800,32 +809,42 @@ namespace FlaxEditor.GUI.Tree
             // Draw icon
             if (currentIconBrush != null)
             {
-                const float iconSize = 16.0f;
+                float iconSize = HeaderHeight;
                 // Limit margin to prevent it from moving the icon out of the node
-                float centeredY = (PaddedHeaderHeight - iconSize) * 0.5f;
-                float maxY = Mathf.Max(0.0f, PaddedHeaderHeight - iconSize);
+                float centeredY = (HeaderHeight - iconSize) * 0.5f;
+                float maxY = Mathf.Max(0.0f, HeaderHeight - iconSize);
                 float rectY = Mathf.Clamp(centeredY, 0.0f, maxY);
-                Rectangle iconRect = new Rectangle(ArrowRect.Right + Utilities.Constants.UIMargin, rectY, iconSize, iconSize);
+                rectY += _nodeHeaderVerticalPadding * 0.5f;
+                Rectangle iconRect = new Rectangle(ArrowRect.Right + uiMargin, rectY, iconSize, iconSize);
                 currentIconBrush.Draw(iconRect, IconColor);
                 
-                textRect.X += 18.0f;
-                textRect.Width -= 18.0f;
+                textRect.X = iconRect.Right + uiMargin;
             }
 
-            float textWidth = TextFont.GetFont().MeasureText(_text).X;
-            Rectangle trueTextRect = textRect;
-            trueTextRect.Width = textWidth;
-            trueTextRect.Scale(_highlightScale);
+            Font font = TextFont.GetFont();
+            if (FitTextVertically)
+            {
+                // Fit the font into the height of the node
+                var fontReference = new FontReference(TextFont);
+                font = fontReference.GetFont();
+                fontReference.Size *= HeaderHeight / font.Height;
+                font = fontReference.GetFont();
+            }
+
+            float textWidth = font.MeasureText(_text).X;
+            Rectangle visibleTextRect = textRect;
+            visibleTextRect.Width = textWidth;
+            visibleTextRect.Scale(_highlightScale);
 
             if (_isHighlighted && _debounceHighlightTime > 0.1f)
             {
                 Color highlightBackgroundColor = Editor.Instance.Options.Options.Visual.HighlightColor;
                 highlightBackgroundColor = highlightBackgroundColor.AlphaMultiplied(0.3f);
-                Render2D.FillRectangle(trueTextRect, highlightBackgroundColor);
+                Render2D.FillRectangle(visibleTextRect, highlightBackgroundColor);
             }
 
             // Draw text
-            Render2D.DrawText(TextFont.GetFont(), _text, textRect, GetTextColor(), TextAlignment.Near, TextAlignment.Center);
+            Render2D.DrawText(font, _text, textRect, GetTextColor(), TextAlignment.Near, TextAlignment.Center);
 
             // Draw drag and drop effect
             if (IsDragOver && _tree.DraggedOverNode == this)
@@ -880,7 +899,7 @@ namespace FlaxEditor.GUI.Tree
             if (_isHighlighted && _debounceHighlightTime > 0.1f)
             {
                 // Draw highlights
-                Render2D.DrawRectangle(trueTextRect, Editor.Instance.Options.Options.Visual.HighlightColor, 3);
+                Render2D.DrawRectangle(visibleTextRect, Editor.Instance.Options.Options.Visual.HighlightColor, 3);
             }
 
             // Base
