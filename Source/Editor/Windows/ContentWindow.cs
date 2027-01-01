@@ -227,7 +227,7 @@ namespace FlaxEditor.Windows
             _contentTreePanel = new Panel
             {
                 AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, _treeHeaderPanel.Bottom, 0),
+                Offsets = new Margin(Utilities.Constants.UIMargin, 0.0f, _treeHeaderPanel.Bottom, 0.0f),
                 IsScrollable = true,
                 ScrollBars = ScrollBars.Both,
                 Parent = _treePanelRoot,
@@ -1498,7 +1498,6 @@ namespace FlaxEditor.Windows
             margin.Right = 2.0f;
             margin.Bottom = 2.0f;
             node.TextMargin = margin;
-            node.CustomArrowRect = GetTreeArrowRect(node, headerHeight);
             node.HeaderHeight = headerHeight;
             node.TextFont = fontRef;
             for (int i = 0; i < node.ChildrenCount; i++)

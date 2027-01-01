@@ -42,7 +42,6 @@ namespace FlaxEditor.GUI.Tree
         private float _headerHeight = 16.0f;
         private float _nodeHeaderVerticalPadding;
         private Rectangle _headerRect;
-        private SpriteHandle _iconCollapsed, _iconOpened;
         private Margin _margin = new Margin(2.0f);
         private string _text;
         private bool _textChanged;
@@ -53,6 +52,8 @@ namespace FlaxEditor.GUI.Tree
         private DragItemPositioning _dragOverMode;
         private bool _isDragOverHeader;
         private static ulong _dragEndFrame;
+
+        private IBrush currentIconBrush => _opened ? IconOpenedBrush : IconCollapsedBrush;
 
         /// <summary>
         /// Gets or sets the text.
@@ -183,7 +184,7 @@ namespace FlaxEditor.GUI.Tree
                 UpdateTextWidth();
 
                 float minWidth = _xOffset + _textWidth + 6 + 16;
-                if (_iconCollapsed.IsValid)
+                if (currentIconBrush != null)
                     minWidth += 16;
 
                 if (_opened || _animationProgress < 1.0f)
@@ -210,6 +211,7 @@ namespace FlaxEditor.GUI.Tree
         /// <summary>
         /// Height of the vertical padding for each node. Padding is set by <see cref="InterfaceOptions.TreeVerticalSpacing" />.
         /// </summary>
+        [HideInEditor, NoSerialize]
         public float PaddedHeaderHeight => _headerHeight + _nodeHeaderVerticalPadding;
 
         /// <summary>
@@ -236,6 +238,18 @@ namespace FlaxEditor.GUI.Tree
         public Color IconColor { get; set; } = Color.White;
 
         /// <summary>
+        /// The brush used to draw the icon when the node is collapsed.
+        /// </summary>
+        [EditorOrder(51), Tooltip("The brush used to draw the icon when the node is collapsed.")]
+        public IBrush IconCollapsedBrush;
+
+        /// <summary>
+        /// The brush used to draw the icon when the node is open.
+        /// </summary>
+        [EditorOrder(52), Tooltip("The brush used to draw the icon when the node is open.")]
+        public IBrush IconOpenedBrush;
+
+        /// <summary>
         /// If checked, arrow icon will be rotated with animation when expanding/collapsing node, instead of toggling between two images.
         /// </summary>
         [EditorOrder(60)]
@@ -253,8 +267,8 @@ namespace FlaxEditor.GUI.Tree
 
                 const float arrowSize = 13.0f;
                 // Limit margin to prevent it from moving the arrow out of the node
-                float centeredY = (HeaderHeight - arrowSize) * 0.5f;
-                float maxY = Mathf.Max(0.0f, HeaderHeight - arrowSize);
+                float centeredY = (PaddedHeaderHeight - arrowSize) * 0.5f;
+                float maxY = Mathf.Max(0.0f, PaddedHeaderHeight - arrowSize);
                 float rectY = Mathf.Clamp(centeredY, 0.0f, maxY);
                 return new Rectangle(_xOffset + 2 + _margin.Left, rectY, arrowSize, arrowSize);
             }
@@ -263,7 +277,7 @@ namespace FlaxEditor.GUI.Tree
         /// <summary>
         /// Gets the rectangle used to determine if the arrow was clicked or is hovered. Can be overridden by <see cref="CustomArrowClickRect"/>.
         /// </summary> 
-        public Rectangle ArrowClickRect => CustomArrowClickRect.HasValue ? CustomArrowClickRect.Value : ArrowRect with { Height = PaddedHeaderHeight };
+        public Rectangle ArrowClickRect => CustomArrowClickRect.HasValue ? CustomArrowClickRect.Value : ArrowRect with { Y = 0.0f, Height = PaddedHeaderHeight };
 
         /// <summary>
         /// Gets the header rectangle.
@@ -284,7 +298,7 @@ namespace FlaxEditor.GUI.Tree
                 _margin.ShrinkRectangle(ref textRect);
 
                 // Icon
-                if (_iconCollapsed.IsValid)
+                if (currentIconBrush != null)
                 {
                     textRect.X += 18.0f;
                     textRect.Width -= 18.0f;
@@ -354,9 +368,20 @@ namespace FlaxEditor.GUI.Tree
         /// Initializes a new instance of the <see cref="TreeNode"/> class.
         /// </summary>
         /// <param name="canChangeOrder">Enable/disable changing node order in parent tree node.</param>
-        /// <param name="iconCollapsed">The icon for node collapsed.</param>
-        /// <param name="iconOpened">The icon for node opened.</param>
-        public TreeNode(bool canChangeOrder, SpriteHandle iconCollapsed, SpriteHandle iconOpened)
+        /// <param name="iconCollapsed">The sprite shown when the node is collapsed.</param>
+        /// <param name="iconOpen">The sprite shown when the node is opened.</param>
+        public TreeNode(bool canChangeOrder, SpriteHandle iconCollapsed, SpriteHandle iconOpen)
+        : this(canChangeOrder, new SpriteBrush(iconCollapsed), new SpriteBrush(iconOpen))
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="TreeNode"/> class.
+        /// </summary>
+        /// <param name="canChangeOrder">Enable/disable changing node order in parent tree node.</param>
+        /// <param name="iconCollapsedBrush">The brush drawn when the node is collapsed.</param>
+        /// <param name="iconOpenBrush">The brush drawn when the node is opened.</param>
+        public TreeNode(bool canChangeOrder, IBrush iconCollapsedBrush, IBrush iconOpenBrush)
         : base(0, 0, 64, 16)
         {
             AutoFocus = true;
@@ -364,8 +389,8 @@ namespace FlaxEditor.GUI.Tree
             _canChangeOrder = canChangeOrder;
             _animationProgress = 1.0f;
             _cachedHeight = _headerHeight;
-            _iconCollapsed = iconCollapsed;
-            _iconOpened = iconOpened;
+            IconCollapsedBrush = iconCollapsedBrush;
+            IconOpenedBrush = iconOpenBrush;
             _mouseDownTime = -1;
 
             var style = Style.Current;
@@ -773,9 +798,16 @@ namespace FlaxEditor.GUI.Tree
             }
 
             // Draw icon
-            if (_iconCollapsed.IsValid)
+            if (currentIconBrush != null)
             {
-                Render2D.DrawSprite(_opened ? _iconOpened : _iconCollapsed, new Rectangle(textRect.Left, 0, 16, 16), IconColor);
+                const float iconSize = 16.0f;
+                // Limit margin to prevent it from moving the icon out of the node
+                float centeredY = (PaddedHeaderHeight - iconSize) * 0.5f;
+                float maxY = Mathf.Max(0.0f, PaddedHeaderHeight - iconSize);
+                float rectY = Mathf.Clamp(centeredY, 0.0f, maxY);
+                Rectangle iconRect = new Rectangle(ArrowRect.Right + Utilities.Constants.UIMargin, rectY, iconSize, iconSize);
+                currentIconBrush.Draw(iconRect, IconColor);
+                
                 textRect.X += 18.0f;
                 textRect.Width -= 18.0f;
             }
@@ -835,7 +867,7 @@ namespace FlaxEditor.GUI.Tree
                     float leftOffset = 9;
 
                     // Adjust offset for icon image
-                    if (_iconCollapsed.IsValid)
+                    if (IconCollapsedBrush != null)
                         leftOffset += 18;
                     var lineRect1 = new Rectangle(parentNode.TextRect.Left - leftOffset, parentNode.HeaderRect.Top + topOffset, 1, parentNode.HeaderRect.Height - bottomOffset);
                     if (HasAnyVisibleChild && CustomArrowRect.HasValue && CustomArrowRect.Value.Intersects(lineRect1))
