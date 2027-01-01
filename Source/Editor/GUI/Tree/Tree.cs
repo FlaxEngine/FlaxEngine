@@ -75,6 +75,11 @@ namespace FlaxEditor.GUI.Tree
         public bool DrawRootTreeLine = true;
 
         /// <summary>
+        /// Hides the root node of the tree.
+        /// </summary>
+        public bool HideRoot = false;
+
+        /// <summary>
         /// Occurs when the deferred layout operation was performed.
         /// </summary>
         public event Action AfterDeferredLayout;
@@ -85,7 +90,14 @@ namespace FlaxEditor.GUI.Tree
         [EditorOrder(0), Tooltip("The margin applied to the child tree nodes.")]
         public Margin Margin
         {
-            get => _margin;
+            get
+            {
+                // Hide the root node by adjusting margin
+                if (HideRoot && Children[0] is TreeNode rootNode)
+                    return _margin with { Top = _margin.Top - rootNode.PaddedHeaderHeight };
+                else
+                    return _margin;
+            }
             set
             {
                 _margin = value;
@@ -127,6 +139,8 @@ namespace FlaxEditor.GUI.Tree
 
             _supportMultiSelect = supportMultiSelect;
             _keyUpdateTime = KeyUpdateTimeout;
+
+            Editor.Instance.Options.OptionsChanged += OnEditorOptionsChanged;
         }
 
         internal void OnRightClickInternal(TreeNode node, ref Float2 location)
@@ -196,7 +210,7 @@ namespace FlaxEditor.GUI.Tree
                 Selection.Add(nodes[0]);
 
             // Ensure that every selected node can be visible (all it's parents are expanded)
-            // TODO: maybe use faster tree walk or faster algorythm?
+            // TODO: maybe use faster tree walk or faster algorithm?
             for (int i = 0; i < Selection.Count; i++)
             {
                 Selection[i].ExpandAllParents();
@@ -277,6 +291,12 @@ namespace FlaxEditor.GUI.Tree
         {
             var pos = node.PointToParent(this, Float2.One);
             return new Rectangle(pos, new Float2(10000, 4));
+        }
+
+        private void OnEditorOptionsChanged(EditorOptions options)
+        {
+            if (HideRoot)
+                PerformLayout();
         }
 
         /// <summary>
@@ -627,7 +647,7 @@ namespace FlaxEditor.GUI.Tree
                     if (_children[i] is TreeNode node && node.Visible)
                         node.Width = width;
                 }
-                Width = width + _margin.Width;
+                Width = width + Margin.Width;
             }
 
             base.PerformLayoutBeforeChildren();
@@ -639,12 +659,12 @@ namespace FlaxEditor.GUI.Tree
             base.PerformLayoutAfterChildren();
 
             // Arrange children
-            float y = _margin.Top;
+            float y = Margin.Top;
             for (int i = 0; i < _children.Count; i++)
             {
                 if (_children[i] is TreeNode node && node.Visible)
                 {
-                    node.Location = new Float2(_margin.Left, y);
+                    node.Location = new Float2(Margin.Left, y);
                     y += node.Height + TreeNode.DefaultNodeOffsetY;
                 }
             }
@@ -658,8 +678,16 @@ namespace FlaxEditor.GUI.Tree
                     if (_children[i] is TreeNode node && node.Visible)
                         bottom = Mathf.Max(bottom, node.Bottom);
                 }
-                Height = bottom + _margin.Bottom;
+                Height = bottom + Margin.Bottom;
             }
+        }
+
+        /// <inheritdoc/> 
+        public override void OnDestroy()
+        {
+            Editor.Instance.Options.OptionsChanged -= OnEditorOptionsChanged;
+
+            base.OnDestroy();
         }
     }
 }

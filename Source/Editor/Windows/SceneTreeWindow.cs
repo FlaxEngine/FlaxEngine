@@ -62,9 +62,10 @@ namespace FlaxEditor.Windows
             root.TreeNode.Expand();
             _tree = new Tree(true)
             {
-                Margin = new Margin(0.0f, 0.0f, -16.0f, _sceneTreePanel.ScrollBarsSize), // Hide root node
-                IsScrollable = true,
+                Margin = new Margin(0.0f, 0.0f, 0.0f, _sceneTreePanel.ScrollBarsSize),
+                HideRoot = true,
                 DrawRootTreeLine = false,
+                IsScrollable = true,
             };
             _tree.AddChild(root.TreeNode);
             _tree.SelectedChanged += Tree_OnSelectedChanged;

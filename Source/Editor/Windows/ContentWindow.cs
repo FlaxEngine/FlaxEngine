@@ -334,12 +334,12 @@ namespace FlaxEditor.Windows
             var menu = new ContextMenu();
             
             InterfaceOptions interfaceOptions = Editor.Instance.Options.Options.Interface;
-            bool disableUnavaliable = interfaceOptions.UnavailableContentCreateOptions == InterfaceOptions.DisabledHidden.Disabled;
+            bool disableUnavailable = interfaceOptions.UnavailableContentCreateOptions == InterfaceOptions.DisabledHidden.Disabled;
 
-            CreateNewFolderMenu(menu, CurrentViewFolder, disableUnavaliable);
-            CreateNewModuleMenu(menu, CurrentViewFolder, disableUnavaliable);
+            CreateNewFolderMenu(menu, CurrentViewFolder, disableUnavailable);
+            CreateNewModuleMenu(menu, CurrentViewFolder, disableUnavailable);
             menu.AddSeparator();
-            CreateNewContentItemMenu(menu, CurrentViewFolder, false, disableUnavaliable);
+            CreateNewContentItemMenu(menu, CurrentViewFolder, false, disableUnavailable);
             // Hack: Show the menu once to get the direction, then show it above or below the button depending on the direction.
             menu.Show(this, _createNewButton.UpperLeft);
             var direction = menu.Direction;
@@ -727,7 +727,7 @@ namespace FlaxEditor.Windows
                     Editor.Log(string.Format("Creating asset {0} in {1}", proxy.Name, newPath));
                     proxy.Create(newPath, _newElement.Argument);
 
-                    // When creating item with options dialog deffer processing
+                    // When creating item with options dialog, defer processing
                     lazyCreation = !File.Exists(newPath);
                 }
                 catch (Exception ex)
@@ -1700,7 +1700,8 @@ namespace FlaxEditor.Windows
             _root.AddChild(Editor.ContentDatabase.Engine);
 
             Editor.ContentDatabase.Game?.Expand(true);
-            _tree.Margin = new Margin(0.0f, 0.0f, -16.0f, ScrollBar.DefaultSize + 2); // Hide root node
+            _tree.Margin = new Margin(0.0f, 0.0f, 0.0f, ScrollBar.DefaultSize + 2);
+            _tree.HideRoot = true;
             _tree.AddChild(_root);
 
             // Setup navigation

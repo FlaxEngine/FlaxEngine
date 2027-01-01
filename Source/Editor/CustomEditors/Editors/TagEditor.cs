@@ -438,7 +438,8 @@ namespace FlaxEditor.CustomEditors.Editors
             var dropPanelOpenHeight = tagNamePanel.Height + addButtonPanel.Height + 4;
 
             // Create tree with tags hierarchy
-            tree.Margin = new Margin(-16.0f, 0.0f, -16.0f, -0.0f); // Hide root node
+            tree.Margin = new Margin(-16.0f, 0.0f, 0.0f, -0.0f);
+            tree.HideRoot = true;
             var tags = Tags.List;
             var nameToNode = new Dictionary<string, ContainerControl>();
             var style = FlaxEngine.GUI.Style.Current;

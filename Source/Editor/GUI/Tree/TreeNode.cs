@@ -215,10 +215,10 @@ namespace FlaxEditor.GUI.Tree
         public float ChildrenIndent { get; set; } = 12.0f;
 
         /// <summary>
-        /// Height of the vertical padding for each node. Padding is set by <see cref="InterfaceOptions.TreeVerticalSpacing" />.
+        /// Height of the node header with padding. Padding is set by <see cref="InterfaceOptions.TreeVerticalSpacing" />.
         /// </summary>
         [HideInEditor, NoSerialize]
-        public float PaddedHeaderHeight => _headerHeight + _nodeHeaderVerticalPadding;
+        public float PaddedHeaderHeight => _headerHeight + _nodeHeaderVerticalPadding * 2.0f;
 
         /// <summary>
         /// The height of the tree node header area (without padding set by <see cref="InterfaceOptions.TreeVerticalSpacing" />).
@@ -787,7 +787,7 @@ namespace FlaxEditor.GUI.Tree
             bool isSelected = tree.Selection.Contains(this);
             bool isFocused = tree.ContainsFocus;
             var left = _xOffset + 16; // offset + arrow
-            var textRect = new Rectangle(left, _nodeHeaderVerticalPadding * 0.5f, Width - left, HeaderHeight);
+            var textRect = new Rectangle(left, _nodeHeaderVerticalPadding, Width - left, HeaderHeight);
             _margin.ShrinkRectangle(ref textRect);
 
             // Draw background
@@ -814,7 +814,7 @@ namespace FlaxEditor.GUI.Tree
                 float centeredY = (HeaderHeight - iconSize) * 0.5f;
                 float maxY = Mathf.Max(0.0f, HeaderHeight - iconSize);
                 float rectY = Mathf.Clamp(centeredY, 0.0f, maxY);
-                rectY += _nodeHeaderVerticalPadding * 0.5f;
+                rectY += _nodeHeaderVerticalPadding;
                 Rectangle iconRect = new Rectangle(ArrowRect.Right + uiMargin, rectY, iconSize, iconSize);
                 currentIconBrush.Draw(iconRect, IconColor);
                 
