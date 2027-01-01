@@ -227,7 +227,7 @@ namespace FlaxEditor.Windows
             _contentTreePanel = new Panel
             {
                 AnchorPreset = AnchorPresets.StretchAll,
-                Offsets = new Margin(0, 0, _treeHeaderPanel.Bottom, 0),
+                Offsets = new Margin(Utilities.Constants.UIMargin, 0.0f, _treeHeaderPanel.Bottom, 0.0f),
                 IsScrollable = true,
                 ScrollBars = ScrollBars.Both,
                 Parent = _treePanelRoot,
@@ -334,12 +334,12 @@ namespace FlaxEditor.Windows
             var menu = new ContextMenu();
             
             InterfaceOptions interfaceOptions = Editor.Instance.Options.Options.Interface;
-            bool disableUnavaliable = interfaceOptions.UnavailableContentCreateOptions == InterfaceOptions.DisabledHidden.Disabled;
+            bool disableUnavailable = interfaceOptions.UnavailableContentCreateOptions == InterfaceOptions.DisabledHidden.Disabled;
 
-            CreateNewFolderMenu(menu, CurrentViewFolder, disableUnavaliable);
-            CreateNewModuleMenu(menu, CurrentViewFolder, disableUnavaliable);
+            CreateNewFolderMenu(menu, CurrentViewFolder, disableUnavailable);
+            CreateNewModuleMenu(menu, CurrentViewFolder, disableUnavailable);
             menu.AddSeparator();
-            CreateNewContentItemMenu(menu, CurrentViewFolder, false, disableUnavaliable);
+            CreateNewContentItemMenu(menu, CurrentViewFolder, false, disableUnavailable);
             // Hack: Show the menu once to get the direction, then show it above or below the button depending on the direction.
             menu.Show(this, _createNewButton.UpperLeft);
             var direction = menu.Direction;
@@ -365,7 +365,7 @@ namespace FlaxEditor.Windows
 
             var viewScale = menu.AddButton("View Scale");
             viewScale.CloseMenuOnClick = false;
-            var scaleValue = new FloatValueBox(1, 75, 2, 50.0f, 0.3f, 3.0f, 0.01f)
+            var scaleValue = new FloatValueBox(1, 75, 2, 50.0f, 0.3f, 1.8f, 0.01f)
             {
                 Parent = viewScale
             };
@@ -727,7 +727,7 @@ namespace FlaxEditor.Windows
                     Editor.Log(string.Format("Creating asset {0} in {1}", proxy.Name, newPath));
                     proxy.Create(newPath, _newElement.Argument);
 
-                    // When creating item with options dialog deffer processing
+                    // When creating item with options dialog, defer processing
                     lazyCreation = !File.Exists(newPath);
                 }
                 catch (Exception ex)
@@ -924,7 +924,7 @@ namespace FlaxEditor.Windows
         /// Pastes the specified files.
         /// </summary>
         /// <param name="files">The files paths to import.</param>
-        /// <param name="isCutting">Whether a cutting action is occuring.</param>
+        /// <param name="isCutting">Whether a cutting action is occurring.</param>
         public void Paste(string[] files, bool isCutting)
         {
             var folder = CurrentViewFolder;
@@ -1405,12 +1405,15 @@ namespace FlaxEditor.Windows
                     RemoveTreeAssetNodes(childFolder);
                 }
             }
+            ApplyTreeViewScale();
         }
 
         private void AddTreeAssetNodes(ContentFolderTreeNode node)
         {
             if (node.Folder != null)
             {
+                node.FitTextVertically = true;
+
                 var children = node.Folder.Children;
                 for (int i = 0; i < children.Count; i++)
                 {
@@ -1423,6 +1426,7 @@ namespace FlaxEditor.Windows
                     var itemNode = new ContentItemTreeNode(child)
                     {
                         Parent = node,
+                        FitTextVertically = true,
                     };
                 }
             }
@@ -1436,6 +1440,7 @@ namespace FlaxEditor.Windows
             }
 
             node.SortChildren();
+            ApplyTreeViewScale();
         }
 
         private bool ShouldShowTreeItem(ContentItem item)
@@ -1477,63 +1482,25 @@ namespace FlaxEditor.Windows
 
             var scale = _showAllContentInTree ? View.ViewScale : 1.0f;
             var headerHeight = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
-            var style = Style.Current;
-            var fontSize = Mathf.Clamp(style.FontSmall.Size * scale, 8.0f, 28.0f);
-            var fontRef = new FontReference(style.FontSmall.Asset, fontSize);
-            var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
-            var textMarginLeft = 2.0f + Mathf.Max(0.0f, iconSize - 16.0f);
-            ApplyTreeNodeScale(_root, headerHeight, fontRef, textMarginLeft);
+            ApplyTreeNodeScale(_root, headerHeight);
             _root?.PerformLayout(true);
             _tree.PerformLayout();
         }
 
-        private void ApplyTreeNodeScale(ContentFolderTreeNode node, float headerHeight, FontReference fontRef, float textMarginLeft)
+        private void ApplyTreeNodeScale(TreeNode node, float headerHeight)
         {
             if (node == null)
                 return;
 
-            var margin = node.TextMargin;
-            margin.Left = textMarginLeft;
-            margin.Top = 2.0f;
-            margin.Right = 2.0f;
-            margin.Bottom = 2.0f;
-            node.TextMargin = margin;
-            node.CustomArrowRect = GetTreeArrowRect(node, headerHeight);
             node.HeaderHeight = headerHeight;
-            node.TextFont = fontRef;
+
             for (int i = 0; i < node.ChildrenCount; i++)
             {
-                if (node.GetChild(i) is ContentFolderTreeNode child)
-                    ApplyTreeNodeScale(child, headerHeight, fontRef, textMarginLeft);
-                else if (node.GetChild(i) is ContentItemTreeNode itemNode)
+                if (node.GetChild(i) is TreeNode childNode)
                 {
-                    var itemMargin = itemNode.TextMargin;
-                    itemMargin.Left = textMarginLeft;
-                    itemMargin.Top = 2.0f;
-                    itemMargin.Right = 2.0f;
-                    itemMargin.Bottom = 2.0f;
-                    itemNode.TextMargin = itemMargin;
-                    itemNode.HeaderHeight = headerHeight;
-                    itemNode.TextFont = fontRef;
+                    ApplyTreeNodeScale(childNode, headerHeight);
                 }
             }
-        }
-
-        private static Rectangle GetTreeArrowRect(ContentFolderTreeNode node, float headerHeight)
-        {
-            if (node == null)
-                return Rectangle.Empty;
-
-            var scale = Editor.Instance?.Windows?.ContentWin?.IsTreeOnlyMode == true
-                ? Editor.Instance.Windows.ContentWin.View.ViewScale
-                : 1.0f;
-            var arrowSize = Mathf.Clamp(12.0f * scale, 10.0f, 20.0f);
-            var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
-            var textRect = node.TextRect;
-            var iconLeft = textRect.Left - iconSize - 2.0f;
-            var x = iconLeft - arrowSize - 2.0f;
-            var y = (headerHeight - arrowSize) * 0.5f;
-            return new Rectangle(Mathf.Max(x, 0.0f), Mathf.Max(y, 0.0f), arrowSize, arrowSize);
         }
 
         private void UpdateToolstrip()
@@ -1733,7 +1700,8 @@ namespace FlaxEditor.Windows
             _root.AddChild(Editor.ContentDatabase.Engine);
 
             Editor.ContentDatabase.Game?.Expand(true);
-            _tree.Margin = new Margin(0.0f, 0.0f, -16.0f, ScrollBar.DefaultSize + 2); // Hide root node
+            _tree.Margin = new Margin(0.0f, 0.0f, 0.0f, ScrollBar.DefaultSize + 2);
+            _tree.HideRoot = true;
             _tree.AddChild(_root);
 
             // Setup navigation

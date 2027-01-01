@@ -90,7 +90,8 @@ namespace FlaxEditor.CustomEditors.Editors
         internal static ContextMenuBase CreatePicker(CultureInfo value, Action<CultureInfo> changed)
         {
             var menu = Utilities.EditorUtils.CreateSearchPopup(out var searchBox, out var tree);
-            tree.Margin = new Margin(-16.0f, 0.0f, -16.0f, -0.0f); // Hide root node
+            tree.Margin = new Margin(-16.0f, 0.0f, 0.0f, -0.0f);
+            tree.HideRoot = true;
             var root = tree.AddChild<TreeNode>();
             var cultures = CultureInfo.GetCultures(CultureTypes.AllCultures);
             Array.Sort(cultures, 1, cultures.Length - 2, new CultureInfoComparer()); // at 0 there is Invariant Culture

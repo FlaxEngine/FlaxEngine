@@ -32,8 +32,12 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
     {
         Item = item ?? throw new ArgumentNullException(nameof(item));
         UpdateDisplayedName();
-        IconColor = Color.Transparent; // Reserve icon space but draw custom thumbnail.
         Item.AddReference(this);
+        
+        SpriteHandle icon = GetIcon(Item, out var brush);
+        if (brush == null)
+            brush = new SpriteBrush(icon);
+        IconOpenedBrush = IconCollapsedBrush = brush;
     }
 
     private static SpriteHandle GetIcon(ContentItem item, out IBrush brush)
@@ -87,20 +91,6 @@ public sealed class ContentItemTreeNode : TreeNode, IContentItemOwner
     public override void Draw()
     {
         base.Draw();
-
-        var icon = GetIcon(Item, out var brush);
-        if (icon.IsValid || brush != null)
-        {
-            var contentWindow = Editor.Instance.Windows.ContentWin;
-            var scale = contentWindow != null && contentWindow.IsTreeOnlyMode ? contentWindow.View.ViewScale : 1.0f;
-            var iconSize = Mathf.Clamp(16.0f * scale, 12.0f, 28.0f);
-            var textRect = TextRect;
-            var iconRect = new Rectangle(textRect.Left - iconSize - 2.0f, (HeaderHeight - iconSize) * 0.5f, iconSize, iconSize);
-            if (brush != null)
-                brush.Draw(iconRect, Color.White);
-            else
-                Render2D.DrawSprite(icon, iconRect);
-        }
 
         _highlights?.DrawSearchHighlights(this, TextRect);
     }
