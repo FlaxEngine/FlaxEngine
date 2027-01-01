@@ -154,7 +154,7 @@ namespace FlaxEditor.Windows.Assets
         {
             Asset.WaitForLoaded();
             _textPreview.Font = new FontReference(Asset, 30);
-            _inputText.Text = string.Format("This is a sample text using font {0}.", Asset.FamilyName);
+            _inputText.Text = "The quick brown fox jumps over the lazy dog.";
             var options = Asset.Options;
             _proxy.Set(ref options);
 
