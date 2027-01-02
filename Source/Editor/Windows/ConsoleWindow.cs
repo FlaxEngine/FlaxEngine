@@ -546,7 +546,7 @@ namespace FlaxEditor.Windows
             // Setup UI
             _viewDropdown = new ButtonIcon(2, 2, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)
             {
-                TooltipText = "Change console view options",
+                TooltipText = "Change search and view filter.",
                 Parent = this,
             };
             _viewDropdown.Clicked += OnViewButtonClicked;

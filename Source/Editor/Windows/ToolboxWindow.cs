@@ -107,7 +107,7 @@ namespace FlaxEditor.Windows
         private ContainerControl _groupSearch;
         private Tabs _actorGroups;
         private ContainerControl groupPrimitives;
-        private Button _viewDropdown;
+        private Button _viewFilterDropdown;
         private int _searchFilterMask = (int)SearchFilter.Default;
 
         /// <summary>
@@ -143,14 +143,14 @@ namespace FlaxEditor.Windows
 
             var margin = Constants.UIMargin;
             var parent = _groupSearch.Parent.Parent;
-            _viewDropdown = new GUI.ButtonIcon(margin, margin, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)
+            _viewFilterDropdown = new GUI.ButtonIcon(margin, margin, TextBoxBase.DefaultHeight, editor.Icons.General_Filter)
             {
-                TooltipText = "Change search filter options.",
+                TooltipText = "Change search and view filter.",
                 Parent = parent,
             };
-            _viewDropdown.Clicked += OnViewButtonClicked;
+            _viewFilterDropdown.Clicked += OnViewFilterButtonClicked;
 
-            var x = _viewDropdown.Right + margin;
+            var x = _viewFilterDropdown.Right + margin;
             _searchBox = new SearchBox
             {
                 AnchorPreset = AnchorPresets.HorizontalStretchTop,
@@ -164,13 +164,13 @@ namespace FlaxEditor.Windows
             _actorGroups.SelectedTabIndex = 1;
         }
 
-        private void OnViewButtonClicked()
+        private void OnViewFilterButtonClicked()
         {
             var menu = new ContextMenu();
             AddSearchFilterButton(menu, SearchFilter.UI, "UI");
             AddSearchFilterButton(menu, SearchFilter.Actors, "Actors");
             AddSearchFilterButton(menu, SearchFilter.Primitives, "Primitives");
-            menu.Show(_viewDropdown.Parent, _viewDropdown.BottomLeft);
+            menu.Show(_viewFilterDropdown.Parent, _viewFilterDropdown.BottomLeft);
         }
 
         private void AddSearchFilterButton(ContextMenu menu, SearchFilter value, string name)
@@ -190,7 +190,7 @@ namespace FlaxEditor.Windows
         {
             base.PerformLayoutBeforeChildren();
 
-            _searchBox.Width = _groupSearch.Width - _viewDropdown.Right - 4;
+            _searchBox.Width = _groupSearch.Width - _viewFilterDropdown.Right - 4;
         }
 
         private void OnScriptsReload()
