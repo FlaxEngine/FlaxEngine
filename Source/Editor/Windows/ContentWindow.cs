@@ -529,7 +529,7 @@ namespace FlaxEditor.Windows
                 _viewFilterButton = CreateSearchViewFilterButton(_treeHeaderPanel);
                 Rectangle _searchboxBounds = _foldersSearchBox.Bounds;
                 _searchboxBounds.X += _viewFilterButton.Right;
-                _searchboxBounds.Width -= _viewFilterButton.Width;
+                _searchboxBounds.Width -= _viewFilterButton.Width + Utilities.Constants.UIMargin;
                 _foldersSearchBox.Bounds = _searchboxBounds;
 
                 RefreshTreeItems();
