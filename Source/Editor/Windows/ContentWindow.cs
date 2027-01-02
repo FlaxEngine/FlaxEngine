@@ -36,6 +36,7 @@ namespace FlaxEditor.Windows
         private ContainerControl _treePanelRoot;
         private ContainerControl _treeHeaderPanel;
         private Panel _contentItemsSearchPanel;
+        private Button _viewFilterButton;
         private Panel _contentViewPanel;
         private Panel _contentTreePanel;
         private ContentView _view;
@@ -250,11 +251,14 @@ namespace FlaxEditor.Windows
                 Offsets = new Margin(0, 0, 0, SearchBox.DefaultHeight + margin * 2),
                 Parent = _split.Panel2,
             };
+            _viewFilterButton = CreateSearchViewFilterButton(_contentItemsSearchPanel);
+
+            float searchboxWidth = _contentItemsSearchPanel.Width - _viewFilterButton.Width - margin * 3;
             _itemsSearchBox = new SearchBox
             {
                 AnchorPreset = AnchorPresets.HorizontalStretchMiddle,
                 Parent = _contentItemsSearchPanel,
-                Bounds = new Rectangle(margin, margin, _contentItemsSearchPanel.Width - margin * 2, SearchBox.DefaultHeight),
+                Bounds = new Rectangle(_viewFilterButton.Right + margin, margin, searchboxWidth, SearchBox.DefaultHeight),
             };
             _itemsSearchBox.TextChanged += UpdateItemsSearch;
 
@@ -321,6 +325,50 @@ namespace FlaxEditor.Windows
             LoadExpandedFolders();
             UpdateViewDropdownBounds();
             ApplyTreeViewScale();
+        }
+
+        private Button CreateSearchViewFilterButton(ContainerControl parent)
+        {
+            float margin = Utilities.Constants.UIMargin;
+            Button filterButton = new ButtonIcon(margin, margin, TextBoxBase.DefaultHeight, Editor.Instance.Icons.General_Filter)
+            {
+                TooltipText = "Change search and view filter.",
+                Parent = parent,
+            };
+            filterButton.Clicked += OnViewFilterButtonClicked;
+            return filterButton;
+        }
+
+        private void OnViewFilterButtonClicked()
+        {
+            ContextMenu menu = new ContextMenu();
+
+            for (int i = 0; i < _viewDropdown.Items.Count; i++)
+            {
+                var filterButton = menu.AddButton(_viewDropdown.Items[i], OnFilterClicked);
+                filterButton.CloseMenuOnClick = false;
+                filterButton.Tag = i;
+            }
+            menu.ButtonClicked += button =>
+            {
+                foreach (var item in menu.Items)
+                {
+                    if (item is ContextMenuButton filterButton)
+                        filterButton.Checked = _viewDropdown.IsSelected(filterButton.Text);
+                }
+            };
+            menu.VisibleChanged += control =>
+            {
+                if (!control.Visible)
+                    return;
+                foreach (var item in ((ContextMenu)control).Items)
+                {
+                    if (item is ContextMenuButton filterButton)
+                        filterButton.Checked = _viewDropdown.IsSelected(filterButton.Text);
+                }
+            };
+
+            menu.Show(_viewFilterButton, _viewFilterButton.BottomLeft);
         }
 
         private void OnCreateNewItemButtonClicked()
@@ -430,32 +478,6 @@ namespace FlaxEditor.Windows
                 b.AutoCheck = true;
             }
 
-            var filters = menu.AddChildMenu("Filters");
-            for (int i = 0; i < _viewDropdown.Items.Count; i++)
-            {
-                var filterButton = filters.ContextMenu.AddButton(_viewDropdown.Items[i], OnFilterClicked);
-                filterButton.CloseMenuOnClick = false;
-                filterButton.Tag = i;
-            }
-            filters.ContextMenu.ButtonClicked += button =>
-            {
-                foreach (var item in (filters.ContextMenu).Items)
-                {
-                    if (item is ContextMenuButton filterButton)
-                        filterButton.Checked = _viewDropdown.IsSelected(filterButton.Text);
-                }
-            };
-            filters.ContextMenu.VisibleChanged += control =>
-            {
-                if (!control.Visible)
-                    return;
-                foreach (var item in ((ContextMenu)control).Items)
-                {
-                    if (item is ContextMenuButton filterButton)
-                        filterButton.Checked = _viewDropdown.IsSelected(filterButton.Text);
-                }
-            };
-
             var sortBy = menu.AddChildMenu("Sort by");
             sortBy.ContextMenu.AddButton("Alphabetic Order", OnSortByButtonClicked).Tag = SortType.AlphabeticOrder;
             sortBy.ContextMenu.AddButton("Alphabetic Reverse", OnSortByButtonClicked).Tag = SortType.AlphabeticReverse;
@@ -503,6 +525,13 @@ namespace FlaxEditor.Windows
                 _contentItemsSearchPanel.Visible = false;
                 _itemsSearchBox.Visible = false;
                 _contentViewPanel.Visible = false;
+
+                _viewFilterButton = CreateSearchViewFilterButton(_treeHeaderPanel);
+                Rectangle _searchboxBounds = _foldersSearchBox.Bounds;
+                _searchboxBounds.X += _viewFilterButton.Right;
+                _searchboxBounds.Width -= _viewFilterButton.Width + Utilities.Constants.UIMargin;
+                _foldersSearchBox.Bounds = _searchboxBounds;
+
                 RefreshTreeItems();
             }
             else
@@ -514,6 +543,13 @@ namespace FlaxEditor.Windows
                 _contentItemsSearchPanel.Visible = true;
                 _itemsSearchBox.Visible = true;
                 _contentViewPanel.Visible = true;
+
+                float margin = Utilities.Constants.UIMargin;
+                if (_viewFilterButton != null && _viewFilterButton.Parent == _treeHeaderPanel)
+                    _viewFilterButton.Parent = null;
+                _viewFilterButton = _contentItemsSearchPanel.Children[0] as Button;
+                _foldersSearchBox.Bounds = new Rectangle(margin, margin, _treeHeaderPanel.Width - margin * 2, SearchBox.DefaultHeight);
+
                 if (_tree.SelectedNode is ContentItemTreeNode itemNode && itemNode.Parent is TreeNode parentNode)
                     _tree.Select(parentNode);
                 if (_root != null)
